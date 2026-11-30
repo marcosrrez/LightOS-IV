@@ -19,5 +19,6 @@ fun allTools(): List<Tool> = listOf(
     ToggleTorchTool(),
     GetDeviceStatusTool(),
     SetSurfaceTool(),
+    CustomizeHomeTool(),
     ReadAloudTool(),
 )

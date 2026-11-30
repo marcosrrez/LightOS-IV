@@ -162,28 +162,27 @@ Taps that only navigate inside LightOS get no haptic. Silence is the default.
 
 ```
 ┌──────────────────────────────┐
-│ 9:41                         │  clock (top-left, gutter)
-│ Wednesday, November 18       │  caption, inkSoft
-│ Focus · 18 min left          │  live line (signal), only when something is live
+│            9:41              │  clock (optional: show / hide)
+│    Wednesday, November 18    │  date (optional: show / hide)
+│     Focus · 18 min left      │  live line (optional: show / hide when live)
 │                              │
+│            Phone             │  six words, aligned Center (default),
+│          Messages            │  Left, or Right; placed Vertically at
+│            Notes             │  Center (default), Lower, or Top
+│            Focus             │
+│            Maps              │
+│            Music             │
 │                              │
-│ Phone                        │  six words, left-aligned at gutter,
-│ Messages                     │  anchored to the lower-middle of the
-│ Notes                        │  screen for one-thumb reach
-│ Focus                        │
-│ Maps                         │
-│ Music                        │
-│                              │
-│ Search or ask                │  command line, inkFaint
+│        Search or ask         │  command line (optional label; bottom zone always tappable)
 └──────────────────────────────┘
 ```
 
 Gestures on home:
 - **Swipe up** anywhere: the app drawer follows the finger.
 - **Swipe down** anywhere: the system notification shade.
-- **Tap "Search or ask"**: the command panel opens with the keyboard.
-- **Long-press a word**: its sheet (change, remove).
-- **Long-press empty space**: the home sheet (surface, words, settings).
+- **Tap "Search or ask" (or the bottom bar zone)**: the command panel opens with the keyboard.
+- **Long-press a word**: its sheet (change, rename, reorder, remove).
+- **Long-press empty space**: the home sheet (surface, customize layout & elements, add word, settings).
 - **Home button**: closes everything and returns here.
 
 ---

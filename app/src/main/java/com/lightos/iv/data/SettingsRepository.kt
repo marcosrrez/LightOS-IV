@@ -66,9 +66,24 @@ class SettingsRepository(context: Context) {
     private val _focusEndsAt = MutableStateFlow(initial[FOCUS_END] ?: 0L)
     val focusEndsAt: StateFlow<Long> = _focusEndsAt.asStateFlow()
 
+    private val _homeLayout = MutableStateFlow(
+        initial[HOME_LAYOUT]?.let { runCatching { json.decodeFromString(HomeLayoutConfig.serializer(), it) }.getOrNull() }
+            ?: HomeLayoutConfig()
+    )
+    val homeLayout: StateFlow<HomeLayoutConfig> = _homeLayout.asStateFlow()
+
     fun setSurface(surface: Surface) {
         _surface.value = surface
         scope.launch { store.edit { it[SURFACE] = surface.key } }
+    }
+
+    fun setHomeLayout(config: HomeLayoutConfig) {
+        _homeLayout.value = config
+        scope.launch { store.edit { it[HOME_LAYOUT] = json.encodeToString(HomeLayoutConfig.serializer(), config) } }
+    }
+
+    fun updateHomeLayout(transform: (HomeLayoutConfig) -> HomeLayoutConfig) {
+        setHomeLayout(transform(_homeLayout.value))
     }
 
     fun setAgentConfig(config: AgentConfig) {
@@ -99,5 +114,6 @@ class SettingsRepository(context: Context) {
         private val API_KEY = stringPreferencesKey("api_key")
         private val SLOTS = stringPreferencesKey("home_slots_v1")
         private val FOCUS_END = longPreferencesKey("focus_ends_at")
+        private val HOME_LAYOUT = stringPreferencesKey("home_layout_v1")
     }
 }

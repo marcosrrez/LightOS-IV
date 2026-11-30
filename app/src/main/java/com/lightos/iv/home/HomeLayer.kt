@@ -53,6 +53,8 @@ import com.lightos.iv.HomeSignal
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
+import com.lightos.iv.data.HomeAlign
+import com.lightos.iv.data.HomeLayoutConfig
 import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.drawer.Drawer
 import com.lightos.iv.design.LText
@@ -177,23 +179,52 @@ private fun HomeContent(vm: LightOsViewModel) {
     val slots by vm.slots.collectAsState()
     val focus by vm.focus.collectAsState()
     val arrival by vm.arrival.collectAsState()
+    val layout by vm.homeLayout.collectAsState()
+
+    val horizontalAlign = when (layout.align) {
+        HomeAlign.Left -> Alignment.Start
+        HomeAlign.Center -> Alignment.CenterHorizontally
+        HomeAlign.Right -> Alignment.End
+    }
+    val boxAlign = when (layout.align) {
+        HomeAlign.Left -> Alignment.CenterStart
+        HomeAlign.Center -> Alignment.Center
+        HomeAlign.Right -> Alignment.CenterEnd
+    }
+    val origin = when (layout.align) {
+        HomeAlign.Left -> TransformOrigin(0f, 0.5f)
+        HomeAlign.Center -> TransformOrigin(0.5f, 0.5f)
+        HomeAlign.Right -> TransformOrigin(1f, 0.5f)
+    }
 
     Column(
         Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = Space.gutter),
+        horizontalAlignment = horizontalAlign,
     ) {
-        Spacer(Modifier.height(Space.s24))
-        Clock(onShowFocus = { vm.open(Screen.Focus) }, focusMinutes = if (focus.running) focus.remainingMinutes else null)
+        val hasHeader = layout.showClock || layout.showDate || (layout.showFocus && focus.running)
+        if (hasHeader) {
+            Spacer(Modifier.height(Space.s24))
+            Clock(
+                layout = layout,
+                horizontalAlign = horizontalAlign,
+                origin = origin,
+                onShowFocus = { vm.open(Screen.Focus) },
+                focusMinutes = if (layout.showFocus && focus.running) focus.remainingMinutes else null,
+            )
+        }
 
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.weight(layout.placement.topWeight))
 
         slots.forEachIndexed { index, slot ->
             Word(
                 slot = slot,
                 index = index,
                 arrival = arrival,
+                boxAlign = boxAlign,
+                origin = origin,
                 onOpen = { view, bounds -> vm.launchSlot(slot, view, bounds) },
                 onHold = { vm.openSheet(Sheet.Word(index)) },
             )
@@ -202,17 +233,19 @@ private fun HomeContent(vm: LightOsViewModel) {
             LText("Long-press here to choose your words.", t.body, color = p.inkFaint)
         }
 
-        Spacer(Modifier.weight(0.42f))
+        Spacer(Modifier.weight(layout.placement.bottomWeight))
 
-        // The command line. Quiet until touched.
+        // The command line. Quiet until touched. Even when hidden, tapping the bottom row opens Search or ask.
         Box(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = Space.row)
-                .pressable(origin = TransformOrigin(0f, 0.5f)) { vm.openCommand() },
-            contentAlignment = Alignment.CenterStart,
+                .pressable(origin = origin) { vm.openCommand() },
+            contentAlignment = boxAlign,
         ) {
-            LText("Search or ask", t.body, color = p.inkFaint, maxLines = 1)
+            if (layout.showSearch) {
+                LText("Search or ask", t.body, color = p.inkFaint, maxLines = 1)
+            }
         }
         Spacer(Modifier.height(Space.s8))
     }
@@ -223,6 +256,8 @@ private fun Word(
     slot: HomeSlot,
     index: Int,
     arrival: Int,
+    boxAlign: Alignment,
+    origin: TransformOrigin,
     onOpen: (android.view.View, android.graphics.Rect?) -> Unit,
     onHold: () -> Unit,
 ) {
@@ -250,11 +285,11 @@ private fun Word(
                 alpha = enter.value
                 translationY = (1f - enter.value) * rise
             }
-            .pressable(origin = TransformOrigin(0f, 0.5f), onLongPress = onHold) {
+            .pressable(origin = origin, onLongPress = onHold) {
                 haptics.commit()
                 onOpen(view, bounds?.toAndroid())
             },
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = boxAlign,
     ) {
         LText(
             slot.label,
@@ -268,7 +303,13 @@ private fun Word(
 }
 
 @Composable
-private fun Clock(onShowFocus: () -> Unit, focusMinutes: Int?) {
+private fun Clock(
+    layout: HomeLayoutConfig,
+    horizontalAlign: Alignment.Horizontal,
+    origin: TransformOrigin,
+    onShowFocus: () -> Unit,
+    focusMinutes: Int?,
+) {
     val p = Light.palette
     val t = Light.type
     val context = LocalContext.current
@@ -291,23 +332,27 @@ private fun Clock(onShowFocus: () -> Unit, focusMinutes: Int?) {
         DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd"), Date(now)).toString()
     }
 
-    Column {
-        LText(
-            time, t.clock, maxLines = 1,
-            modifier = Modifier.pressable(origin = TransformOrigin(0f, 0.5f)) { openClock(context) },
-        )
-        LText(
-            date, t.caption, color = p.inkSoft, maxLines = 1,
-            modifier = Modifier
-                .padding(top = Space.s4)
-                .pressable(origin = TransformOrigin(0f, 0.5f)) { openCalendar(context) },
-        )
+    Column(horizontalAlignment = horizontalAlign) {
+        if (layout.showClock) {
+            LText(
+                time, t.clock, maxLines = 1,
+                modifier = Modifier.pressable(origin = origin) { openClock(context) },
+            )
+        }
+        if (layout.showDate) {
+            LText(
+                date, t.caption, color = p.inkSoft, maxLines = 1,
+                modifier = Modifier
+                    .padding(top = if (layout.showClock) Space.s4 else 0.dp)
+                    .pressable(origin = origin) { openCalendar(context) },
+            )
+        }
         if (focusMinutes != null) {
             LText(
                 "Focus · $focusMinutes min left", t.caption, color = p.signal, maxLines = 1,
                 modifier = Modifier
-                    .padding(top = Space.s8)
-                    .pressable(origin = TransformOrigin(0f, 0.5f), onClick = onShowFocus),
+                    .padding(top = if (layout.showClock || layout.showDate) Space.s8 else 0.dp)
+                    .pressable(origin = origin, onClick = onShowFocus),
             )
         }
     }

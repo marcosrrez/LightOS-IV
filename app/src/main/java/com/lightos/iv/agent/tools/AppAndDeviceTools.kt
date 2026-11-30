@@ -12,6 +12,8 @@ import com.lightos.iv.agent.int
 import com.lightos.iv.agent.str
 import com.lightos.iv.design.Surface
 import com.lightos.iv.command.AppSearch
+import com.lightos.iv.data.HomeAlign
+import com.lightos.iv.data.HomePlacement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -231,5 +233,49 @@ class ReadAloudTool : Tool {
         } catch (e: Exception) {
             ToolResult.err("TTS failed: ${e.message}")
         }
+    }
+}
+
+class CustomizeHomeTool : Tool {
+    override val name = "customize_home"
+    override val description = "Customize the home screen layout and element visibility: horizontal alignment (left, center, right), vertical placement (top, center, lower), and showing or hiding the clock, date, live focus indicator, or bottom search prompt."
+
+    override fun parameters(): JsonObject = buildJsonObject {
+        put("type", "object")
+        putJsonObject("properties") {
+            put("align", buildJsonObject { put("type", "string"); put("description", "left | center | right") })
+            put("placement", buildJsonObject { put("type", "string"); put("description", "top | center | lower") })
+            put("showClock", buildJsonObject { put("type", "boolean"); put("description", "true to show clock, false to hide time") })
+            put("showDate", buildJsonObject { put("type", "boolean"); put("description", "true to show date, false to hide date") })
+            put("showFocus", buildJsonObject { put("type", "boolean"); put("description", "true to show live focus countdown on home") })
+            put("showSearch", buildJsonObject { put("type", "boolean"); put("description", "true to show 'Search or ask' label at the bottom") })
+        }
+        putJsonArray("required") { }
+    }
+
+    override fun summarize(args: JsonObject): String = "customize home layout"
+
+    override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
+        val alignArg = args.str("align")?.trim()?.lowercase()
+        val placeArg = args.str("placement")?.trim()?.lowercase()
+        val showClock = args.bool("showClock")
+        val showDate = args.bool("showDate")
+        val showFocus = args.bool("showFocus")
+        val showSearch = args.bool("showSearch")
+
+        var updatedSummary = ""
+        host.updateHomeLayout { cur ->
+            val next = cur.copy(
+                align = alignArg?.let { k -> HomeAlign.entries.firstOrNull { it.key == k } } ?: cur.align,
+                placement = placeArg?.let { k -> HomePlacement.entries.firstOrNull { it.key == k } } ?: cur.placement,
+                showClock = showClock ?: cur.showClock,
+                showDate = showDate ?: cur.showDate,
+                showFocus = showFocus ?: cur.showFocus,
+                showSearch = showSearch ?: cur.showSearch,
+            )
+            updatedSummary = "align=${next.align.label}, placement=${next.placement.label}, clock=${next.showClock}, date=${next.showDate}, focus=${next.showFocus}, search=${next.showSearch}"
+            next
+        }
+        return ToolResult.ok("Home screen updated ($updatedSummary).")
     }
 }

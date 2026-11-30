@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.lightos.iv.command.CommandPanel
+import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.design.Motion
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.Whisper
@@ -41,6 +42,12 @@ import com.lightos.iv.tools.TodayScreen
 fun LightOsRoot(vm: LightOsViewModel) {
     val screen by vm.screen.collectAsState()
     val whisper by vm.whisper.collectAsState()
+    val layout by vm.homeLayout.collectAsState()
+    val whisperAlign = when (layout.align) {
+        HomeAlign.Left -> Alignment.BottomStart
+        HomeAlign.Center -> Alignment.BottomCenter
+        HomeAlign.Right -> Alignment.BottomEnd
+    }
 
     BackHandler(enabled = true) { vm.popScreen() }
 
@@ -70,7 +77,7 @@ fun LightOsRoot(vm: LightOsViewModel) {
         Whisper(
             text = whisper?.text,
             modifier = Modifier
-                .align(Alignment.BottomStart)
+                .align(whisperAlign)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = Space.gutter)
                 .padding(bottom = Space.row + Space.s24),

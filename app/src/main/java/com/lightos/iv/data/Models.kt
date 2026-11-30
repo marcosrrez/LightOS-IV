@@ -47,3 +47,38 @@ sealed interface HomeSlot {
 }
 
 const val MAX_HOME_WORDS = 7
+
+/** Horizontal alignment of the resting home screen. */
+@Serializable
+enum class HomeAlign(val key: String, val label: String) {
+    Left("left", "Left"),
+    Center("center", "Center"),
+    Right("right", "Right");
+
+    companion object {
+        fun fromKey(key: String?): HomeAlign = entries.firstOrNull { it.key == key } ?: Center
+    }
+}
+
+/** Vertical placement of the home words block on screen. */
+@Serializable
+enum class HomePlacement(val key: String, val label: String, val topWeight: Float, val bottomWeight: Float) {
+    Top("top", "Top", 0.25f, 1.35f),
+    Center("center", "Center", 0.85f, 0.85f),
+    Lower("lower", "Lower", 1.15f, 0.42f);
+
+    companion object {
+        fun fromKey(key: String?): HomePlacement = entries.firstOrNull { it.key == key } ?: Center
+    }
+}
+
+/** Complete customizable layout & element visibility for the resting home screen. */
+@Serializable
+data class HomeLayoutConfig(
+    val align: HomeAlign = HomeAlign.Center,
+    val placement: HomePlacement = HomePlacement.Center,
+    val showClock: Boolean = true,
+    val showDate: Boolean = true,
+    val showFocus: Boolean = true,
+    val showSearch: Boolean = true,
+)

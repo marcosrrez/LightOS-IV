@@ -41,6 +41,7 @@ import com.lightos.iv.design.PrimaryAction
 import com.lightos.iv.design.SectionLabel
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.ToolFrame
+import com.lightos.iv.home.HomeLayoutControls
 import com.lightos.iv.home.SurfacePicker
 
 @Composable
@@ -49,6 +50,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
     val t = Light.type
     val context = LocalContext.current
     val surface by vm.surface.collectAsState()
+    val layout by vm.homeLayout.collectAsState()
     val slots by vm.slots.collectAsState()
     val cfg by vm.agentConfig.collectAsState()
 
@@ -64,6 +66,8 @@ fun SettingsScreen(vm: LightOsViewModel) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             SectionLabel("Surface")
             SurfacePicker(current = surface, onPick = vm::setSurface)
+
+            HomeLayoutControls(vm = vm, layout = layout)
 
             SectionLabel("Home words")
             slots.forEachIndexed { i, slot ->

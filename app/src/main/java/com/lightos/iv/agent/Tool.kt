@@ -4,6 +4,7 @@ import android.content.Context
 import com.lightos.iv.data.AppRepository
 import com.lightos.iv.data.CalendarRepository
 import com.lightos.iv.data.DeviceRepository
+import com.lightos.iv.data.HomeLayoutConfig
 import com.lightos.iv.data.NotesRepository
 import com.lightos.iv.design.Surface
 import kotlinx.serialization.json.JsonObject
@@ -30,12 +31,14 @@ class ToolHost(
     private val onStep: (String) -> Unit,
     private val onConfirm: suspend (String, String) -> Boolean,
     private val onSurface: (Surface) -> Unit,
+    private val onHomeLayout: ((HomeLayoutConfig) -> HomeLayoutConfig) -> Unit,
     private val onTimerStart: (Int, String?) -> Unit,
     private val onStatusBarLight: (Boolean) -> Unit,
 ) {
     fun emitStep(text: String) = onStep(text)
     suspend fun confirm(title: String, message: String): Boolean = onConfirm(title, message)
     fun setSurface(surface: Surface) = onSurface(surface)
+    fun updateHomeLayout(transform: (HomeLayoutConfig) -> HomeLayoutConfig) = onHomeLayout(transform)
     fun startFocusTimer(minutes: Int, label: String?) = onTimerStart(minutes, label)
     fun statusBarLight(isLight: Boolean) = onStatusBarLight(isLight)
 }

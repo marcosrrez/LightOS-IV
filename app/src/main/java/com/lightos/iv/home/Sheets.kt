@@ -28,6 +28,9 @@ import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
 import com.lightos.iv.command.AppSearch
+import com.lightos.iv.data.HomeAlign
+import com.lightos.iv.data.HomeLayoutConfig
+import com.lightos.iv.data.HomePlacement
 import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.MAX_HOME_WORDS
 import com.lightos.iv.data.ToolId
@@ -36,6 +39,7 @@ import com.lightos.iv.design.LRow
 import com.lightos.iv.design.LText
 import com.lightos.iv.design.Light
 import com.lightos.iv.design.PrimaryAction
+import com.lightos.iv.design.SectionLabel
 import com.lightos.iv.design.Shapes
 import com.lightos.iv.design.SheetHost
 import com.lightos.iv.design.Space
@@ -52,6 +56,7 @@ fun SheetLayer(vm: LightOsViewModel) {
     SheetHost(item = sheet, onDismiss = vm::closeSheet) { s ->
         when (s) {
             Sheet.HomeMenu -> HomeMenu(vm)
+            Sheet.HomeCustomize -> HomeCustomizeSheet(vm)
             is Sheet.Word -> WordMenu(vm, s.index)
             is Sheet.PickSlot -> PickSlot(vm, s.index)
             is Sheet.AppMenu -> {
@@ -82,12 +87,118 @@ fun SheetTitle(text: String, detail: String? = null) {
 @Composable
 private fun HomeMenu(vm: LightOsViewModel) {
     val surface by vm.surface.collectAsState()
+    val layout by vm.homeLayout.collectAsState()
     SheetTitle("Home")
     SurfacePicker(current = surface, onPick = vm::setSurface)
     Spacer(Modifier.size(Space.s8))
+    LRow(
+        "Customize layout & elements",
+        detail = "${layout.align.label} · ${layout.placement.label} · ${visibleElementsSummary(layout)}",
+        onClick = { vm.openSheet(Sheet.HomeCustomize) },
+    )
     LRow("Add a word", onClick = { vm.openSheet(Sheet.PickSlot(null)) })
     LRow("Today", onClick = { vm.open(Screen.Today) })
     LRow("Settings", onClick = { vm.open(Screen.Settings) })
+}
+
+fun visibleElementsSummary(layout: HomeLayoutConfig): String {
+    val parts = buildList {
+        if (layout.showClock) add("Time")
+        if (layout.showDate) add("Date")
+        if (layout.showSearch) add("Search")
+    }
+    return if (parts.isEmpty()) "Pure words only" else parts.joinToString(", ")
+}
+
+@Composable
+private fun HomeCustomizeSheet(vm: LightOsViewModel) {
+    val layout by vm.homeLayout.collectAsState()
+    SheetTitle("Customize home", "Choose placement and what appears on the resting screen")
+    HomeLayoutControls(vm, layout)
+}
+
+@Composable
+fun HomeLayoutControls(vm: LightOsViewModel, layout: HomeLayoutConfig) {
+    val p = Light.palette
+
+    SectionLabel("Horizontal alignment")
+    OptionPillRow(
+        options = HomeAlign.entries.map { it to it.label },
+        selected = layout.align,
+        onSelect = vm::setHomeAlign,
+    )
+
+    SectionLabel("Vertical placement")
+    OptionPillRow(
+        options = HomePlacement.entries.map { it to it.label },
+        selected = layout.placement,
+        onSelect = vm::setHomePlacement,
+    )
+
+    SectionLabel("Resting screen elements")
+    LRow(
+        "Clock (Time)",
+        detail = "Top time display (tap to open alarms)",
+        trailing = if (layout.showClock) "Shown" else "Hidden",
+        titleColor = if (layout.showClock) p.ink else p.inkSoft,
+        onClick = { vm.setShowClock(!layout.showClock) },
+    )
+    LRow(
+        "Date",
+        detail = "Day and date line (tap to open calendar)",
+        trailing = if (layout.showDate) "Shown" else "Hidden",
+        titleColor = if (layout.showDate) p.ink else p.inkSoft,
+        onClick = { vm.setShowDate(!layout.showDate) },
+    )
+    LRow(
+        "Live focus countdown",
+        detail = "Shows remaining minutes while a focus timer runs",
+        trailing = if (layout.showFocus) "Shown" else "Hidden",
+        titleColor = if (layout.showFocus) p.ink else p.inkSoft,
+        onClick = { vm.setShowFocus(!layout.showFocus) },
+    )
+    LRow(
+        "“Search or ask” label",
+        detail = "Bottom prompt (bottom area stays tappable even when hidden)",
+        trailing = if (layout.showSearch) "Shown" else "Hidden",
+        titleColor = if (layout.showSearch) p.ink else p.inkSoft,
+        onClick = { vm.setShowSearch(!layout.showSearch) },
+    )
+}
+
+@Composable
+fun <T> OptionPillRow(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    val p = Light.palette
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.gutterTool, vertical = Space.s8),
+        horizontalArrangement = Arrangement.spacedBy(Space.s8),
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) p.ink else p.rule, Shapes.pill)
+                    .background(if (isSelected) p.ink.copy(alpha = 0.12f) else p.ground.copy(alpha = 0f), Shapes.pill)
+                    .pressable { onSelect(value) }
+                    .padding(vertical = Space.s12),
+                contentAlignment = Alignment.Center,
+            ) {
+                LText(
+                    label,
+                    Light.type.label,
+                    color = if (isSelected) p.ink else p.inkSoft,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
 }
 
 /** Five swatches, each drawn in its own surface's ground and ink. */

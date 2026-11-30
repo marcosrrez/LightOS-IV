@@ -20,6 +20,9 @@ import com.lightos.iv.command.Suggestion
 import com.lightos.iv.data.AgentConfig
 import com.lightos.iv.data.AppEntry
 import com.lightos.iv.data.CalEvent
+import com.lightos.iv.data.HomeAlign
+import com.lightos.iv.data.HomeLayoutConfig
+import com.lightos.iv.data.HomePlacement
 import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.MAX_HOME_WORDS
 import com.lightos.iv.data.Note
@@ -49,6 +52,7 @@ enum class Screen { Home, Notes, Focus, Today, Settings }
 /** Bottom sheets. Only one is open at a time. */
 sealed interface Sheet {
     data object HomeMenu : Sheet
+    data object HomeCustomize : Sheet
     data class Word(val index: Int) : Sheet
     data class PickSlot(val index: Int?) : Sheet // null = add a new word
     data class AppMenu(val app: AppEntry) : Sheet
@@ -71,6 +75,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private val focusCtl = la.focus
 
     val surface: StateFlow<Surface> = settingsRepo.surface
+    val homeLayout: StateFlow<HomeLayoutConfig> = settingsRepo.homeLayout
     val agentConfig: StateFlow<AgentConfig> = settingsRepo.agentConfig
     val notes: StateFlow<List<Note>> = notesRepo.notes
     val apps: StateFlow<List<AppEntry>> = appRepo.apps
@@ -122,6 +127,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         onStep = { },
         onConfirm = { tool, summary -> requestConfirmation(tool, summary) },
         onSurface = { setSurface(it) },
+        onHomeLayout = { settingsRepo.updateHomeLayout(it) },
         onTimerStart = { mins, _ -> focusCtl.start(mins) },
         onStatusBarLight = { },
     )
@@ -187,6 +193,14 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Surfaces & home words ---------------------------------------------------------------
     fun setSurface(surface: Surface) = settingsRepo.setSurface(surface)
+
+    fun setHomeAlign(align: HomeAlign) = settingsRepo.updateHomeLayout { it.copy(align = align) }
+    fun setHomePlacement(placement: HomePlacement) = settingsRepo.updateHomeLayout { it.copy(placement = placement) }
+    fun setShowClock(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showClock = show) }
+    fun setShowDate(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showDate = show) }
+    fun setShowFocus(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showFocus = show) }
+    fun setShowSearch(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showSearch = show) }
+    fun updateHomeLayout(transform: (HomeLayoutConfig) -> HomeLayoutConfig) = settingsRepo.updateHomeLayout(transform)
 
     fun moveSlot(index: Int, delta: Int) {
         val list = slots.value.toMutableList()
