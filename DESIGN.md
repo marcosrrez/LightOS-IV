@@ -159,7 +159,7 @@ Three moments only, using the system's own effects (which honor the owner's hapt
 
 | Moment | Effect | When |
 |---|---|---|
-| **Tick** | `CLOCK_TICK` (`SEGMENT_FREQUENT_TICK` on Android 14+) | Scrubber crosses a letter. |
+| **Tick** | `CLOCK_TICK` (`SEGMENT_FREQUENT_TICK` on Android 14+) | Scrubber crosses a letter; a page turns. |
 | **Commit** | `CONFIRM` (Android 11+) / `VIRTUAL_KEY` | An app launches, a drag commits, an action completes. |
 | **Hold** | `LONG_PRESS` | A long-press opens a sheet. |
 
@@ -175,10 +175,10 @@ Taps that only navigate inside LightOS get no haptic. Silence is the default.
 │    Wednesday, November 18    │  date (optional: show / hide)
 │     Focus · 18 min left      │  live line (optional: show / hide when live)
 │                              │
-│            Phone             │  six words, aligned Center (default),
-│          Messages            │  Left, or Right; placed Vertically at
-│            Notes             │  Center (default), Lower, or Top
-│            Focus             │
+│            Phone             │  up to seven words a page, three pages,
+│          Messages            │  aligned Center (default), Left, or
+│            Notes            •│  Right; placed Vertically at Center
+│            Focus            ◦│  (default), Lower, or Top
 │            Maps              │
 │            Music             │
 │                              │
@@ -186,16 +186,39 @@ Taps that only navigate inside LightOS get no haptic. Silence is the default.
 └──────────────────────────────┘
 ```
 
+With more than one page, dots sit on the right edge: filled for this page, rings for the
+others. They follow the turn and can't be tapped. With one page there are none. The clock
+and command line stay still while the words turn between them.
+
 Gestures on home:
-- **Swipe up**: the app drawer follows the finger, then the same swipe scrolls its list.
+- **Swipe up**: the next page. On the last page, or the only one, the app drawer follows
+  the finger, then the same swipe scrolls its list. One swipe turns at most one page, and
+  a swipe that turned a page never opens the drawer.
+- **Swipe a word right**: it slides away with the finger and up to three actions take its
+  place: the app's own Android shortcuts, or what a LightOS tool can do right away. An app
+  with no shortcuts offers App info and Edit. Swipe back, tap elsewhere or go back to
+  return. Only one word shows its actions at a time.
 - **Touch the side edge** (right, or left when words are right-aligned): home recedes and
   the names under each letter appear beside the thumb. Let go to keep them, tap one to
   open it, tap or swipe elsewhere to return. It works the same way in the drawer.
-- **Swipe down** anywhere: the system notification shade.
+- **Swipe down**: the previous page. On the first page, the system notification shade.
 - **Tap "Search or ask" (or the bottom bar zone)**: the command panel opens with the keyboard.
 - **Long-press a word**: its sheet (change, rename, reorder, remove).
 - **Long-press empty space**: the home sheet (surface, customize layout & elements, add word, settings).
-- **Home button**: closes everything and returns here.
+- **Home button**: closes everything and returns to the first page. So does coming back
+  from an app.
+
+### The daily report
+
+Today is the daily report: a greeting, the date and edition (Morning edition before noon,
+Evening reflection from 17:00), one true sentence about the day, the schedule, the owner's
+rituals, and their latest note.
+
+- It opens by itself once each morning (5:00 to 10:30) and once each evening (18:00 to
+  23:00), in local time, when LightOS comes on screen with nothing else open. It's already
+  there on arrival, with one **Continue** action. Settings can turn this off.
+- Rituals are only ever the owner's own, up to seven. Tap fills the ring for today;
+  long-press removes. They clear overnight.
 
 ---
 

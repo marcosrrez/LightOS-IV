@@ -149,6 +149,13 @@ class LayerState(private val scope: CoroutineScope) {
         }
     }
 
+    /** Open at once, with no motion. Only when LightOS is arriving on screen. */
+    fun show() {
+        reset()
+        goal = 1f
+        progress = 1f
+    }
+
     /** Away at once, with no motion. Only for when LightOS isn't on screen. */
     fun reset() {
         job?.cancel()
@@ -284,13 +291,17 @@ fun LayerSurface(
     }
 }
 
-/** A [LayerSurface] shown while [item] isn't null. It keeps the last item while closing. */
+/**
+ * A [LayerSurface] shown while [item] isn't null. It keeps the last item while closing.
+ * [instant] is asked once per opening: true places it already open, with no motion.
+ */
 @Composable
 fun <T : Any> LayerHost(
     item: T?,
     state: LayerState,
     color: Color,
     onDismiss: () -> Unit,
+    instant: () -> Boolean = { false },
     content: @Composable (T) -> Unit,
 ) {
     var last by remember { mutableStateOf(item) }
@@ -300,7 +311,9 @@ fun <T : Any> LayerHost(
         state.onDismiss = onDismiss
         state.canReopen = { current != null }
     }
-    LaunchedEffect(item) { state.settleTo(if (item != null) 1f else 0f) }
+    LaunchedEffect(item) {
+        if (item != null && instant()) state.show() else state.settleTo(if (item != null) 1f else 0f)
+    }
     LayerBack(state)
 
     val shown = item ?: (if (state.visible) last else null)

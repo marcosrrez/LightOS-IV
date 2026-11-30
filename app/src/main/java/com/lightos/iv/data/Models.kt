@@ -46,7 +46,8 @@ sealed interface HomeSlot {
     }
 }
 
-const val MAX_HOME_WORDS = 7
+const val WORDS_PER_PAGE = 7
+const val MAX_HOME_WORDS = WORDS_PER_PAGE * 3
 
 /** Horizontal alignment of the resting home screen. */
 @Serializable

@@ -6,6 +6,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.provider.CalendarContract
+import android.provider.Settings
 import android.view.View
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,12 +22,15 @@ import com.lightos.iv.command.Suggestion
 import com.lightos.iv.data.AgentConfig
 import com.lightos.iv.data.AppEntry
 import com.lightos.iv.data.CalEvent
+import com.lightos.iv.data.DailyReport
 import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.data.HomeLayoutConfig
 import com.lightos.iv.data.HomePlacement
 import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.MAX_HOME_WORDS
+import com.lightos.iv.data.MAX_RITUALS
 import com.lightos.iv.data.Note
+import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.ToolId
 import com.lightos.iv.design.Surface
 import kotlinx.coroutines.CompletableDeferred
@@ -44,6 +49,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.Date
 import java.util.Locale
 
@@ -56,9 +63,16 @@ sealed interface Sheet {
     data class Word(val index: Int) : Sheet
     data class PickSlot(val index: Int?) : Sheet // null = add a new word
     data class AppMenu(val app: AppEntry) : Sheet
+    data class RitualMenu(val id: Long) : Sheet
 }
 
 data class ConfirmRequest(val title: String, val body: String, val verb: String)
+
+/**
+ * One quick action behind a home word. [leaves] means it opens something outside LightOS,
+ * so home holds still and Android animates the trip.
+ */
+class WordAction(val label: String, val leaves: Boolean = false, val run: () -> Unit)
 
 data class WhisperMsg(val text: String, val id: Long = System.nanoTime())
 
@@ -80,6 +94,8 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     val notes: StateFlow<List<Note>> = notesRepo.notes
     val apps: StateFlow<List<AppEntry>> = appRepo.apps
     val focus: StateFlow<FocusState> = focusCtl.state
+    val rituals: StateFlow<List<Ritual>> = settingsRepo.rituals
+    val autoReport: StateFlow<Boolean> = settingsRepo.autoReport
     val slots: StateFlow<List<HomeSlot>> = settingsRepo.slots
         .map { it.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, settingsRepo.slots.value.orEmpty())
@@ -110,6 +126,20 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private val _resets = MutableStateFlow(0)
     val resets: StateFlow<Int> = _resets.asStateFlow()
 
+    /** Bumped each time LightOS comes back on screen, so Today can re-read the day. */
+    private val _arrivals = MutableStateFlow(0)
+    val arrivals: StateFlow<Int> = _arrivals.asStateFlow()
+    private var arriving = false
+
+    /** True when Today opened by itself as the daily report. */
+    private val _reporting = MutableStateFlow(false)
+    val reporting: StateFlow<Boolean> = _reporting.asStateFlow()
+    private var openInstantly = false
+
+    /** Notes was opened to write straight away. */
+    private val _writeNote = MutableStateFlow(false)
+    val writeNote: StateFlow<Boolean> = _writeNote.asStateFlow()
+
     /** An app was opened from the command panel: keep it still, and clear it once covered. */
     private var leavingFromCommand = false
 
@@ -139,6 +169,8 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     fun open(screen: Screen) {
         _sheet.value = null
         _commandOpen.value = false
+        openInstantly = false
+        _reporting.value = false
         if (_screen.value == screen) return
         stack.value = if (screen == Screen.Home) listOf(Screen.Home) else listOf(Screen.Home, screen)
         _screen.value = screen
@@ -166,6 +198,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun goHome(instant: Boolean) {
         respondConfirmation(false)
+        openInstantly = false
         _sheet.value = null
         _commandOpen.value = false
         stack.value = listOf(Screen.Home)
@@ -175,7 +208,29 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onShown() {
         focusCtl.refresh()
+        _arrivals.value++
+        arriving = true
     }
+
+    /** On screen, with any Home press already handled: the moment a due report can open. */
+    fun onReady() {
+        if (!arriving) return
+        arriving = false
+        val resting = _screen.value == Screen.Home && _sheet.value == null &&
+            !_commandOpen.value && _confirm.value == null
+        if (!resting || !autoReport.value || settingsRepo.slots.value == null) return
+        val now = LocalDateTime.now()
+        val edition = DailyReport.due(now, settingsRepo.lastReport) ?: return
+        settingsRepo.markReportShown(DailyReport.key(now, edition))
+        open(Screen.Today)
+        _reporting.value = true
+        openInstantly = true
+    }
+
+    /** Asked once as a tool opens. */
+    fun takeOpenInstantly(): Boolean = openInstantly.also { openInstantly = false }
+
+    fun takeWriteNote() { _writeNote.value = false }
 
     fun onHidden() {
         _sheet.value = null
@@ -229,6 +284,10 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         val list = slots.value.toMutableList()
         if (index != null && index in list.indices) list[index] = slot
         else if (list.size < MAX_HOME_WORDS) list += slot
+        else {
+            whisper("Home is full. Remove a word first.")
+            return
+        }
         settingsRepo.setSlots(list)
     }
 
@@ -269,8 +328,68 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** What swiping a word shows: an app's own shortcuts, or what a tool can do right away. */
+    suspend fun actionsFor(index: Int, slot: HomeSlot): List<WordAction> {
+        val edit = WordAction("Edit") { openSheet(Sheet.Word(index)) }
+        return when (slot) {
+            is HomeSlot.Tool -> toolActions(slot.tool)
+            is HomeSlot.App -> {
+                val app = appRepo.find(slot.packageName, slot.className) ?: return listOf(edit)
+                val shortcuts = withContext(Dispatchers.IO) { appRepo.shortcuts(app, MAX_ACTIONS) }
+                shortcuts.map { s ->
+                    WordAction(s.shortLabel?.toString().orEmpty().ifBlank { app.name }, leaves = true) {
+                        if (!appRepo.startShortcut(s)) whisper("${app.name} couldn't open that.")
+                    }
+                }.ifEmpty { listOf(WordAction("App info", leaves = true) { appInfo(app) }, edit) }
+            }
+        }
+    }
+
+    private fun toolActions(tool: ToolId): List<WordAction> = when (tool) {
+        ToolId.Notes -> listOf(WordAction("New note") {
+            _writeNote.value = true
+            open(Screen.Notes)
+        })
+        ToolId.Focus ->
+            if (focus.value.running) listOf(WordAction("Stop focus") { stopFocus(); whisper("Focus stopped") })
+            else listOf(15, 25, 45).map { m -> WordAction("$m min") { startFocus(m) } }
+        ToolId.Today -> listOf(WordAction("New event", leaves = true) {
+            leaveTo(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI), "No calendar app can add an event.")
+        })
+        ToolId.Assistant -> listOf(WordAction("New conversation") { resetConversation(); openCommand() })
+        ToolId.Settings -> listOf(
+            WordAction("Home layout") { openSheet(Sheet.HomeCustomize) },
+            WordAction("Phone settings", leaves = true) {
+                leaveTo(Intent(Settings.ACTION_SETTINGS), "Phone settings couldn't be opened.")
+            },
+        )
+    }
+
+    private fun leaveTo(intent: Intent, failure: String) {
+        runCatching { getApplication<Application>().startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { whisper(failure) }
+    }
+
     fun appInfo(app: AppEntry) = appRepo.openAppInfo(app)
     fun uninstall(app: AppEntry) = appRepo.uninstall(app)
+
+    // ---- Daily report ----------------------------------------------------------------------
+    fun setAutoReport(on: Boolean) = settingsRepo.setAutoReport(on)
+
+    fun addRitual(title: String) {
+        val clean = title.trim().ifBlank { return }
+        if (rituals.value.size >= MAX_RITUALS) return
+        settingsRepo.setRituals(rituals.value + Ritual(System.currentTimeMillis(), clean))
+    }
+
+    fun toggleRitual(id: Long) {
+        val today = LocalDate.now().toString()
+        settingsRepo.setRituals(rituals.value.map {
+            if (it.id != id) it else it.copy(doneOn = if (it.doneOn == today) null else today)
+        })
+    }
+
+    fun removeRitual(id: Long) = settingsRepo.setRituals(rituals.value.filter { it.id != id })
 
     // ---- Focus & notes ---------------------------------------------------------------------
     fun startFocus(minutes: Int) {
@@ -403,4 +522,9 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun calendarHasPermission(): Boolean = calendarRepo.hasPermission()
+
+    private companion object {
+        /** As many as fit on one line. */
+        const val MAX_ACTIONS = 3
+    }
 }

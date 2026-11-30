@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
@@ -86,6 +87,31 @@ class AppRepository(private val context: Context) {
     } catch (_: Exception) {
         launchIntentFor(app.packageName)?.let { runCatching { context.startActivity(it) }.isSuccess } ?: false
     }
+
+    /**
+     * The app's own shortcuts ("New message", "Take a selfie"), in the app's order. Android
+     * only shares them with the default home app. Binder call: keep it off the main thread.
+     */
+    fun shortcuts(app: AppEntry, limit: Int): List<ShortcutInfo> = try {
+        val user = userManager.getUserForSerialNumber(app.userSerial)
+        if (user == null || !launcherApps.hasShortcutHostPermission()) emptyList()
+        else {
+            val query = LauncherApps.ShortcutQuery()
+                .setActivity(ComponentName(app.packageName, app.className))
+                .setQueryFlags(
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+                )
+            launcherApps.getShortcuts(query, user).orEmpty()
+                .filter { it.isEnabled }
+                .sortedWith(compareBy({ !it.isDeclaredInManifest }, { it.rank }))
+                .take(limit)
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    fun startShortcut(shortcut: ShortcutInfo): Boolean =
+        runCatching { launcherApps.startShortcut(shortcut, null, null) }.isSuccess
 
     /** Fallback for packages we only know by name (agent tools, saved slots). */
     fun launchIntentFor(packageName: String): Intent? =

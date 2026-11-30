@@ -60,6 +60,15 @@ fun SheetLayer(vm: LightOsViewModel) {
             Sheet.HomeCustomize -> HomeCustomizeSheet(vm)
             is Sheet.Word -> WordMenu(vm, s.index)
             is Sheet.PickSlot -> PickSlot(vm, s.index)
+            is Sheet.RitualMenu -> {
+                // Kept, so the title doesn't change while the sheet closes after a removal.
+                val title = remember(s.id) { vm.rituals.value.firstOrNull { it.id == s.id }?.title ?: "Ritual" }
+                SheetTitle(title)
+                LRow("Remove ritual", titleColor = Light.palette.danger, onClick = {
+                    vm.closeSheet()
+                    vm.removeRitual(s.id)
+                })
+            }
             is Sheet.AppMenu -> {
                 SheetTitle(s.app.name)
                 val slots by vm.slots.collectAsState()

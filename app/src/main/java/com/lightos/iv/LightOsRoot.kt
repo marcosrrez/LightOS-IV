@@ -24,6 +24,7 @@ import com.lightos.iv.design.rememberLayerState
 import com.lightos.iv.drawer.rememberIndexState
 import com.lightos.iv.home.ConfirmSheet
 import com.lightos.iv.home.HomeLayer
+import com.lightos.iv.home.rememberHomePages
 import com.lightos.iv.home.SheetLayer
 import com.lightos.iv.settings.SettingsScreen
 import com.lightos.iv.tools.FocusScreen
@@ -50,6 +51,7 @@ fun LightOsRoot(vm: LightOsViewModel) {
     val tool = rememberLayerState()
     val command = rememberLayerState()
     val index = rememberIndexState()
+    val pages = rememberHomePages()
 
     LaunchedEffect(vm) {
         vm.homeSignals.collect { signal ->
@@ -57,10 +59,13 @@ fun LightOsRoot(vm: LightOsViewModel) {
                 HomeSignal.GoHome -> {
                     index.dismiss()
                     drawer.settleTo(0f)
+                    pages.openWord = null
+                    pages.settleTo(0)
                 }
                 HomeSignal.Reset -> {
                     index.reset()
                     drawer.reset()
+                    pages.reset()
                     if (vm.screen.value == Screen.Home) tool.reset()
                     if (!vm.commandOpen.value) command.reset()
                 }
@@ -73,18 +78,19 @@ fun LightOsRoot(vm: LightOsViewModel) {
     // The window shows the wallpaper. Every surface paints its ground over it: solid ones
     // cover it completely, and Glass dims it.
     Box(Modifier.fillMaxSize().background(Light.palette.ground)) {
-        HomeLayer(vm, drawer, index, cover = { maxOf(tool.progress, command.progress) })
+        HomeLayer(vm, drawer, index, pages, cover = { maxOf(tool.progress, command.progress) })
 
         LayerHost(
             item = screen.takeIf { it != Screen.Home },
             state = tool,
             color = Light.palette.ground,
             onDismiss = vm::popScreen,
+            instant = vm::takeOpenInstantly,
         ) { shown ->
             when (shown) {
-                Screen.Notes -> NotesScreen(vm)
+                Screen.Notes -> NotesScreen(vm, tool)
                 Screen.Focus -> FocusScreen(vm)
-                Screen.Today -> TodayScreen(vm)
+                Screen.Today -> TodayScreen(vm, tool)
                 Screen.Settings -> SettingsScreen(vm)
                 Screen.Home -> Unit
             }

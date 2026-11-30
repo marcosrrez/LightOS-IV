@@ -3,6 +3,7 @@ package com.lightos.iv.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -42,6 +43,7 @@ class SettingsRepository(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val slotSerializer = ListSerializer(HomeSlot.serializer())
+    private val ritualSerializer = ListSerializer(Ritual.serializer())
 
     private val initial: Preferences = runBlocking { store.data.first() }
 
@@ -71,6 +73,34 @@ class SettingsRepository(context: Context) {
             ?: HomeLayoutConfig()
     )
     val homeLayout: StateFlow<HomeLayoutConfig> = _homeLayout.asStateFlow()
+
+    private val _rituals = MutableStateFlow(
+        initial[RITUALS]?.let { runCatching { json.decodeFromString(ritualSerializer, it) }.getOrNull() }.orEmpty()
+    )
+    val rituals: StateFlow<List<Ritual>> = _rituals.asStateFlow()
+
+    /** Whether the daily report opens by itself each morning and evening. */
+    private val _autoReport = MutableStateFlow(initial[AUTO_REPORT] ?: true)
+    val autoReport: StateFlow<Boolean> = _autoReport.asStateFlow()
+
+    /** Key of the last report that opened by itself. See [DailyReport.key]. */
+    var lastReport: String? = initial[LAST_REPORT]
+        private set
+
+    fun setRituals(rituals: List<Ritual>) {
+        _rituals.value = rituals
+        scope.launch { store.edit { it[RITUALS] = json.encodeToString(ritualSerializer, rituals) } }
+    }
+
+    fun setAutoReport(on: Boolean) {
+        _autoReport.value = on
+        scope.launch { store.edit { it[AUTO_REPORT] = on } }
+    }
+
+    fun markReportShown(key: String) {
+        lastReport = key
+        scope.launch { store.edit { it[LAST_REPORT] = key } }
+    }
 
     fun setSurface(surface: Surface) {
         _surface.value = surface
@@ -114,6 +144,9 @@ class SettingsRepository(context: Context) {
         private val API_KEY = stringPreferencesKey("api_key")
         private val SLOTS = stringPreferencesKey("home_slots_v1")
         private val FOCUS_END = longPreferencesKey("focus_ends_at")
+        private val RITUALS = stringPreferencesKey("rituals_v1")
+        private val AUTO_REPORT = booleanPreferencesKey("auto_report")
+        private val LAST_REPORT = stringPreferencesKey("last_report")
         private val HOME_LAYOUT = stringPreferencesKey("home_layout_v1")
     }
 }

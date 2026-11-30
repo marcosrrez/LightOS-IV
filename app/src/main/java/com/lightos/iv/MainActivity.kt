@@ -58,6 +58,12 @@ class MainActivity : ComponentActivity() {
         vm.onShown()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // After onNewIntent in every order Android uses, so going home can't close the report.
+        vm.onReady()
+    }
+
     override fun onStop() {
         super.onStop()
         vm.onHidden()

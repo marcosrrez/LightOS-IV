@@ -19,6 +19,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,6 +34,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,7 +46,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -55,30 +69,44 @@ import androidx.compose.ui.unit.dp
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
+import com.lightos.iv.WordAction
 import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.data.HomeLayoutConfig
 import com.lightos.iv.data.HomeSlot
+import com.lightos.iv.data.WORDS_PER_PAGE
 import com.lightos.iv.drawer.Drawer
 import com.lightos.iv.design.LText
 import com.lightos.iv.design.Light
 import com.lightos.iv.design.Space
+import com.lightos.iv.design.TextAction
+import com.lightos.iv.design.rememberLayerState
 import com.lightos.iv.design.pressable
 import com.lightos.iv.design.rememberHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Window-space bounds → android.graphics.Rect for the clip-reveal launch animation. */
 fun Rect.toAndroid() = android.graphics.Rect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
 
 /**
- * Home, the drawer and the edge index as one surface. A single upward swipe lifts the
- * drawer and, once it's open, carries on into the list. [cover] is how far any layer
+ * Home, the drawer and the edge index as one surface. Swipes turn the pages of words; on
+ * the last page (or the only one) a single upward swipe lifts the drawer and, once it's
+ * open, carries on into the list. [cover] is how far any layer
  * above home has risen, so home recedes behind all of them in the same way.
  */
 @Composable
-fun HomeLayer(vm: LightOsViewModel, drawer: LayerState, index: IndexState, cover: () -> Float) {
+fun HomeLayer(
+    vm: LightOsViewModel,
+    drawer: LayerState,
+    index: IndexState,
+    pages: HomePages,
+    cover: () -> Float,
+) {
+    val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val apps by vm.apps.collectAsState()
@@ -102,9 +130,15 @@ fun HomeLayer(vm: LightOsViewModel, drawer: LayerState, index: IndexState, cover
         }
         // Reversing a swipe that reached the list scrolls it back before closing the drawer.
         if (rest > 0f && drawer.progress >= 1f) rest += list.dispatchRawDelta(-rest)
-        if (rest > 0f && drawer.progress == 0f) {
-            downPull += rest
-            return
+        if (rest == 0f) return
+        if (drawer.progress == 0f) {
+            rest -= pages.dragBy(rest)
+            if (rest > 0f) {
+                if (pages.atStart) downPull += rest
+                return
+            }
+            // A swipe that turned a page stops there; the drawer needs its own swipe.
+            if (!pages.atEnd) return
         }
         if (rest == 0f) return
         rest -= drawer.dragBy(rest)
@@ -120,15 +154,24 @@ fun HomeLayer(vm: LightOsViewModel, drawer: LayerState, index: IndexState, cover
                 state = rememberDraggableState { dy -> dragHome(dy) },
                 onDragStarted = {
                     drawer.grab()
+                    pages.grab()
+                    pages.openWord = null
                     downPull = 0f
                 },
                 onDragStopped = { v ->
                     val pulled = downPull
                     downPull = 0f
+                    val turning = drawer.progress == 0f && !pages.atEnd
+                    val shade = drawer.progress == 0f && pulled > 0f && (pulled > shadePull || v > drawer.flick)
+                    if (shade || !turning) pages.settleTo(pages.anchor)
                     when {
-                        drawer.progress == 0f && pulled > 0f && (pulled > shadePull || v > drawer.flick) -> {
+                        shade -> {
                             drawer.settleTo(0f)
                             expandNotificationShade(context)
+                        }
+                        turning -> {
+                            drawer.settleTo(0f)
+                            if (pages.release(v)) haptics.tick()
                         }
                         drawer.progress >= 1f && (v < 0f || list.canScrollBackward) -> {
                             drawer.settleTo(1f)
@@ -139,7 +182,10 @@ fun HomeLayer(vm: LightOsViewModel, drawer: LayerState, index: IndexState, cover
                 },
             )
             .pointerInput(Unit) {
-                detectTapGestures(onLongPress = { vm.openSheet(Sheet.HomeMenu) })
+                detectTapGestures(
+                    onLongPress = { vm.openSheet(Sheet.HomeMenu) },
+                    onTap = { pages.openWord = null },
+                )
             }
             .graphicsLayer {
                 val c = maxOf(drawer.progress, cover()).coerceIn(0f, 1f)
@@ -152,7 +198,8 @@ fun HomeLayer(vm: LightOsViewModel, drawer: LayerState, index: IndexState, cover
                 }
             },
     ) {
-        HomeContent(vm)
+        key(resets) { HomeContent(vm, pages) }
+        if (pages.last > 0) PageDots(pages, pages.last + 1, Modifier.align(Alignment.CenterEnd))
     }
 
     LayerBack(drawer)
@@ -184,7 +231,7 @@ fun HomeLayer(vm: LightOsViewModel, drawer: LayerState, index: IndexState, cover
 }
 
 @Composable
-private fun HomeContent(vm: LightOsViewModel) {
+private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
     val p = Light.palette
     val t = Light.type
     val slots by vm.slots.collectAsState()
@@ -207,6 +254,15 @@ private fun HomeContent(vm: LightOsViewModel) {
         HomeAlign.Right -> TransformOrigin(1f, 0.5f)
     }
 
+    val paged = remember(slots) { slots.withIndex().chunked(WORDS_PER_PAGE) }
+    SideEffect { pages.setCount(paged.size) }
+    // Adding a word shows the page it landed on.
+    var known by remember { mutableStateOf(slots.size) }
+    LaunchedEffect(slots.size) {
+        if (known > 0 && slots.size > known) pages.settleTo(pages.last)
+        known = slots.size
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -226,29 +282,38 @@ private fun HomeContent(vm: LightOsViewModel) {
             )
         }
 
-        Spacer(Modifier.weight(layout.placement.topWeight))
-
-        slots.forEachIndexed { index, slot ->
-            Word(
-                slot = slot,
-                boxAlign = boxAlign,
-                origin = origin,
-                onOpen = { view, bounds -> vm.launchSlot(slot, view, bounds) },
-                onHold = { vm.openSheet(Sheet.Word(index)) },
-            )
+        // The clock and command line stay still; only the words between them turn.
+        Pages(pages, Modifier.weight(1f).fillMaxWidth()) {
+            paged.ifEmpty { listOf(emptyList()) }.forEach { words ->
+                Column(horizontalAlignment = horizontalAlign) {
+                    Spacer(Modifier.weight(layout.placement.topWeight))
+                    words.forEach { (index, slot) ->
+                        Word(
+                            vm = vm,
+                            pages = pages,
+                            index = index,
+                            slot = slot,
+                            boxAlign = boxAlign,
+                            origin = origin,
+                        )
+                    }
+                    if (words.isEmpty()) {
+                        LText("Long-press here to choose your words.", t.body, color = p.inkFaint)
+                    }
+                    Spacer(Modifier.weight(layout.placement.bottomWeight))
+                }
+            }
         }
-        if (slots.isEmpty()) {
-            LText("Long-press here to choose your words.", t.body, color = p.inkFaint)
-        }
-
-        Spacer(Modifier.weight(layout.placement.bottomWeight))
 
         // The command line. Quiet until touched. Even when hidden, tapping the bottom row opens Search or ask.
         Box(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = Space.row)
-                .pressable(origin = origin) { vm.openCommand() },
+                .pressable(origin = origin) {
+                    pages.openWord = null
+                    vm.openCommand()
+                },
             contentAlignment = boxAlign,
         ) {
             if (layout.showSearch) {
@@ -259,14 +324,94 @@ private fun HomeContent(vm: LightOsViewModel) {
     }
 }
 
+/**
+ * One page per child, stacked vertically. Pages are measured once and only placed while
+ * any part of them shows, so a turn never recomposes and hidden words can't be touched.
+ */
+@Composable
+private fun Pages(pages: HomePages, modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(
+        content = content,
+        modifier = modifier.drawWithContent {
+            // Words turn under the clock and command line. Sideways they may slide freely.
+            clipRect(left = -size.width, right = size.width * 2f) { this@drawWithContent.drawContent() }
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = width, minHeight = height)) }
+        pages.travel = height.coerceAtLeast(1).toFloat()
+        layout(width, height) {
+            val reach = if (pages.reduced) 0.5f else 1f
+            placeables.forEachIndexed { i, page ->
+                val away = i - pages.position
+                if (abs(away) < reach) {
+                    page.placeWithLayer(0, if (pages.reduced) 0 else (away * height).roundToInt()) {
+                        alpha = (1f - abs(i - pages.position) / reach).coerceIn(0f, 1f)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Light Phone-style dots on the right edge: one per page, filled for the page you're on. */
+@Composable
+private fun PageDots(pages: HomePages, count: Int, modifier: Modifier) {
+    val p = Light.palette
+    Box(
+        modifier
+            .padding(end = 12.dp)
+            .size(width = 8.dp, height = 18.dp * count)
+            .semantics {
+                contentDescription = "Page ${pages.anchor + 1} of $count"
+                customActions = listOf(
+                    CustomAccessibilityAction("Next page") { pages.settleTo(pages.anchor + 1); true },
+                    CustomAccessibilityAction("Previous page") { pages.settleTo(pages.anchor - 1); true },
+                )
+            }
+            .drawBehind {
+                val step = size.height / count
+                val line = 1.25.dp.toPx()
+                val radius = size.width / 2f
+                repeat(count) { i ->
+                    val here = (1f - abs(i - pages.position)).coerceIn(0f, 1f)
+                    val center = Offset(size.width / 2f, (i + 0.5f) * step)
+                    drawCircle(p.inkFaint, radius - line / 2f, center, alpha = 1f - here, style = Stroke(line))
+                    drawCircle(p.ink, radius, center, alpha = here)
+                }
+            },
+    )
+}
+
+/** A home word. Swiped right, it slides away with the finger and its actions take its place. */
 @Composable
 private fun Word(
+    vm: LightOsViewModel,
+    pages: HomePages,
+    index: Int,
     slot: HomeSlot,
     boxAlign: Alignment,
     origin: TransformOrigin,
-    onOpen: (android.view.View, android.graphics.Rect?) -> Unit,
-    onHold: () -> Unit,
 ) {
+    val swipe = rememberLayerState()
+    val slide = with(LocalDensity.current) { 96.dp.toPx() }
+    val open = swipe.goal == 1f
+    var actions by remember(slot) { mutableStateOf<List<WordAction>>(emptyList()) }
+
+    SideEffect { swipe.travel = slide }
+    LaunchedEffect(swipe.visible, slot) {
+        if (swipe.visible) actions = vm.actionsFor(index, slot)
+    }
+    // Only one word shows its actions at a time.
+    LaunchedEffect(open) {
+        if (open) pages.openWord = index else if (pages.openWord == index) pages.openWord = null
+    }
+    LaunchedEffect(pages.openWord) {
+        if (pages.openWord != index && swipe.goal == 1f) swipe.settleTo(0f)
+    }
+    LayerBack(swipe)
+
     val view = LocalView.current
     val haptics = rememberHaptics()
     var bounds by remember { mutableStateOf<Rect?>(null) }
@@ -276,20 +421,73 @@ private fun Word(
             .fillMaxWidth()
             .heightIn(min = Space.row)
             .padding(vertical = Space.wordGap / 2)
-            .pressable(origin = origin, onLongPress = onHold) {
-                haptics.commit()
-                onOpen(view, bounds?.toAndroid())
-            },
+            .draggable(
+                orientation = Orientation.Horizontal,
+                // LayerState opens on negative travel, and this opens to the right.
+                state = rememberDraggableState { dx -> swipe.dragBy(-dx) },
+                onDragStarted = {
+                    swipe.grab()
+                    if (pages.openWord != index) pages.openWord = null
+                },
+                onDragStopped = { v -> swipe.release(-v) },
+            ),
         contentAlignment = boxAlign,
     ) {
-        LText(
-            slot.label,
-            Light.type.word,
-            maxLines = 1,
-            modifier = Modifier
-                .wrapContentWidth()
-                .onGloballyPositioned { bounds = it.boundsInWindow() },
-        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = Space.row - Space.wordGap)
+                .graphicsLayer {
+                    alpha = (1f - swipe.progress * 1.8f).coerceIn(0f, 1f)
+                    if (!swipe.reduced) translationX = swipe.progress * slide
+                }
+                .semantics {
+                    customActions = listOf(CustomAccessibilityAction("Show actions") { swipe.settleTo(1f); true })
+                }
+                .pressable(
+                    origin = origin,
+                    enabled = !open,
+                    onLongPress = { vm.openSheet(Sheet.Word(index)) },
+                ) {
+                    if (pages.openWord != null) {
+                        // With another word's actions showing, a tap only puts them away.
+                        pages.openWord = null
+                    } else {
+                        haptics.commit()
+                        vm.launchSlot(slot, view, bounds?.toAndroid())
+                    }
+                },
+            contentAlignment = boxAlign,
+        ) {
+            LText(
+                slot.label,
+                Light.type.word,
+                maxLines = 1,
+                modifier = Modifier
+                    .wrapContentWidth()
+                    .onGloballyPositioned { bounds = it.boundsInWindow() },
+            )
+        }
+        if (swipe.visible) {
+            Row(
+                // Clear of the edge index, whose touch strip reaches past the gutter.
+                Modifier
+                    .padding(horizontal = Space.s12)
+                    .graphicsLayer {
+                        alpha = ((swipe.progress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                        if (!swipe.reduced) translationX = (swipe.progress - 1f) * slide
+                    },
+            ) {
+                actions.forEach { action ->
+                    TextAction(action.label, Modifier.weight(1f, fill = false)) {
+                        if (open) {
+                            if (action.leaves) haptics.commit() else pages.openWord = null
+                            action.run()
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

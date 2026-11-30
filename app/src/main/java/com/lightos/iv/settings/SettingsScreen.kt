@@ -52,6 +52,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
     val surface by vm.surface.collectAsState()
     val layout by vm.homeLayout.collectAsState()
     val slots by vm.slots.collectAsState()
+    val autoReport by vm.autoReport.collectAsState()
     val cfg by vm.agentConfig.collectAsState()
 
     var baseUrl by remember(cfg) { mutableStateOf(cfg.baseUrl) }
@@ -79,6 +80,15 @@ fun SettingsScreen(vm: LightOsViewModel) {
                 )
             }
             if (slots.size < MAX_HOME_WORDS) LRow("Add a word", titleColor = p.inkSoft, onClick = { vm.openSheet(Sheet.PickSlot(null)) })
+
+            SectionLabel("Daily report")
+            LRow(
+                "Open by itself",
+                detail = "Today opens once each morning and once each evening",
+                trailing = if (autoReport) "On" else "Off",
+                titleColor = if (autoReport) p.ink else p.inkSoft,
+                onClick = { vm.setAutoReport(!autoReport) },
+            )
 
             SectionLabel("Assistant")
             Column(Modifier.padding(horizontal = Space.gutterTool), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
