@@ -1,0 +1,315 @@
+package com.lightos.iv.drawer
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import com.lightos.iv.LightOsViewModel
+import com.lightos.iv.command.AppIndex
+import com.lightos.iv.design.Light
+import com.lightos.iv.design.Motion
+import com.lightos.iv.design.Space
+import com.lightos.iv.design.rememberHaptics
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
+
+/**
+ * The edge index. `touchY` is the raw thumb position and is never animated. Only
+ * `presence` (the matches) and `lift` (the wave) ease in and out.
+ */
+@Stable
+class IndexState(private val scope: CoroutineScope) {
+    var letter by mutableStateOf<Char?>(null)
+        private set
+    var touchY by mutableFloatStateOf(0f)
+        private set
+    var open by mutableStateOf(false)
+        private set
+    var presence by mutableFloatStateOf(0f)
+        private set
+    var lift by mutableFloatStateOf(0f)
+        private set
+    val visible by derivedStateOf { presence > 0f }
+    var reduced = false
+
+    private var scrubbing = false
+    private var presenceJob: Job? = null
+    private var liftJob: Job? = null
+
+    /** Returns true when the thumb reaches a new letter. */
+    fun scrubTo(target: Char, y: Float): Boolean {
+        val isNew = !scrubbing || letter != target
+        touchY = y
+        letter = target
+        if (!scrubbing) {
+            scrubbing = true
+            open = true
+            animatePresence(1f)
+            animateLift(1f)
+        }
+        return isNew
+    }
+
+    /** Thumb up: the wave settles and the matches stay, ready to tap. */
+    fun release() {
+        scrubbing = false
+        animateLift(0f)
+    }
+
+    fun dismiss() {
+        scrubbing = false
+        open = false
+        animatePresence(0f)
+        animateLift(0f)
+    }
+
+    fun reset() {
+        presenceJob?.cancel()
+        liftJob?.cancel()
+        scrubbing = false
+        open = false
+        presence = 0f
+        lift = 0f
+    }
+
+    private fun animatePresence(target: Float) {
+        presenceJob?.cancel()
+        presenceJob = scope.launch {
+            animate(presence, target, 0f, Motion.snap(reduced)) { v, _ -> presence = v.coerceIn(0f, 1f) }
+            presence = target
+        }
+    }
+
+    private fun animateLift(target: Float) {
+        liftJob?.cancel()
+        liftJob = scope.launch {
+            animate(lift, target, 0f, Motion.snap(reduced)) { v, _ -> lift = v.coerceIn(0f, 1f) }
+            lift = target
+        }
+    }
+}
+
+@Composable
+fun rememberIndexState(): IndexState {
+    val scope = rememberCoroutineScope()
+    val reduced = Light.reduceMotion
+    val state = remember { IndexState(scope) }
+    SideEffect { state.reduced = reduced }
+    return state
+}
+
+/**
+ * Touch the edge of home or the drawer and everything else recedes; the names under each
+ * letter appear beside the thumb. Letting go keeps them there and never launches anything.
+ * [restAlpha] is how visible the rail is untouched: 0 on home, 1 in the drawer.
+ */
+@Composable
+fun EdgeIndex(
+    vm: LightOsViewModel,
+    index: IndexState,
+    entries: AppIndex,
+    onLeft: Boolean,
+    restAlpha: () -> Float,
+    onLetter: (Char) -> Unit,
+) {
+    BackHandler(enabled = index.open) { index.dismiss() }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val railTop = maxHeight * 0.27f
+        val railHeight = maxHeight * 0.58f
+
+        if (index.visible) Matches(vm, index, entries, onLeft)
+
+        Rail(
+            index = index,
+            letters = entries.letters,
+            topPx = with(LocalDensity.current) { railTop.toPx() },
+            onLeft = onLeft,
+            restAlpha = restAlpha,
+            onLetter = onLetter,
+            modifier = Modifier
+                .align(if (onLeft) Alignment.TopStart else Alignment.TopEnd)
+                .offset(y = railTop)
+                .height(railHeight)
+                .width(40.dp),
+        )
+    }
+}
+
+@Composable
+private fun Matches(vm: LightOsViewModel, index: IndexState, entries: AppIndex, onLeft: Boolean) {
+    val letter = index.letter
+    val matches = letter?.let { entries.groups[it] }.orEmpty()
+    val drag = rememberDraggableState { }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .draggable(drag, Orientation.Vertical, onDragStarted = { index.dismiss() })
+            .pointerInput(index) { detectTapGestures { index.dismiss() } }
+            .graphicsLayer { alpha = index.presence },
+    ) {
+        key(letter) {
+            LazyColumn(
+                Modifier
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(
+                            constraints.copy(minHeight = 0, maxHeight = (constraints.maxHeight * 0.6f).roundToInt()),
+                        )
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            val top = constraints.maxHeight * 0.1f
+                            val bottom = (constraints.maxHeight * 0.9f - placeable.height).coerceAtLeast(top)
+                            val y = (index.touchY - placeable.height / 2f).coerceIn(top, bottom)
+                            placeable.place(0, y.roundToInt())
+                        }
+                    }
+                    .fillMaxWidth(),
+            ) {
+                items(matches.size, key = { matches[it].key }) { i ->
+                    EntryRow(
+                        entry = matches[i],
+                        vm = vm,
+                        style = Light.type.title,
+                        alignment = if (onLeft) Alignment.CenterStart else Alignment.CenterEnd,
+                        start = if (onLeft) 112.dp else Space.gutter,
+                        end = if (onLeft) Space.gutter else 112.dp,
+                        onOpenTool = { index.dismiss() },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The letters are measured once, then only redrawn. The wave reads the thumb position
+ * during draw, so letters stay with the thumb with no recomposition and no lag.
+ */
+@Composable
+private fun Rail(
+    index: IndexState,
+    letters: List<Char>,
+    topPx: Float,
+    onLeft: Boolean,
+    restAlpha: () -> Float,
+    onLetter: (Char) -> Unit,
+    modifier: Modifier,
+) {
+    if (letters.isEmpty()) return
+    val p = Light.palette
+    val style = Light.type.caption
+    val density = LocalDensity.current
+    val haptics = rememberHaptics()
+    val measurer = rememberTextMeasurer()
+    val marks = remember(letters, style, density) { letters.map { measurer.measure(it.toString(), style) } }
+    val sigma = with(density) { 40.dp.toPx() }
+    val shift = with(density) { 64.dp.toPx() }
+    val currentOnLetter by rememberUpdatedState(onLetter)
+    val currentRest by rememberUpdatedState(restAlpha)
+
+    Box(
+        modifier
+            .semantics { contentDescription = "App index" }
+            .pointerInput(letters, topPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+
+                    fun pick(rawY: Float) {
+                        val y = rawY.coerceIn(0f, size.height.toFloat())
+                        val i = (y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                        if (index.scrubTo(letters[i], topPx + y)) {
+                            haptics.tick()
+                            currentOnLetter(letters[i])
+                        }
+                    }
+
+                    var keep = false
+                    try {
+                        pick(down.position.y)
+                        var moved = false
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                // Already consumed means the system took the gesture (edge back).
+                                val brushed = !moved && change.uptimeMillis - down.uptimeMillis < 180L
+                                // With the rail hidden, a quick brush of the edge leaves home as it was.
+                                keep = !change.isConsumed && (!brushed || currentRest() > 0.5f)
+                                break
+                            }
+                            if (abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) moved = true
+                            change.consume()
+                            pick(change.position.y)
+                        }
+                    } finally {
+                        if (keep) index.release() else index.dismiss()
+                    }
+                }
+            }
+            .drawBehind {
+                val lift = index.lift
+                val shown = maxOf(currentRest().coerceIn(0f, 1f), lift, index.presence)
+                if (shown <= 0f) return@drawBehind
+                val step = size.height / marks.size
+                val thumb = index.touchY - topPx
+                val active = if (index.open) index.letter else null
+                marks.forEachIndexed { i, mark ->
+                    val cy = (i + 0.5f) * step
+                    val d = cy - thumb
+                    val wave = lift * exp(-(d * d) / (2f * sigma * sigma))
+                    val cx = size.width / 2f + (if (onLeft) shift else -shift) * wave
+                    val zoom = 1f + 0.8f * wave
+                    withTransform({ scale(zoom, zoom, Offset(cx, cy)) }) {
+                        drawText(
+                            textLayoutResult = mark,
+                            color = if (letters[i] == active) p.ink else p.inkFaint,
+                            topLeft = Offset(cx - mark.size.width / 2f, cy - mark.size.height / 2f),
+                            alpha = shown,
+                        )
+                    }
+                }
+            },
+    )
+}

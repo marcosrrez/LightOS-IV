@@ -1,16 +1,14 @@
 package com.lightos.iv.command
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.snapshotFlow
+import com.lightos.iv.design.LayerHost
+import com.lightos.iv.design.LayerState
+import kotlinx.coroutines.flow.first
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +51,6 @@ import com.lightos.iv.agent.AgentEvent
 import com.lightos.iv.design.Field
 import com.lightos.iv.design.LText
 import com.lightos.iv.design.Light
-import com.lightos.iv.design.Motion
 import com.lightos.iv.design.PressStyle
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.TextAction
@@ -67,22 +64,18 @@ import com.lightos.iv.home.toAndroid
  * Requests that need reasoning go to the assistant, whose conversation reads above.
  */
 @Composable
-fun CommandPanel(vm: LightOsViewModel) {
+fun CommandPanel(vm: LightOsViewModel, state: LayerState) {
     val open by vm.commandOpen.collectAsState()
-
-    BackHandler(enabled = open) { vm.closeCommand() }
-
-    AnimatedVisibility(
-        visible = open,
-        enter = fadeIn(Motion.fadeBase()) + slideInVertically(Motion.fadeBase()) { it / 16 },
-        exit = fadeOut(Motion.fadeFast()) + slideOutVertically(Motion.fadeFast()) { it / 24 },
-    ) {
-        PanelContent(vm)
-    }
+    LayerHost(
+        item = if (open) Unit else null,
+        state = state,
+        color = Light.palette.raised,
+        onDismiss = vm::closeCommand,
+    ) { PanelContent(vm, state) }
 }
 
 @Composable
-private fun PanelContent(vm: LightOsViewModel) {
+private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
     val p = Light.palette
     val t = Light.type
     val apps by vm.apps.collectAsState()
@@ -99,6 +92,7 @@ private fun PanelContent(vm: LightOsViewModel) {
     val bounds = remember { mutableMapOf<Int, Rect>() }
 
     LaunchedEffect(Unit) {
+        snapshotFlow { state.visible }.first { it }
         focusRequester.requestFocus()
         keyboard?.show()
     }
@@ -113,7 +107,6 @@ private fun PanelContent(vm: LightOsViewModel) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(p.raised)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .imePadding(),
@@ -125,7 +118,7 @@ private fun PanelContent(vm: LightOsViewModel) {
             LText(if (events.isEmpty()) "Search or ask" else "Assistant", t.label, color = p.inkSoft, modifier = Modifier.weight(1f))
             if (thinking) TextAction("Stop", color = p.inkSoft) { vm.stopAsking() }
             else if (events.isNotEmpty()) TextAction("Clear", color = p.inkSoft) { vm.resetConversation() }
-            TextAction("Close", color = p.inkSoft) { vm.closeCommand() }
+            TextAction("Close", color = p.inkSoft) { state.dismiss() }
         }
 
         // Conversation (newest at the bottom, nearest the input).

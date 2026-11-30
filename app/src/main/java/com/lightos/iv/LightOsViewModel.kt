@@ -63,7 +63,7 @@ data class ConfirmRequest(val title: String, val body: String, val verb: String)
 data class WhisperMsg(val text: String, val id: Long = System.nanoTime())
 
 /** Signals the home layer reacts to (drawer close, reset). */
-enum class HomeSignal { GoHome, Hidden }
+enum class HomeSignal { GoHome, Reset }
 
 class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private val la = app as LightOsApp
@@ -106,9 +106,12 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private val _homeSignals = MutableSharedFlow<HomeSignal>(extraBufferCapacity = 8)
     val homeSignals: SharedFlow<HomeSignal> = _homeSignals.asSharedFlow()
 
-    /** Bumped each time home is arrived at, to replay the words' arrival motion. */
-    private val _arrival = MutableStateFlow(0)
-    val arrival: StateFlow<Int> = _arrival.asStateFlow()
+    /** Bumped when layers are cleared off screen, so nothing is seen closing on return. */
+    private val _resets = MutableStateFlow(0)
+    val resets: StateFlow<Int> = _resets.asStateFlow()
+
+    /** An app was opened from the command panel: keep it still, and clear it once covered. */
+    private var leavingFromCommand = false
 
     // ---- Assistant ---------------------------------------------------------------------
     private val _events = MutableStateFlow<List<AgentEvent>>(emptyList())
@@ -155,35 +158,40 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         if (s.size <= 1) return
         stack.value = s.dropLast(1)
         _screen.value = stack.value.last()
-        if (_screen.value == Screen.Home) _arrival.value++
     }
 
-    /** Home button: close everything and return to the resting home screen. */
-    fun goHome() {
+    /**
+     * Home button: close everything and return to the resting home screen. [instant] when
+     * arriving from another app, where Android already animates the return.
+     */
+    fun goHome(instant: Boolean) {
         respondConfirmation(false)
         _sheet.value = null
         _commandOpen.value = false
-        val wasAway = _screen.value != Screen.Home
         stack.value = listOf(Screen.Home)
         _screen.value = Screen.Home
-        _homeSignals.tryEmit(HomeSignal.GoHome)
-        if (wasAway) _arrival.value++
+        if (instant) clearLayers() else _homeSignals.tryEmit(HomeSignal.GoHome)
     }
 
     fun onShown() {
         focusCtl.refresh()
-        _arrival.value++
     }
 
     fun onHidden() {
         _sheet.value = null
-        _homeSignals.tryEmit(HomeSignal.Hidden)
+        if (leavingFromCommand) closeCommand()
+        clearLayers()
+    }
+
+    private fun clearLayers() {
+        _resets.value++
+        _homeSignals.tryEmit(HomeSignal.Reset)
     }
 
     fun openSheet(sheet: Sheet) { _sheet.value = sheet }
     fun closeSheet() { _sheet.value = null }
-    fun openCommand() { _sheet.value = null; _commandOpen.value = true }
-    fun closeCommand() { _commandOpen.value = false }
+    fun openCommand() { leavingFromCommand = false; _sheet.value = null; _commandOpen.value = true }
+    fun closeCommand() { leavingFromCommand = false; _commandOpen.value = false }
 
     fun whisper(text: String) {
         whisperJob?.cancel()
@@ -283,7 +291,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Command line ------------------------------------------------------------------
     fun run(s: Suggestion, view: View?, bounds: android.graphics.Rect?) {
         when (s) {
-            is Suggestion.OpenApp -> { closeCommand(); launch(s.app, view, bounds) }
+            is Suggestion.OpenApp -> leavingFromCommand = launch(s.app, view, bounds)
             is Suggestion.OpenTool -> openTool(s.tool)
             is Suggestion.StartFocus -> { closeCommand(); startFocus(s.minutes) }
             is Suggestion.SaveNote -> { closeCommand(); addNote("", s.text) }
@@ -297,7 +305,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun webSearch(q: String) {
-        closeCommand()
+        leavingFromCommand = true
         val ctx = getApplication<Application>()
         val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", q).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val ok = runCatching { ctx.startActivity(search) }.isSuccess

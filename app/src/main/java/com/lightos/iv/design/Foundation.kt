@@ -42,8 +42,13 @@ object Motion {
     val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val StandardDecelerate = CubicBezierEasing(0f, 0f, 0f, 1f)
 
-    fun <T> move(reduced: Boolean = false): FiniteAnimationSpec<T> =
-        if (reduced) tween(120) else spring(dampingRatio = 0.86f, stiffness = 380f)
+    /**
+     * [visibilityThreshold] is how close counts as settled, in the animated value's own
+     * units. Compose assumes 0.01, which is visible when 0..1 stands for a whole screen.
+     */
+    fun <T> move(reduced: Boolean = false, visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
+        if (reduced) tween(120)
+        else spring(dampingRatio = 0.86f, stiffness = 380f, visibilityThreshold = visibilityThreshold)
 
     fun <T> snap(reduced: Boolean = false): FiniteAnimationSpec<T> =
         if (reduced) tween(80) else spring(dampingRatio = 0.92f, stiffness = 900f)

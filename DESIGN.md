@@ -136,11 +136,20 @@ All motion comes from four tokens. Nothing animates for decoration.
 Behaviors:
 - **Press:** on touch-down, scale to 0.97 and ink to 64% within 60ms; on release, return
   with `spring.snap`. A press that turns into a scroll cancels without firing.
+- **One motion:** the drawer, tools, command panel and sheets share one model
+  (`design/Layer.kt`). A full-screen layer's surface fades up in place while its content
+  rises through 42% of the screen height. Home recedes behind every layer the same way.
 - **Drag:** content tracks the finger 1:1. On release, the target is chosen by position
   *and* velocity (a quick flick commits even from 10% travel); the spring starts at the
-  release velocity.
-- **Arrive home:** words fade in with a 6dp rise, 18ms stagger, on return to home only.
-- **Reduced motion** (system setting): springs become 120ms fades; no rise, no stagger.
+  release velocity. A moving layer can be caught and reversed.
+- **One gesture, carried through:** a swipe that opens the drawer carries on into the
+  list. A pull that reaches the top of a list carries on into closing its layer.
+- **Back:** Android's back gesture previews the layer closing and can be abandoned.
+- **Leaving and arriving:** opening an app moves nothing in LightOS, and coming home finds
+  the words already there. Android animates the trip; LightOS never animates over it.
+- **Draw, don't recompose:** values that change every frame are read only in layout or
+  draw. Springs settle within a pixel of their target while opening.
+- **Reduced motion** (system setting): springs become 120ms fades; layers don't rise.
 
 ---
 
@@ -178,7 +187,10 @@ Taps that only navigate inside LightOS get no haptic. Silence is the default.
 ```
 
 Gestures on home:
-- **Swipe up** anywhere: the app drawer follows the finger.
+- **Swipe up**: the app drawer follows the finger, then the same swipe scrolls its list.
+- **Touch the side edge** (right, or left when words are right-aligned): home recedes and
+  the names under each letter appear beside the thumb. Let go to keep them, tap one to
+  open it, tap or swipe elsewhere to return. It works the same way in the drawer.
 - **Swipe down** anywhere: the system notification shade.
 - **Tap "Search or ask" (or the bottom bar zone)**: the command panel opens with the keyboard.
 - **Long-press a word**: its sheet (change, rename, reorder, remove).
@@ -198,7 +210,8 @@ Gestures on home:
 | **Sheet** | `raised`, `sheet` radius, drag to dismiss, `scrim` behind, closes on back. Content padding 24dp, 16dp between rows. |
 | **Whisper** | Feedback after an action ("Note saved"). `caption`, `inkSoft`, sits above the command line for 1.6s then fades out. No box, no button. |
 | **Confirm** | A sheet: title says the action ("Call Mom?"), body shows the resolved number and any message verbatim, primary action names the verb ("Call"), secondary is "Cancel". |
-| **Scrubber** | Letters in `caption` at `inkFaint` on the right edge; under the thumb a Gaussian wave lifts and pushes letters left (σ = 40dp, max offset 64dp); the active letter is `ink`. Tick haptic per letter. The real list scrolls under it. |
+| **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything, and a brush of the hidden edge under 180ms is ignored. |
+| **Search line** | "Search or ask" is the only search. In the drawer it sits where it does on home. |
 
 ---
 

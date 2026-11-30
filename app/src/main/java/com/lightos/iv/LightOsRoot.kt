@@ -1,11 +1,7 @@
 package com.lightos.iv
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,18 +9,19 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.lightos.iv.command.CommandPanel
 import com.lightos.iv.data.HomeAlign
-import com.lightos.iv.design.Motion
+import com.lightos.iv.design.LayerHost
+import com.lightos.iv.design.Light
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.Whisper
+import com.lightos.iv.design.rememberLayerState
+import com.lightos.iv.drawer.rememberIndexState
 import com.lightos.iv.home.ConfirmSheet
 import com.lightos.iv.home.HomeLayer
 import com.lightos.iv.home.SheetLayer
@@ -34,9 +31,9 @@ import com.lightos.iv.tools.NotesScreen
 import com.lightos.iv.tools.TodayScreen
 
 /**
- * Layer order, bottom to top: home (+ drawer) → tool screen → command panel → sheet →
- * confirm → whisper. BackHandlers are registered in the same order, so back always closes
- * the topmost open layer first, and on the bare home screen it does nothing.
+ * Layer order, bottom to top: home, drawer, edge index, tool, command panel, sheet,
+ * confirm, whisper. Back handlers register in the same order, so back always closes the
+ * topmost open layer, and does nothing on bare home.
  */
 @Composable
 fun LightOsRoot(vm: LightOsViewModel) {
@@ -49,19 +46,42 @@ fun LightOsRoot(vm: LightOsViewModel) {
         HomeAlign.Right -> Alignment.BottomEnd
     }
 
-    BackHandler(enabled = true) { vm.popScreen() }
+    val drawer = rememberLayerState()
+    val tool = rememberLayerState()
+    val command = rememberLayerState()
+    val index = rememberIndexState()
 
-    Box(Modifier.fillMaxSize()) {
-        HomeLayer(vm)
+    LaunchedEffect(vm) {
+        vm.homeSignals.collect { signal ->
+            when (signal) {
+                HomeSignal.GoHome -> {
+                    index.dismiss()
+                    drawer.settleTo(0f)
+                }
+                HomeSignal.Reset -> {
+                    index.reset()
+                    drawer.reset()
+                    if (vm.screen.value == Screen.Home) tool.reset()
+                    if (!vm.commandOpen.value) command.reset()
+                }
+            }
+        }
+    }
 
-        var lastTool by remember { mutableStateOf(Screen.Notes) }
-        if (screen != Screen.Home) lastTool = screen
-        AnimatedVisibility(
-            visible = screen != Screen.Home,
-            enter = fadeIn(Motion.fadeBase()) + slideInVertically(Motion.fadeBase()) { it / 32 },
-            exit = fadeOut(Motion.fadeFast()) + slideOutVertically(Motion.fadeFast()) { it / 48 },
-        ) {
-            when (lastTool) {
+    BackHandler(enabled = true) { }
+
+    // The window shows the wallpaper. Every surface paints its ground over it: solid ones
+    // cover it completely, and Glass dims it.
+    Box(Modifier.fillMaxSize().background(Light.palette.ground)) {
+        HomeLayer(vm, drawer, index, cover = { maxOf(tool.progress, command.progress) })
+
+        LayerHost(
+            item = screen.takeIf { it != Screen.Home },
+            state = tool,
+            color = Light.palette.ground,
+            onDismiss = vm::popScreen,
+        ) { shown ->
+            when (shown) {
                 Screen.Notes -> NotesScreen(vm)
                 Screen.Focus -> FocusScreen(vm)
                 Screen.Today -> TodayScreen(vm)
@@ -70,7 +90,7 @@ fun LightOsRoot(vm: LightOsViewModel) {
             }
         }
 
-        CommandPanel(vm)
+        CommandPanel(vm, command)
         SheetLayer(vm)
         ConfirmSheet(vm)
 

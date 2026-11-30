@@ -1,6 +1,6 @@
 package com.lightos.iv.home
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -51,9 +51,10 @@ import com.lightos.iv.design.pressable
 @Composable
 fun SheetLayer(vm: LightOsViewModel) {
     val sheet by vm.sheet.collectAsState()
-    BackHandler(enabled = sheet != null) { vm.closeSheet() }
+    val resets by vm.resets.collectAsState()
 
-    SheetHost(item = sheet, onDismiss = vm::closeSheet) { s ->
+    // A sheet left behind when LightOS was hidden is gone on return, not seen closing.
+    key(resets) { SheetHost(item = sheet, onDismiss = vm::closeSheet) { s ->
         when (s) {
             Sheet.HomeMenu -> HomeMenu(vm)
             Sheet.HomeCustomize -> HomeCustomizeSheet(vm)
@@ -73,7 +74,7 @@ fun SheetLayer(vm: LightOsViewModel) {
                 LRow("Uninstall", titleColor = Light.palette.danger, onClick = { vm.closeSheet(); vm.uninstall(s.app) })
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -302,7 +303,6 @@ private fun PickSlot(vm: LightOsViewModel, index: Int?) {
 @Composable
 fun ConfirmSheet(vm: LightOsViewModel) {
     val req by vm.confirm.collectAsState()
-    BackHandler(enabled = req != null) { vm.respondConfirmation(false) }
     SheetHost(item = req, onDismiss = { vm.respondConfirmation(false) }) { r ->
         SheetTitle(r.title)
         LText(

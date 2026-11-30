@@ -2,8 +2,10 @@
 
 package com.lightos.iv.design
 
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -42,7 +44,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +57,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -64,7 +64,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------------------
 // Text
@@ -256,8 +255,8 @@ fun Field(
 // ---------------------------------------------------------------------------------------
 
 /**
- * Shows [content] for a non-null [item]; animates out (keeping the last item) when it
- * becomes null. Dismisses on scrim tap, downward drag past 30% or a downward flick.
+ * Shows [content] for a non-null [item] and keeps the last one while closing. Moves on
+ * [LayerState]: the scrim follows the finger, and lists inside hand their pull to the sheet.
  */
 @Composable
 fun <T : Any> SheetHost(
@@ -267,54 +266,43 @@ fun <T : Any> SheetHost(
 ) {
     var last by remember { mutableStateOf(item) }
     if (item != null) last = item
-    val shown = last ?: return
-
-    val reduced = Light.reduceMotion
-    val progress = remember { Animatable(0f) }
-    val drag = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    var sheetHeight by remember { mutableStateOf(1) }
-    val density = LocalDensity.current
-    val flick = with(density) { Motion.FLICK_DP_PER_S.dp.toPx() }
-
-    LaunchedEffect(item != null) {
-        if (item != null) {
-            drag.snapTo(0f)
-            progress.animateTo(1f, Motion.move(reduced))
-        } else {
-            progress.animateTo(0f, Motion.move(reduced))
-            last = null
-        }
+    val current by rememberUpdatedState(item)
+    val state = rememberLayerState()
+    SideEffect {
+        state.commitOnRelease = true
+        state.onDismiss = onDismiss
+        state.canReopen = { current != null }
     }
+    LaunchedEffect(item != null) { state.settleTo(if (item != null) 1f else 0f) }
+    LayerBack(state)
 
+    val shown = item ?: (if (state.visible) last else null) ?: return
+    val drag = rememberDraggableState { d -> state.dragBy(d, LayerState.HELD) }
     val p = Light.palette
     Box(Modifier.fillMaxSize()) {
         // Scrim
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) }
                 .background(p.scrim)
-                .pointerInput(Unit) { detectTapOnly { onDismiss() } },
+                .pointerInput(state) { detectTapOnly { state.dismiss() } },
         )
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .onSizeChanged { sheetHeight = it.height.coerceAtLeast(1) }
+                .onSizeChanged { state.travel = it.height.coerceAtLeast(1).toFloat() }
                 .graphicsLayer {
-                    translationY = (1f - progress.value) * sheetHeight + drag.value
+                    translationY = ((1f - state.progress) * size.height).coerceAtLeast(0f)
                 }
                 .draggable(
                     orientation = Orientation.Vertical,
-                    state = rememberDraggableState { d ->
-                        scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) }
-                    },
-                    onDragStopped = { v ->
-                        if (drag.value > sheetHeight * 0.3f || v > flick) onDismiss()
-                        else drag.animateTo(0f, Motion.snap(reduced), initialVelocity = v)
-                    },
+                    state = drag,
+                    onDragStarted = { state.grab() },
+                    onDragStopped = { v -> state.release(v) },
                 )
+                .nestedScroll(state.nestedScroll)
                 .background(p.raised, Shapes.sheet)
                 .pointerInput(Unit) { detectTapOnly { } } // swallow taps so they don't hit the scrim
                 .windowInsetsPadding(WindowInsets.navigationBars)
@@ -368,7 +356,6 @@ fun ToolFrame(title: String, modifier: Modifier = Modifier, content: @Composable
     Column(
         modifier
             .fillMaxSize()
-            .background(Light.palette.ground)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         LText(

@@ -1,20 +1,24 @@
 package com.lightos.iv.home
 
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.lazy.LazyListState
+import com.lightos.iv.command.AppIndex
+import com.lightos.iv.design.LayerBack
+import com.lightos.iv.design.LayerState
+import com.lightos.iv.drawer.DrawerItems
+import com.lightos.iv.drawer.EdgeIndex
+import com.lightos.iv.drawer.IndexState
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.text.format.DateFormat
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +52,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import com.lightos.iv.HomeSignal
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
@@ -59,11 +61,9 @@ import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.drawer.Drawer
 import com.lightos.iv.design.LText
 import com.lightos.iv.design.Light
-import com.lightos.iv.design.Motion
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.pressable
 import com.lightos.iv.design.rememberHaptics
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Date
@@ -73,103 +73,114 @@ import java.util.Locale
 fun Rect.toAndroid() = android.graphics.Rect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
 
 /**
- * Home + drawer as one physical surface. `progress` is 0 at rest and 1 with the drawer
- * fully up; every drag writes it directly (1:1) and every release settles it with
- * `spring.move`, starting from the release velocity.
+ * Home, the drawer and the edge index as one surface. A single upward swipe lifts the
+ * drawer and, once it's open, carries on into the list. [cover] is how far any layer
+ * above home has risen, so home recedes behind all of them in the same way.
  */
 @Composable
-fun HomeLayer(vm: LightOsViewModel) {
-    val density = LocalDensity.current
-    val reduced = Light.reduceMotion
+fun HomeLayer(vm: LightOsViewModel, drawer: LayerState, index: IndexState, cover: () -> Float) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val apps by vm.apps.collectAsState()
+    val layout by vm.homeLayout.collectAsState()
+    val resets by vm.resets.collectAsState()
+    val entries = remember(apps) { AppIndex.build(apps) }
+    val items = remember(entries) { DrawerItems(entries) }
+    val list = remember(resets) { LazyListState() }
+    val fling = ScrollableDefaults.flingBehavior()
+    val shadePull = with(LocalDensity.current) { 56.dp.toPx() }
+    var downPull by remember { mutableFloatStateOf(0f) }
+    val railOnLeft = layout.align == HomeAlign.Right
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val fullH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        val flick = with(density) { Motion.FLICK_DP_PER_S.dp.toPx() }
-        val shadePull = with(density) { 56.dp.toPx() }
-
-        var progress by remember { mutableFloatStateOf(0f) }
-        var settleJob by remember { mutableStateOf<Job?>(null) }
-        var drawerReset by remember { mutableIntStateOf(0) }
-        var downPull by remember { mutableFloatStateOf(0f) }
-
-        fun dragBy(dyDown: Float) {
-            settleJob?.cancel()
-            progress = (progress - dyDown / fullH).coerceIn(0f, 1f)
+    fun dragHome(dy: Float) {
+        var rest = dy
+        // Reversing a shade pull uses that pull up first.
+        if (rest < 0f && downPull > 0f) {
+            val used = maxOf(rest, -downPull)
+            downPull += used
+            rest -= used
         }
-
-        fun settle(velocityDown: Float, force: Float? = null) {
-            val target = force ?: when {
-                velocityDown < -flick -> 1f
-                velocityDown > flick -> 0f
-                progress > 0.4f -> 1f
-                else -> 0f
-            }
-            settleJob?.cancel()
-            settleJob = scope.launch {
-                animate(progress, target, -velocityDown / fullH, Motion.move(reduced)) { v, _ -> progress = v }
-            }
+        // Reversing a swipe that reached the list scrolls it back before closing the drawer.
+        if (rest > 0f && drawer.progress >= 1f) rest += list.dispatchRawDelta(-rest)
+        if (rest > 0f && drawer.progress == 0f) {
+            downPull += rest
+            return
         }
-
-        LaunchedEffect(Unit) {
-            vm.homeSignals.collect { signal ->
-                when (signal) {
-                    HomeSignal.GoHome -> settle(0f, force = 0f)
-                    HomeSignal.Hidden -> {
-                        settleJob?.cancel()
-                        progress = 0f
-                        drawerReset++
-                    }
-                }
-            }
-        }
-
-        BackHandler(enabled = progress > 0.001f) { settle(0f, force = 0f) }
-
-        val homeDrag = rememberDraggableState { dy ->
-            if (progress == 0f && dy > 0f) downPull += dy else dragBy(dy)
-        }
-
-        // ---- Home ----
-        Box(
-            Modifier
-                .fillMaxSize()
-                .draggable(
-                    orientation = Orientation.Vertical,
-                    state = homeDrag,
-                    onDragStarted = { settleJob?.cancel(); downPull = 0f },
-                    onDragStopped = { v ->
-                        if (progress == 0f && (downPull > shadePull || (downPull > 0f && v > flick))) {
-                            expandNotificationShade(context)
-                        } else settle(v)
-                        downPull = 0f
-                    },
-                )
-                .pointerInput(Unit) {
-                    detectTapGestures(onLongPress = { vm.openSheet(Sheet.HomeMenu) })
-                }
-                .graphicsLayer {
-                    val p = progress.coerceIn(0f, 1f)
-                    alpha = (1f - p * 1.6f).coerceIn(0f, 1f)
-                    translationY = -p * 48.dp.toPx()
-                    val s = 1f - 0.04f * p
-                    scaleX = s; scaleY = s
-                },
-        ) {
-            HomeContent(vm)
-        }
-
-        // ---- Drawer ----
-        Drawer(
-            vm = vm,
-            progress = progress,
-            fullHeight = fullH,
-            resetKey = drawerReset,
-            onDrag = { dragBy(it) },
-            onSettle = { v -> settle(v) },
-        )
+        if (rest == 0f) return
+        rest -= drawer.dragBy(rest)
+        if (rest < 0f) list.dispatchRawDelta(-rest)
     }
+
+    // ---- Home ----
+    Box(
+        Modifier
+            .fillMaxSize()
+            .draggable(
+                orientation = Orientation.Vertical,
+                state = rememberDraggableState { dy -> dragHome(dy) },
+                onDragStarted = {
+                    drawer.grab()
+                    downPull = 0f
+                },
+                onDragStopped = { v ->
+                    val pulled = downPull
+                    downPull = 0f
+                    when {
+                        drawer.progress == 0f && pulled > 0f && (pulled > shadePull || v > drawer.flick) -> {
+                            drawer.settleTo(0f)
+                            expandNotificationShade(context)
+                        }
+                        drawer.progress >= 1f && (v < 0f || list.canScrollBackward) -> {
+                            drawer.settleTo(1f)
+                            scope.launch { list.scroll { with(fling) { performFling(-v) } } }
+                        }
+                        else -> drawer.release(v)
+                    }
+                },
+            )
+            .pointerInput(Unit) {
+                detectTapGestures(onLongPress = { vm.openSheet(Sheet.HomeMenu) })
+            }
+            .graphicsLayer {
+                val c = maxOf(drawer.progress, cover()).coerceIn(0f, 1f)
+                alpha = (1f - c * 1.6f).coerceIn(0f, 1f) * (1f - index.presence)
+                if (!drawer.reduced) {
+                    translationY = -c * 48.dp.toPx()
+                    val s = 1f - 0.04f * c
+                    scaleX = s
+                    scaleY = s
+                }
+            },
+    ) {
+        HomeContent(vm)
+    }
+
+    LayerBack(drawer)
+    Drawer(
+        vm = vm,
+        state = drawer,
+        listState = list,
+        rows = items,
+        railOnLeft = railOnLeft,
+        searchAlignment = when (layout.align) {
+            HomeAlign.Left -> Alignment.CenterStart
+            HomeAlign.Center -> Alignment.Center
+            HomeAlign.Right -> Alignment.CenterEnd
+        },
+        contentAlpha = { 1f - index.presence },
+    )
+
+    EdgeIndex(
+        vm = vm,
+        index = index,
+        entries = entries,
+        onLeft = railOnLeft,
+        restAlpha = { drawer.progress },
+        onLetter = { letter ->
+            // In the drawer, the list waits at the same letter behind the matches.
+            if (drawer.goal == 1f) items.headerAt[letter]?.let { row -> scope.launch { list.scrollToItem(row) } }
+        },
+    )
 }
 
 @Composable
@@ -178,7 +189,6 @@ private fun HomeContent(vm: LightOsViewModel) {
     val t = Light.type
     val slots by vm.slots.collectAsState()
     val focus by vm.focus.collectAsState()
-    val arrival by vm.arrival.collectAsState()
     val layout by vm.homeLayout.collectAsState()
 
     val horizontalAlign = when (layout.align) {
@@ -221,8 +231,6 @@ private fun HomeContent(vm: LightOsViewModel) {
         slots.forEachIndexed { index, slot ->
             Word(
                 slot = slot,
-                index = index,
-                arrival = arrival,
                 boxAlign = boxAlign,
                 origin = origin,
                 onOpen = { view, bounds -> vm.launchSlot(slot, view, bounds) },
@@ -254,37 +262,20 @@ private fun HomeContent(vm: LightOsViewModel) {
 @Composable
 private fun Word(
     slot: HomeSlot,
-    index: Int,
-    arrival: Int,
     boxAlign: Alignment,
     origin: TransformOrigin,
     onOpen: (android.view.View, android.graphics.Rect?) -> Unit,
     onHold: () -> Unit,
 ) {
-    val reduced = Light.reduceMotion
     val view = LocalView.current
     val haptics = rememberHaptics()
     var bounds by remember { mutableStateOf<Rect?>(null) }
-    val enter = remember { Animatable(1f) }
-    val rise = with(LocalDensity.current) { 6.dp.toPx() }
-
-    LaunchedEffect(arrival) {
-        if (!reduced && arrival > 0) {
-            enter.snapTo(0f)
-            delay(index * 18L)
-            enter.animateTo(1f, Motion.fadeBase())
-        }
-    }
 
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = Space.row)
             .padding(vertical = Space.wordGap / 2)
-            .graphicsLayer {
-                alpha = enter.value
-                translationY = (1f - enter.value) * rise
-            }
             .pressable(origin = origin, onLongPress = onHold) {
                 haptics.commit()
                 onOpen(view, bounds?.toAndroid())
