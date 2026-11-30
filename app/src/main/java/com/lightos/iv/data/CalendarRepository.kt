@@ -6,17 +6,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
-import java.util.Calendar
-import java.util.TimeZone
+import java.time.LocalDate
+import java.time.ZoneId
 
-data class CalEvent(
-    val title: String,
-    val startMs: Long,
-    val location: String?,
-    val allDay: Boolean,
-)
-
-/** Reads today's calendar instances from the system Calendar provider. */
+/** Reads today's calendar instances from the system Calendar provider, tidied by [Schedule]. */
 class CalendarRepository(context: Context) {
     private val cr = context.contentResolver
     private val context = context
@@ -29,14 +22,10 @@ class CalendarRepository(context: Context) {
     fun today(): List<CalEvent> {
         if (!hasPermission()) throw SecurityException("READ_CALENDAR not granted")
 
-        val zone = TimeZone.getDefault()
-        val cal = Calendar.getInstance(zone).apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }
-        val start = cal.timeInMillis
-        cal.add(Calendar.DAY_OF_YEAR, 1)
-        val end = cal.timeInMillis
+        val zone = ZoneId.systemDefault()
+        val day = LocalDate.now(zone)
+        val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
 
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, start)
@@ -47,6 +36,8 @@ class CalendarRepository(context: Context) {
             CalendarContract.Instances.BEGIN,
             CalendarContract.Instances.EVENT_LOCATION,
             CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.STATUS,
         )
 
         val events = mutableListOf<CalEvent>()
@@ -55,11 +46,13 @@ class CalendarRepository(context: Context) {
                 events += CalEvent(
                     title = c.getString(0).orEmpty(),
                     startMs = c.getLong(1),
+                    endMs = c.getLong(4),
                     location = c.getString(2)?.takeIf { it.isNotBlank() },
                     allDay = c.getInt(3) == 1,
+                    canceled = !c.isNull(5) && c.getInt(5) == CalendarContract.Instances.STATUS_CANCELED,
                 )
             }
         }
-        return events
+        return Schedule.of(events, day, zone)
     }
 }

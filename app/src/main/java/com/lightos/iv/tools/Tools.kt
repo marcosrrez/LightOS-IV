@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,9 +45,11 @@ import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Sheet
 import com.lightos.iv.data.CalEvent
 import com.lightos.iv.data.DailyReport
+import com.lightos.iv.data.Edition
 import com.lightos.iv.data.MAX_RITUALS
 import com.lightos.iv.data.Note
 import com.lightos.iv.data.Ritual
+import com.lightos.iv.data.Schedule
 import com.lightos.iv.design.Field
 import com.lightos.iv.design.LRow
 import com.lightos.iv.design.LText
@@ -62,8 +65,10 @@ import com.lightos.iv.design.TextAction
 import com.lightos.iv.design.ToolFrame
 import com.lightos.iv.design.pressable
 import com.lightos.iv.design.rememberHaptics
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -220,7 +225,6 @@ fun FocusScreen(vm: LightOsViewModel) {
 fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     val p = Light.palette
     val t = Light.type
-    val context = LocalContext.current
     val notes by vm.notes.collectAsState()
     val focus by vm.focus.collectAsState()
     var events by remember { mutableStateOf<List<CalEvent>?>(null) }
@@ -231,19 +235,36 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     val arrivals by vm.arrivals.collectAsState()
     val rituals by vm.rituals.collectAsState()
     val reporting by vm.reporting.collectAsState()
-    val today = remember(arrivals) { LocalDate.now().toString() }
+
+    // Everything here follows the minute, so an event moves to done when it ends.
+    var now by remember(arrivals) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(arrivals) {
+        while (true) {
+            delay(60_000L - System.currentTimeMillis() % 60_000L + 20L)
+            now = System.currentTimeMillis()
+        }
+    }
+    val local = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+    val today = local.toLocalDate().toString()
+    val hour = local.hour
+    val edition = DailyReport.editionAt(hour)
 
     var checked by remember { mutableStateOf(false) }
-    LaunchedEffect(permissionAsked, arrivals) {
+    LaunchedEffect(permissionAsked, arrivals, today) {
         events = vm.calendarToday()
         checked = true
     }
 
-    val hour = remember(arrivals) { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
-    val date = remember(arrivals) {
+    val date = remember(today) {
         DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEMMMMd"), Date()).toString()
     }
-    val summary = DailyReport.summary(events?.size, rituals.count { it.doneOn == today }, rituals.size)
+    val evening = edition == Edition.Evening
+    val summary = DailyReport.summary(
+        events = events?.size,
+        done = rituals.count { it.doneOn == today },
+        total = rituals.size,
+        ahead = if (evening) events?.count { !it.isOver(now) } else null,
+    )
     val greeting = when {
         hour < 5 -> "Good night."
         hour < 12 -> "Good morning."
@@ -256,7 +277,7 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 LText(greeting, t.display, modifier = Modifier.padding(horizontal = Space.gutterTool))
                 LText(
-                    listOfNotNull(date, DailyReport.editionAt(hour)?.label).joinToString(" · "),
+                    listOfNotNull(date, edition?.label).joinToString(" · "),
                     t.caption, color = p.inkSoft,
                     modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s4),
                 )
@@ -274,23 +295,32 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                     )
                 }
 
-                SectionLabel("Schedule")
-                when (val list = events) {
+                val list = events
+                if (list == null || list.isEmpty() || !evening) SectionLabel("Schedule")
+                when {
                     // Ask only once it's known that the calendar can't be read.
-                    null -> if (checked) LRow(
+                    list == null -> if (checked) LRow(
                         "Show your calendar",
                         detail = "LightOS reads today's events. Nothing leaves your phone unless you ask the assistant.",
                         onClick = { permission.launch(Manifest.permission.READ_CALENDAR) },
                     )
-                    else -> if (list.isEmpty()) {
-                        LText(
-                            "Nothing scheduled today.", t.body, color = p.inkSoft,
-                            modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
-                        )
-                    } else list.forEach { e ->
-                        val time = if (e.allDay) "All day" else DateFormat.getTimeFormat(context).format(Date(e.startMs))
-                        LRow(e.title, detail = listOfNotNull(time, e.location).joinToString(" · "))
+                    list.isEmpty() -> LText(
+                        "Nothing scheduled today.", t.body, color = p.inkSoft,
+                        modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
+                    )
+                    evening -> {
+                        // The evening looks at what's left first, then back.
+                        val (done, ahead) = list.partition { it.isOver(now) }
+                        if (ahead.isNotEmpty()) {
+                            SectionLabel("Still ahead")
+                            ahead.forEach { EventRow(vm, it, now) }
+                        }
+                        if (done.isNotEmpty()) {
+                            SectionLabel("Done today")
+                            done.forEach { EventRow(vm, it, now) }
+                        }
                     }
+                    else -> list.forEach { EventRow(vm, it, now) }
                 }
 
                 SectionLabel("Rituals")
@@ -318,6 +348,28 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
             }
         }
     }
+}
+
+/** One event. A link in its location becomes a name; until the event ends, a tap opens it. */
+@Composable
+private fun EventRow(vm: LightOsViewModel, event: CalEvent, now: Long) {
+    val p = Light.palette
+    val context = LocalContext.current
+    val place = remember(event.location) { Schedule.place(event.location) }
+    val over = event.isOver(now)
+    val time = when {
+        event.allDay -> "All day"
+        event.isOn(now) -> "Now · until ${DateFormat.getTimeFormat(context).format(Date(event.endMs))}"
+        else -> DateFormat.getTimeFormat(context).format(Date(event.startMs))
+    }
+    val link = place.link?.takeIf { !over }
+    LRow(
+        event.title,
+        detail = listOfNotNull(time, place.text, place.link?.name).joinToString(" · "),
+        trailing = link?.let { if (it.isMeeting) "Join" else "Open" },
+        titleColor = if (over) p.inkSoft else p.ink,
+        onClick = link?.let { { vm.openLink(it.url) } },
+    )
 }
 
 /** The owner's own daily rituals. Tap to mark one done for today; long-press to remove it. */

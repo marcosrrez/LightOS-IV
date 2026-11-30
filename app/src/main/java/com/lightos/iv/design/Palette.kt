@@ -14,7 +14,10 @@ enum class Surface(val key: String, val label: String) {
     Matte("matte", "Matte");
 
     companion object {
-        fun fromKey(key: String?): Surface = entries.firstOrNull { it.key == key } ?: Oled
+        /** Until the owner picks one. */
+        val Default = Matte
+
+        fun fromKey(key: String?): Surface = entries.firstOrNull { it.key == key } ?: Default
     }
 }
 
@@ -46,8 +49,8 @@ fun paletteFor(surface: Surface): Palette = when (surface) {
         ground = Color(0xFF000000),
         raised = Color(0xFF121211),
         ink = Color(0xFFF2EFE8),
-        inkSoft = Color(0xFFA3A09A),
-        inkFaint = Color(0xFF6B6965),
+        inkSoft = Color(0xFFB8B5AE),
+        inkFaint = Color(0xFF858279),
         signal = Color(0xFFFFB547),
         danger = Color(0xFFFF6B5E),
         scrim = DarkScrim,
@@ -58,8 +61,8 @@ fun paletteFor(surface: Surface): Palette = when (surface) {
         ground = Color.Black.copy(alpha = 0.40f),
         raised = Color(0xFF141413).copy(alpha = 0.88f),
         ink = Color.White,
-        inkSoft = Color.White.copy(alpha = 0.72f),
-        inkFaint = Color.White.copy(alpha = 0.48f),
+        inkSoft = Color.White.copy(alpha = 0.82f),
+        inkFaint = Color.White.copy(alpha = 0.66f),
         signal = Color(0xFFFFC266),
         danger = Color(0xFFFFB4AC),
         scrim = DarkScrim,
@@ -71,8 +74,8 @@ fun paletteFor(surface: Surface): Palette = when (surface) {
         ground = Color(0xFFF2F0EB),
         raised = Color(0xFFFBFAF7),
         ink = Color(0xFF141413),
-        inkSoft = Color(0xFF5E5C57),
-        inkFaint = Color(0xFF85827B),
+        inkSoft = Color(0xFF4C4A46),
+        inkFaint = Color(0xFF6A6761),
         signal = Color(0xFFA34A07),
         danger = Color(0xFFB3261E),
         scrim = LightScrim,
@@ -83,8 +86,8 @@ fun paletteFor(surface: Surface): Palette = when (surface) {
         ground = Color(0xFFEFE0C0),
         raised = Color(0xFFF6EAD0),
         ink = Color(0xFF1F1810),
-        inkSoft = Color(0xFF6A5A43),
-        inkFaint = Color(0xFF857560),
+        inkSoft = Color(0xFF54452F),
+        inkFaint = Color(0xFF69593F),
         signal = Color(0xFF9A3E0A),
         danger = Color(0xFFA3241A),
         scrim = LightScrim,
@@ -95,8 +98,8 @@ fun paletteFor(surface: Surface): Palette = when (surface) {
         ground = Color(0xFF161615),
         raised = Color(0xFF20201E),
         ink = Color(0xFFE6E2D8),
-        inkSoft = Color(0xFF9C988F),
-        inkFaint = Color(0xFF6C6962),
+        inkSoft = Color(0xFFB5B1A7),
+        inkFaint = Color(0xFF8D8980),
         signal = Color(0xFFE8A33D),
         danger = Color(0xFFF07167),
         scrim = DarkScrim,

@@ -39,8 +39,8 @@ A surface is a complete palette. Components never use literal colors; they read 
 | `ground` | Window background. |
 | `raised` | Sheets and the command panel, one level above ground. |
 | `ink` | Primary text and the clock. |
-| `inkSoft` | Secondary text: dates, metadata, inactive words. ≥ 4.5:1 on ground. |
-| `inkFaint` | Hints and placeholders. ≥ 3:1 on ground. |
+| `inkSoft` | Secondary text: dates, metadata, inactive words. ≥ 7:1 on ground and raised (Glass ≥ 6:1). |
+| `inkFaint` | Hints and placeholders. ≥ 4.5:1 on ground and raised. |
 | `rule` | Hairlines and dividers. |
 | `press` | Overlay while a control is held. |
 | `scrim` | Behind sheets. |
@@ -51,18 +51,18 @@ A surface is a complete palette. Components never use literal colors; they read 
 
 | Surface | ground | raised | ink | inkSoft | inkFaint | signal |
 |---|---|---|---|---|---|---|
-| **OLED** (default) | `#000000` | `#121211` | `#F2EFE8` | `#A3A09A` | `#6B6965` | `#FFB547` |
-| **Glass** | wallpaper + 40% black scrim | `#141413` @ 88% | `#FFFFFF` | `#FFFFFF` @ 72% | `#FFFFFF` @ 48% | `#FFC266` |
-| **Paper** | `#F2F0EB` | `#FBFAF7` | `#141413` | `#5E5C57` | `#85827B` | `#A34A07` |
-| **Amber** (night reading) | `#EFE0C0` | `#F6EAD0` | `#1F1810` | `#6A5A43` | `#857560` | `#9A3E0A` |
-| **Matte** | `#161615` | `#20201E` | `#E6E2D8` | `#9C988F` | `#6C6962` | `#E8A33D` |
+| **OLED** | `#000000` | `#121211` | `#F2EFE8` | `#B8B5AE` | `#858279` | `#FFB547` |
+| **Glass** | wallpaper + 40% black scrim | `#141413` @ 88% | `#FFFFFF` | `#FFFFFF` @ 82% | `#FFFFFF` @ 66% | `#FFC266` |
+| **Paper** | `#F2F0EB` | `#FBFAF7` | `#141413` | `#4C4A46` | `#6A6761` | `#A34A07` |
+| **Amber** (night reading) | `#EFE0C0` | `#F6EAD0` | `#1F1810` | `#54452F` | `#69593F` | `#9A3E0A` |
+| **Matte** (default) | `#161615` | `#20201E` | `#E6E2D8` | `#B5B1A7` | `#8D8980` | `#E8A33D` |
 
 `rule` is `ink` at 12%; `press` is `ink` at 8%; `scrim` is ground-tinted at 60% (black at
 60% on dark surfaces, `#2A2416` at 35% on Paper and Amber), so a sheet never drops a black
 curtain over cream.
 
-All pairs are verified: `ink` ≥ 13:1, `inkSoft` ≥ 5:1, `inkFaint` ≥ 3.3:1 and `signal` ≥ 5:1 on
-`ground` in every solid surface. Glass is checked against a mid-grey wallpaper under its
+All pairs are verified: `ink` ≥ 13:1, `inkSoft` ≥ 7:1, `inkFaint` ≥ 4.5:1 and `signal` ≥ 5:1 on
+`ground` in every solid surface. `inkSoft` and `inkFaint` hold on `raised` too. Glass is checked against a mid-grey wallpaper under its
 scrim (the worst common case).
 
 Glass text gets a soft shadow (`0, 1dp, 3dp, black @ 35%`) so it stays legible on any
@@ -218,6 +218,13 @@ rituals, and their latest note.
 - It opens by itself once each morning (5:00 to 10:30) and once each evening (18:00 to
   23:00), in local time, when LightOS comes on screen with nothing else open. It's already
   there on arrival, with one **Continue** action. Settings can turn this off.
+- Canceled events are left out, and copies of one event appear once, in the list and the
+  count. Tomorrow's all-day events never show today.
+- In the evening the schedule splits into **Still ahead** (with all-day events) and
+  **Done today**, in `inkSoft`, and the sentence counts only what's ahead. It follows the
+  minute. An event under way reads "Now · until 6:00 PM".
+- A link is never shown raw. It reads as its service ("Zoom") or its real host, and until
+  the event ends the row opens it: **Join** for a meeting, **Open** for anything else.
 - Rituals are only ever the owner's own, up to seven. Tap fills the ring for today;
   long-press removes. They clear overnight.
 

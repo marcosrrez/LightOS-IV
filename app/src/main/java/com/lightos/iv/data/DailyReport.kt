@@ -36,12 +36,18 @@ object DailyReport {
 
     fun key(now: LocalDateTime, edition: Edition): String = "${now.toLocalDate()}/${edition.name}"
 
-    /** One true sentence. [events] is null when the calendar can't be read; then it isn't mentioned. */
-    fun summary(events: Int?, done: Int, total: Int): String? {
-        val schedule = when (events) {
-            null -> null
-            0 -> "nothing is on your schedule today"
-            1 -> "one thing is on your schedule today"
+    /**
+     * One true sentence. [events] is null when the calendar can't be read; then it isn't
+     * mentioned. In the evening, [ahead] counts what's left and is all that's mentioned.
+     */
+    fun summary(events: Int?, done: Int, total: Int, ahead: Int? = null): String? {
+        val schedule = when {
+            events == null -> null
+            events == 0 -> "nothing is on your schedule today"
+            ahead == 0 -> "nothing else is on your schedule today"
+            ahead == 1 -> "one thing is still ahead today"
+            ahead != null -> "$ahead things are still ahead today"
+            events == 1 -> "one thing is on your schedule today"
             else -> "$events things are on your schedule today"
         }
         val rituals = when {

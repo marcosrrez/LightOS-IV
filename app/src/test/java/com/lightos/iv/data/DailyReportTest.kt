@@ -35,4 +35,12 @@ class DailyReportTest {
             DailyReport.summary(2, 3, 3),
         )
     }
+
+    @Test fun eveningSummaryCountsWhatIsLeft() {
+        assertEquals("2 things are still ahead today.", DailyReport.summary(9, 0, 0, ahead = 2))
+        assertEquals("One thing is still ahead today.", DailyReport.summary(9, 0, 0, ahead = 1))
+        assertEquals("Nothing else is on your schedule today.", DailyReport.summary(9, 0, 0, ahead = 0))
+        assertEquals("Nothing is on your schedule today.", DailyReport.summary(0, 0, 0, ahead = 0))
+        assertNull(DailyReport.summary(null, 0, 0, ahead = null))
+    }
 }

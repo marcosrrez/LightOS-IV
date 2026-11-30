@@ -521,6 +521,8 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         if (!calendarRepo.hasPermission()) null else runCatching { calendarRepo.today() }.getOrDefault(emptyList())
     }
 
+    fun openLink(url: String) = leaveTo(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No app can open this link.")
+
     fun calendarHasPermission(): Boolean = calendarRepo.hasPermission()
 
     private companion object {

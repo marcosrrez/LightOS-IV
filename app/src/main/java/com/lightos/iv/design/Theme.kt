@@ -12,7 +12,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-val LocalPalette = staticCompositionLocalOf { paletteFor(Surface.Oled) }
+val LocalPalette = staticCompositionLocalOf { paletteFor(Surface.Default) }
 val LocalType = staticCompositionLocalOf { DefaultType }
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
