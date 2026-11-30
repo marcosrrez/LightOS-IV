@@ -15,8 +15,8 @@ android {
         applicationId = "com.lightos.iv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "10.3.0"
+        versionCode = 5
+        versionName = "10.4.0"
     }
 
     signingConfigs {

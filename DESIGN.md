@@ -203,6 +203,7 @@ Gestures on home:
   open it, tap or swipe elsewhere to return. It works the same way in the drawer.
 - **Swipe down**: the previous page. On the first page, the system notification shade.
 - **Tap "Search or ask" (or the bottom bar zone)**: the command panel opens with the keyboard.
+- **Tap the date**: Today, the daily report. **Tap the time**: your alarms.
 - **Long-press a word**: its sheet (change, rename, reorder, remove).
 - **Long-press empty space**: the home sheet (surface, customize layout & elements, add word, settings).
 - **Home button**: closes everything and returns to the first page. So does coming back
@@ -234,6 +235,7 @@ rituals, and their latest note.
 | **Whisper** | Feedback after an action ("Note saved"). `caption`, `inkSoft`, sits above the command line for 1.6s then fades out. No box, no button. |
 | **Confirm** | A sheet: title says the action ("Call Mom?"), body shows the resolved number and any message verbatim, primary action names the verb ("Call"), secondary is "Cancel". |
 | **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything, and a brush of the hidden edge under 180ms is ignored. |
+| **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint` when it fits; Enter runs the best match. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. While empty, three starters fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
 | **Search line** | "Search or ask" is the only search. In the drawer it sits where it does on home. |
 
 ---

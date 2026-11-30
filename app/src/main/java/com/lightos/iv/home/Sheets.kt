@@ -155,7 +155,7 @@ fun HomeLayoutControls(vm: LightOsViewModel, layout: HomeLayoutConfig) {
     )
     LRow(
         "Date",
-        detail = "Day and date line (tap to open calendar)",
+        detail = "Day and date line (tap to open Today)",
         trailing = if (layout.showDate) "Shown" else "Hidden",
         titleColor = if (layout.showDate) p.ink else p.inkSoft,
         onClick = { vm.setShowDate(!layout.showDate) },
