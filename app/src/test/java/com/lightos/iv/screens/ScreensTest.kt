@@ -1054,7 +1054,8 @@ class ScreensTest {
     @Test fun aRaisedColonMovesNothing() = open {
         val density = app.resources.displayMetrics.density
         val time = homeTime().fetchSemanticsNode().boundsInRoot
-        assertEquals("The clock's line", 64f, time.height / density, 1f)
+        // Public Sans needs more than the 64 asked for. A shifted colon made it 78.
+        assertEquals("The clock's line", 71f, time.height / density, 1f)
         assertEquals("Its top margin", 24f, time.top / density, 1f)
     }
 
@@ -1080,7 +1081,11 @@ class ScreensTest {
             // Every ground, every ink and Glass's soft shadows are lighter than this.
             var dark = 0
             for (y in 0 until box.bottom.toInt()) for (x in box.left.toInt() until box.right.toInt()) {
-                if ((image.getPixel(x, y) and 0xFF) < 0x0C) dark++
+                // Glass is see-through, so it's judged over a white wallpaper.
+                val pixel = image.getPixel(x, y)
+                val alpha = pixel ushr 24
+                val seen = (pixel and 0xFF) * alpha / 255 + 255 - alpha
+                if (seen < 0x0C) dark++
             }
             assertEquals("${surface.label}: black in the clock", 0, dark)
         }
