@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -99,6 +100,7 @@ fun SheetLayer(vm: LightOsViewModel, onCover: (() -> Float) -> Unit) {
             Sheet.ArrangeWords -> SheetScroll { ArrangeWords(vm) }
             Sheet.Gestures -> SheetScroll { Gestures() }
             Sheet.PausedApps -> SheetScroll { PausedApps(vm) }
+            is Sheet.WeatherPlace -> SheetScroll { WeatherPlace(vm, s.ask) }
             is Sheet.Word -> SheetScroll { WordMenu(vm, s.index) }
             is Sheet.PickSlot -> PickSlot(vm, s.index)
             is Sheet.EditRitual -> SheetScroll { EditRitual(vm, s.id) }
@@ -375,6 +377,59 @@ private fun Swatch(s: Surface, selected: Boolean, modifier: Modifier, onPick: ()
             maxLines = 2,
             modifier = Modifier.padding(top = Space.s4),
         )
+    }
+}
+
+/** Typed, never read from the phone's location. */
+@Composable
+private fun WeatherPlace(vm: LightOsViewModel, ask: Boolean) {
+    val saved = remember { vm.weatherPlace.value.orEmpty() }
+    var place by remember { mutableStateOf(vm.forms.weatherPlace ?: saved) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val ready = place.isNotBlank()
+
+    SheetTitle("Weather place")
+    Column(Modifier.padding(horizontal = Space.gutterTool), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
+        Field(
+            value = place,
+            onValueChange = {
+                place = it
+                vm.forms = vm.forms.copy(weatherPlace = it.takeIf { new -> new != saved })
+            },
+            placeholder = "Portland, Maine",
+            label = "City, and its state or country",
+            style = Light.type.body,
+            focusRequester = focus,
+            capitalization = KeyboardCapitalization.Words,
+            onSubmit = { vm.saveWeatherPlace(place, ask) },
+        )
+        LText(
+            "Saved on this phone. It’s only sent to Open-Meteo when you ask for the weather.",
+            Light.type.caption, color = Light.palette.inkSoft,
+            modifier = Modifier.padding(top = Space.s4),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = Space.s12),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (saved.isNotEmpty()) {
+                TextAction("Clear", Modifier.offset(x = -Space.s12)) { vm.clearWeatherPlace() }
+            }
+            Spacer(Modifier.weight(1f))
+            TextAction("Cancel", color = Light.palette.inkSoft) {
+                vm.forms = vm.forms.copy(weatherPlace = null)
+                vm.closeSheet()
+            }
+            Spacer(Modifier.size(Space.s8))
+            if (ready) PrimaryAction("Save") { vm.saveWeatherPlace(place, ask) }
+            else LText(
+                "Save", Light.type.label, color = Light.palette.inkFaint,
+                modifier = Modifier
+                    .semantics { disabled() }
+                    .padding(horizontal = Space.s24, vertical = Space.s16),
+            )
+        }
     }
 }
 

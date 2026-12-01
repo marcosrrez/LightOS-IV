@@ -27,11 +27,18 @@ class AnswerParseTest {
     }
 
     @Test fun saysWhichPlace() {
-        val place = AnswerParse.place(
-            """{"results":[{"name":"Portland","latitude":45.5,"longitude":-122.7,"admin1":"Oregon","country":"United States"}]}""",
-        )
-        assertEquals("Portland, Oregon, United States", place?.name)
-        assertNull(AnswerParse.place("{}"))
+        fun portland(state: String) =
+            """{"name":"Portland","latitude":1.5,"longitude":2.5,"admin1":"$state","country":"United States","country_code":"US"}"""
+        val both = """{"results":[${portland("Oregon")},${portland("Maine")},
+            {"name":"Portland","latitude":1,"longitude":2,"admin1":"England","country":"United Kingdom","country_code":"GB"}]}"""
+        fun found(asked: String) = AnswerParse.place(both, asked)?.name
+        assertEquals("Portland, Oregon, United States", found("Portland"))
+        listOf("Portland, Maine", "portland, ME", "Portland, Maine, USA", "Portland, me, United States").forEach {
+            assertEquals(it, "Portland, Maine, United States", found(it))
+        }
+        assertEquals("Portland, England, United Kingdom", found("Portland, UK"))
+        assertNull("No guessing", found("Portland, Texas"))
+        assertNull(AnswerParse.place("{}", "Portland"))
     }
 
     @Test fun readsTheWeather() {

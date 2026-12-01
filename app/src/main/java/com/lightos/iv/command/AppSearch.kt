@@ -2,6 +2,7 @@ package com.lightos.iv.command
 
 import com.lightos.iv.data.AppEntry
 import com.lightos.iv.data.HomeSlot
+import com.lightos.iv.data.ToolId
 import java.text.Normalizer
 
 /**
@@ -12,9 +13,28 @@ import java.text.Normalizer
  *  3. initials            "gm"    → Google Maps
  *  4. substring           "tube"  → YouTube
  *  5. a small slip        "spotfy" → Spotify, only when nothing else matches
- * Ties keep alphabetical order. Diacritics and case are ignored.
+ * Ties go to what's on home, in home's order, then alphabetically. Nothing is learned from use. Diacritics and case are ignored.
  */
 object AppSearch {
+
+    /** Where things are on home, first to last. What isn't there comes after. */
+    class HomeOrder(private val apps: Map<String, Int> = emptyMap(), private val tools: Map<ToolId, Int> = emptyMap()) {
+        fun of(app: AppEntry): Int = apps[app.key] ?: Int.MAX_VALUE
+        fun of(tool: ToolId): Int = tools[tool] ?: Int.MAX_VALUE
+    }
+
+    /** Finds each app as home does. Something there twice counts from its first place. */
+    fun homeOrder(slots: List<HomeSlot>, apps: List<AppEntry>): HomeOrder {
+        val appPlaces = mutableMapOf<String, Int>()
+        val toolPlaces = mutableMapOf<ToolId, Int>()
+        slots.forEachIndexed { i, slot ->
+            when (slot) {
+                is HomeSlot.App -> slot.findIn(apps)?.let { appPlaces.putIfAbsent(it.key, i) }
+                is HomeSlot.Tool -> toolPlaces.putIfAbsent(slot.tool, i)
+            }
+        }
+        return HomeOrder(appPlaces, toolPlaces)
+    }
 
     /** [alias] is the owner's own name for the app, when that's the better match. */
     data class Match(val app: AppEntry, val score: Int, val alias: String? = null)
@@ -28,6 +48,7 @@ object AppSearch {
         apps: List<AppEntry>,
         names: Map<String, List<String>>,
         limit: Int = Int.MAX_VALUE,
+        home: HomeOrder = HomeOrder(),
     ): List<Match> {
         val q = normalize(query)
         if (q.isEmpty()) return emptyList()
@@ -36,6 +57,7 @@ object AppSearch {
         return found
             .sortedWith(
                 compareBy<Match> { it.score }
+                    .thenBy { home.of(it.app) }
                     .thenBy { it.alias == null }
                     .thenBy { normalize(it.alias ?: it.app.name) }
                     // The owner's own copy goes before another profile's.

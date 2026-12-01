@@ -70,6 +70,7 @@ data class FormDrafts(
     val rituals: Map<Long, RitualDraft> = emptyMap(),
     val rename: RenameDraft? = null,
     val assistant: AssistantDraft? = null,
+    val weatherPlace: String? = null,
 ) {
     /** Null [draft] forgets it. */
     fun withRitual(id: Long?, draft: RitualDraft?): FormDrafts {

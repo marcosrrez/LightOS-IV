@@ -1187,6 +1187,43 @@ class ScreensTest {
         assertFalse(vm.agentConfig.value.isClaude)
     }
 
+    @Test fun weatherAsksForYourPlaceOnce() = open(apps = APPS.filter { it.name != "Weather" }) {
+        var asked: Lookup? = null
+        vm.findAnswer = { asked = it; Answer("Portland, Maine, United States", "41°F now, clear.", "Open-Meteo", "https://open-meteo.com/") }
+        search("weather")
+        shot("search-weather-first")
+        compose.onNodeWithText("Choose your place first").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("Portland, Maine")
+        shot("sheet-weather-place")
+        compose.onNodeWithText("Save").performClick()
+        waitFor { vm.answer.value?.answer != null }
+        shot("answer-weather-place")
+        assertEquals(Lookup.Weather("Portland, Maine"), asked)
+        assertEquals("Portland, Maine", vm.weatherPlace.value)
+        assertNull(vm.forms.weatherPlace)
+        vm.closeCommand()
+        vm.open(Screen.Settings)
+        compose.waitForIdle()
+        compose.onNodeWithText("Weather place").performScrollTo()
+        shot("settings-weather-place")
+        compose.onNodeWithText("Weather place").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Clear").performClick()
+        compose.waitForIdle()
+        assertNull(vm.weatherPlace.value)
+    }
+
+    @Test fun homeComesFirstInSearch() = open(words = listOf(HomeSlot.App("Camera", "test.camera", "Main"))) {
+        search("c")
+        shot("search-home-first")
+        // Rows stack up from the field, so the best one is lowest.
+        fun top(name: String) = compose.onAllNodesWithText(name).onLast().fetchSemanticsNode().boundsInRoot.top
+        listOf("Calculator", "Calendar", "Chrome").forEach {
+            assertTrue("Camera is nearer the thumb than $it", top("Camera") > top(it))
+        }
+    }
+
     @Test fun bothCopiesOfAnAppAreToldApart() {
         val work = AppEntry("Gmail", "test.gmail", "Main", userSerial = 10, profileName = "Work Gmail")
         val own = APPS.single { it.name == "Gmail" }

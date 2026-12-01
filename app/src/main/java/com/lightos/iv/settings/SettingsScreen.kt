@@ -67,6 +67,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
     val cfg by vm.agentConfig.collectAsState()
 
     val paused by vm.paused.collectAsState()
+    val weatherPlace by vm.weatherPlace.collectAsState()
 
     var editing by remember { mutableStateOf(false) }
     var missing by remember { mutableStateOf<Pair<AgentConfig.Part, String>?>(null) }
@@ -154,6 +155,14 @@ fun SettingsScreen(vm: LightOsViewModel) {
                     else -> "${paused.size} apps"
                 },
                 onClick = { vm.openSheet(Sheet.PausedApps) },
+            )
+
+            Heading("Search")
+            LRow(
+                "Weather place",
+                detail = weatherPlace ?: "For when you ask for the weather without naming a place",
+                trailing = if (weatherPlace == null) "Choose" else "Change",
+                onClick = { vm.openSheet(Sheet.WeatherPlace(ask = false)) },
             )
 
             Heading("Assistant")

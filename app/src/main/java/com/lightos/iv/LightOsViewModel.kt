@@ -91,6 +91,8 @@ sealed interface Sheet {
     data object ArrangeWords : Sheet
     data object Gestures : Sheet
     data object PausedApps : Sheet
+    /** [ask] when it was opened by asking for the weather, which then goes ahead. */
+    data class WeatherPlace(val ask: Boolean) : Sheet
     data class Word(val index: Int) : Sheet
     data class PickSlot(val index: Int?) : Sheet // null = add a new word
     data class AppMenu(val app: AppEntry) : Sheet
@@ -150,6 +152,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     val focus: StateFlow<FocusState> = focusCtl.state
     val rituals: StateFlow<List<Ritual>> = settingsRepo.rituals
     val paused: StateFlow<Set<String>> = settingsRepo.paused
+    val weatherPlace: StateFlow<String?> = settingsRepo.weatherPlace
     val refused: StateFlow<Set<String>> = settingsRepo.refused
     val autoReport: StateFlow<Boolean> = settingsRepo.autoReport
     val slots: StateFlow<List<HomeSlot>> = settingsRepo.slots
@@ -761,6 +764,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 leavingFromCommand = leaveTo(intent, "${s.app.name} couldn’t search for that.")
             }
             is Suggestion.LookUp -> lookUp(s)
+            Suggestion.ChooseWeatherPlace -> openSheet(Sheet.WeatherPlace(ask = true))
             is Suggestion.Ask -> if (s.assistantReady) ask(s.text) else webSearch(s.text)
         }
     }
@@ -787,6 +791,23 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** With no sure answer, goes straight on to the assistant or the web. */
+    /** Saves the place. If it was asked for along the way, the weather follows. */
+    fun saveWeatherPlace(place: String, ask: Boolean) {
+        val clean = place.trim().ifEmpty { return }
+        settingsRepo.setWeatherPlace(clean)
+        forms = forms.copy(weatherPlace = null)
+        closeSheet()
+        if (ask && _commandOpen.value) lookUp(Suggestion.LookUp(Lookup.Weather(clean), "weather in $clean"))
+        else whisper("Weather place saved")
+    }
+
+    fun clearWeatherPlace() {
+        settingsRepo.setWeatherPlace(null)
+        forms = forms.copy(weatherPlace = null)
+        closeSheet()
+        whisper("Weather place cleared")
+    }
+
     private fun lookUp(s: Suggestion.LookUp) {
         answerJob?.cancel()
         _answer.value = AnswerState()

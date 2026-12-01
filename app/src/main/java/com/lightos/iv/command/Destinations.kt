@@ -113,6 +113,44 @@ object Destinations {
         Regex("^(?:(?:qu[eé]|c[oó]mo est[aá])\\s+)?(?:el\\s+)?(?:clima|pron[oó]stico|tiempo)(?:\\s+(?:hoy|mañana))?\\s+(?:hace\\s+)?en\\s+(.+)$", I),
         Regex("^(.+?)\\s+(?:weather|forecast)$", I),
     )
+    private val JUST_WEATHER = listOf(
+        Regex("^(?:(?:what's|what is|how's|how is)\\s+)?(?:the\\s+)?(?:weather|forecast|temperature)(?:\\s+like)?(?:\\s+(?:outside|today|tomorrow|tonight|now|right now))?$", I),
+        Regex("^will it (?:rain|snow)(?:\\s+(?:today|tomorrow|tonight))?$", I),
+        Regex("^(?:(?:qu[eé]|c[oó]mo est[aá])\\s+)?(?:(?:el\\s+)?(?:clima|pron[oó]stico)|el\\s+tiempo)(?:\\s+hace)?(?:\\s+(?:hoy|mañana))?$", I),
+    )
+
+    /** Weather, with no place named. */
+    fun asksForWeather(text: String): Boolean = JUST_WEATHER.any { it.matches(text) }
+
+    private const val LENGTH = "(?:(?:for|de|por)\\s+)?(\\d{1,3}|an?|one|una?|half an|media)(?:\\s*-?\\s*(m|mins?|minutes?|minutos?|h|hrs?|hours?|horas?))"
+    private const val TIMER = "(?:focus(?:\\s+(?:timer|session))?|timer|temporizador)"
+    private const val START = "^(?:please\\s+)?(?:(?:set|start|begin|pon|inicia|empieza)\\s+)?(?:(?:an?|my|un|mi)\\s+)?"
+
+    /** "timer 10", "set a timer for 10 minutes". */
+    private val TIMER_THEN_LENGTH = Regex("$START$TIMER(?:\\s+$LENGTH|\\s+(?:(?:for|de)\\s+)?(\\d{1,3}))?$", I)
+
+    /** "10 minute timer", "start a 1-hour focus". */
+    private val LENGTH_THEN_TIMER = Regex("$START$LENGTH\\s+$TIMER$", I)
+
+    /** How long a focus was asked for: 25 minutes unless it says, or null if none was. */
+    fun focusMinutes(text: String): Int? {
+        val said = text.trim().trimEnd('.', '!', '?')
+        TIMER_THEN_LENGTH.matchEntire(said)?.let { m ->
+            val (amount, unit, bare) = m.destructured
+            return if (amount.isNotEmpty()) minutes(amount, unit) else bare.toIntOrNull() ?: 25
+        }
+        return LENGTH_THEN_TIMER.matchEntire(said)?.let { m -> minutes(m.groupValues[1], m.groupValues[2]) }
+    }
+
+    private fun minutes(amount: String, unit: String): Int? {
+        val hours = unit.startsWith("h", ignoreCase = true)
+        return when (amount.lowercase()) {
+            "half an", "media" -> if (hours) 30 else null
+            "a", "an", "one", "un", "una" -> if (hours) 60 else 1
+            else -> amount.toIntOrNull()?.let { if (hours) it * 60 else it }
+        }
+    }
+
     private val WHEN = Regex("\\s+(?:today|tomorrow|tonight|now|right now|this week|hoy|mañana)$", I)
     private val NOT_A_PLACE = setOf("what", "how", "is", "my", "local", "current", "today", "tomorrow", "weekend", "hourly", "weekly")
 

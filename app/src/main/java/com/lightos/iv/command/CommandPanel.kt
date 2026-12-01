@@ -133,6 +133,8 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
     val apps by vm.apps.collectAsState()
     val slots by vm.slots.collectAsState()
     val names = remember(slots, apps) { AppSearch.homeNames(slots, apps) }
+    val home = remember(slots, apps) { AppSearch.homeOrder(slots, apps) }
+    val weatherPlace by vm.weatherPlace.collectAsState()
     val cfg by vm.agentConfig.collectAsState()
     val events by vm.events.collectAsState()
     val thinking by vm.thinking.collectAsState()
@@ -146,8 +148,8 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
     val talking = events.isNotEmpty() || thinking
     val heard = remember { events.size }
     // Once looked up, the lookup itself isn't offered again: what's left is to look further.
-    val suggestions = remember(input, apps, names, cfg, answer != null) {
-        val all = Resolver.resolve(input, apps, cfg.isReady, names)
+    val suggestions = remember(input, apps, names, home, weatherPlace, cfg, answer != null) {
+        val all = Resolver.resolve(input, apps, cfg.isReady, names, home = home, weatherPlace = weatherPlace)
         Completion.rows(if (answer == null) all else all.filter { it is Suggestion.Ask }, MAX_ROWS)
     }
     val best = suggestions.firstOrNull()

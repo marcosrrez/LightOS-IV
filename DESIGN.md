@@ -262,6 +262,13 @@ it on, in the app's sheet or its word's.
   and with a small slip when nothing else matches), phone settings, sums, conversions,
   web addresses, phone numbers, directions, nearby places, and searches inside apps that
   accept them. Anything that could open more than one way shows each way.
+- **Equal matches** go to what's on home, in home's order, then alphabetically. Nothing is
+  learned from what's opened. A LightOS tool goes before an equal app unless the owner named
+  that app, or has it ahead of the tool on home.
+- **Timers** understand everyday words ("set a timer for 10 minutes") and always say they
+  start a focus.
+- **Weather without a place** uses the one the owner typed, or asks for it once. It's never
+  read from the phone's location. A state or country after a comma has to match.
 - **Online, only on a tap or Enter:** an article from Wikipedia or weather from
   Open-Meteo. Only the subject or place is sent. The answer shows in place with its
   source, which opens it. An article is used only if it, or a redirect to it, has the
@@ -333,7 +340,7 @@ rituals, and their latest note.
 
 ### Settings
 
-- In order: Surface, Home, Today, Apps, Assistant, Notes, About LightOS. Access sits with
+- In order: Surface, Home, Today, Apps, Search, Assistant, Notes, About LightOS. Access sits with
   what uses it. Calls and texts appear once the assistant is ready, or if already allowed.
 - What home shows is switched here and nowhere else. A row that opens something says **Open**.
 - **Gestures** explains how to move around. It only opens from here; home never hints.

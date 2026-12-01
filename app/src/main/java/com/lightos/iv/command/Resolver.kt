@@ -76,6 +76,12 @@ sealed interface Suggestion {
         }
     }
 
+    /** Weather was asked for without a place, and none is saved yet. */
+    data object ChooseWeatherPlace : Suggestion {
+        override val title get() = "Weather"
+        override val detail get() = "Choose your place first"
+    }
+
     data class Ask(val text: String, val assistantReady: Boolean) : Suggestion {
         override val title get() = if (assistantReady) "Ask the assistant" else "Search the web"
         // Quoted, so it can't be mistaken for an app's name like the lines around it.
@@ -94,15 +100,14 @@ sealed interface Suggestion {
 object Resolver {
 
     private val NOTE = Regex("^(?:note|jot|remember|todo)\\s*[:\\-]?\\s+(.+)$", RegexOption.IGNORE_CASE)
-    private val FOCUS = Regex("^(?:focus|timer)(?:\\s+(?:for\\s+)?(\\d{1,3})\\s*(?:m|min|mins|minutes)?)?$", RegexOption.IGNORE_CASE)
-    private val FOCUS_SUFFIX = Regex("^(\\d{1,3})\\s*(?:m|min|mins|minutes)\\s+(?:focus|timer)$", RegexOption.IGNORE_CASE)
-
     fun resolve(
         input: String,
         apps: List<AppEntry>,
         assistantReady: Boolean,
         names: Map<String, List<String>> = emptyMap(),
         maxApps: Int = 4,
+        home: AppSearch.HomeOrder = AppSearch.HomeOrder(),
+        weatherPlace: String? = null,
     ): List<Suggestion> {
         val raw = input.trim()
         if (raw.isEmpty()) return emptyList()
@@ -110,8 +115,7 @@ object Resolver {
 
         NOTE.matchEntire(raw)?.let { out += Suggestion.SaveNote(it.groupValues[1].trim()) }
 
-        val focusMinutes = FOCUS.matchEntire(raw)?.let { m -> m.groupValues[1].toIntOrNull() ?: 25 }
-            ?: FOCUS_SUFFIX.matchEntire(raw)?.groupValues?.get(1)?.toIntOrNull()
+        val focusMinutes = Destinations.focusMinutes(raw)
         if (focusMinutes != null && focusMinutes in 1..600) out += Suggestion.StartFocus(focusMinutes)
 
         val text = Destinations.tidy(raw)
@@ -129,14 +133,16 @@ object Resolver {
 
         val named = target ?: raw
         val q = AppSearch.normalize(named)
-        val ranked = AppSearch.matches(named, apps, names, maxApps)
+        val ranked = AppSearch.matches(named, apps, names, maxApps, home)
         val places = listOfNotNull(
             Destinations.directions(text)?.let { Suggestion.Directions(it) },
             Destinations.nearby(text)?.let { Suggestion.Nearby(it) },
             Destinations.searchIn(text, apps, names),
-            Destinations.lookup(text)?.let { Suggestion.LookUp(it, raw) },
+            Destinations.lookup(text)?.let { Suggestion.LookUp(it, raw) }
+                ?: if (!Destinations.asksForWeather(text)) null
+                else weatherPlace?.let { Suggestion.LookUp(Lookup.Weather(it), raw) } ?: Suggestion.ChooseWeatherPlace,
         )
-        val openable = openable(q, ranked)
+        val openable = openable(q, ranked, home)
         val namesAnApp = (target != null && ranked.firstOrNull()?.let { it.score <= 1 } == true) ||
             ranked.firstOrNull()?.score == 0
         if (namesAnApp) out += openable + places else out += places + openable
@@ -145,21 +151,22 @@ object Resolver {
         return out
     }
 
-    private fun openable(q: String, ranked: List<AppSearch.Match>): List<Suggestion> {
+    private fun openable(q: String, ranked: List<AppSearch.Match>, home: AppSearch.HomeOrder): List<Suggestion> {
         if (q.isEmpty()) return emptyList()
         val tools = ToolId.entries.mapNotNull { t -> AppSearch.score(q, t.listName)?.let { it to t } }
         val pages = Destinations.pages(q)
         // Tools that match as well as the best app go first, unless the owner named that app
-        // themselves. Weaker tool matches go after apps.
+        // themselves or has it ahead of the tool on home. Weaker tool matches go after apps.
         val best = ranked.firstOrNull()
-        val (before, after) = tools.partition { (score, _) ->
-            best == null || score < best.score || (score == best.score && best.alias == null)
+        val (before, after) = tools.partition { (score, tool) ->
+            best == null || score < best.score || 
+                (score == best.score && best.alias == null && home.of(tool) <= home.of(best.app))
         }
         // A settings page named in full goes before anything but an app or tool of that name.
         val exact = best?.score == 0 || tools.any { it.first == 0 }
         val (pagesFirst, pagesLast) = pages.partition { it.second && !exact }
         return pagesFirst.map { Suggestion.OpenPage(it.first) } +
-            before.sortedBy { it.first }.map { Suggestion.OpenTool(it.second) } +
+            before.sortedWith(compareBy({ it.first }, { home.of(it.second) })).map { Suggestion.OpenTool(it.second) } +
             ranked.map { Suggestion.OpenApp(it.app, it.alias) } +
             after.sortedBy { it.first }.map { Suggestion.OpenTool(it.second) } +
             pagesLast.map { Suggestion.OpenPage(it.first) }

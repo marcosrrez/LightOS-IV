@@ -55,8 +55,12 @@ internal object AnswerParse {
 
     class Place(val name: String, val latitude: Double, val longitude: Double)
 
-    fun place(raw: String): Place? {
-        val found = root(raw)?.list("results")?.firstOrNull() as? JsonObject ?: return null
+    /** The first place found, or the first in the state or country named after a comma in [asked]. */
+    fun place(raw: String, asked: String): Place? {
+        val all = root(raw)?.list("results").orEmpty().filterIsInstance<JsonObject>()
+        val within = asked.split(',').drop(1).map { AppSearch.normalize(it) }.filter { it.isNotEmpty() }
+        // Portland, Maine isn't Portland, Oregon: with no match there's no sure answer.
+        val found = all.firstOrNull { place -> within.all { it in regions(place) } } ?: return null
         val name = found.text("name") ?: return null
         val latitude = found.value("latitude")?.doubleOrNull ?: return null
         val longitude = found.value("longitude")?.doubleOrNull ?: return null
@@ -64,6 +68,31 @@ internal object AnswerParse {
         val full = listOfNotNull(name, found.text("admin1"), found.text("country")).distinct().joinToString(", ")
         return Place(full, latitude, longitude)
     }
+
+    /** Every name that says where [place] is, with US states' letters too. */
+    private fun regions(place: JsonObject): Set<String> {
+        val state = place.text("admin1")?.let { AppSearch.normalize(it) }
+        val code = place.text("country_code")?.lowercase()
+        return buildSet {
+            listOf("admin1", "admin2", "country").forEach { key -> place.text(key)?.let { add(AppSearch.normalize(it)) } }
+            code?.let { add(it) }
+            if (code == "us") {
+                addAll(listOf("usa", "america"))
+                STATES[state]?.let { add(it) }
+            }
+            if (code == "gb") add("uk")
+        }
+    }
+
+    private val STATES = (
+        "alabama al,alaska ak,arizona az,arkansas ar,california ca,colorado co,connecticut ct,delaware de,florida fl," +
+            "georgia ga,hawaii hi,idaho id,illinois il,indiana in,iowa ia,kansas ks,kentucky ky,louisiana la,maine me," +
+            "maryland md,massachusetts ma,michigan mi,minnesota mn,mississippi ms,missouri mo,montana mt,nebraska ne," +
+            "nevada nv,new hampshire nh,new jersey nj,new mexico nm,new york ny,north carolina nc,north dakota nd," +
+            "ohio oh,oklahoma ok,oregon or,pennsylvania pa,rhode island ri,south carolina sc,south dakota sd," +
+            "tennessee tn,texas tx,utah ut,vermont vt,virginia va,washington wa,west virginia wv,wisconsin wi," +
+            "wyoming wy,district of columbia dc"
+        ).split(',').associate { it.substringBeforeLast(' ') to it.substringAfterLast(' ') }
 
     fun weather(raw: String, place: String): Answer? {
         val root = root(raw) ?: return null
@@ -136,10 +165,10 @@ class AnswerClient {
         is Lookup.Weather -> {
             val search = "https://geocoding-api.open-meteo.com/v1/search".toHttpUrl().newBuilder()
                 .addQueryParameter("name", lookup.place.substringBefore(','))
-                .addQueryParameter("count", "1")
+                .addQueryParameter("count", if (',' in lookup.place) "50" else "1")
                 .addQueryParameter("format", "json")
                 .build()
-            get(search)?.let { AnswerParse.place(it) }?.let { place ->
+            get(search)?.let { AnswerParse.place(it, lookup.place) }?.let { place ->
                 val forecast = "https://api.open-meteo.com/v1/forecast".toHttpUrl().newBuilder()
                     .addQueryParameter("latitude", place.latitude.toString())
                     .addQueryParameter("longitude", place.longitude.toString())

@@ -66,7 +66,7 @@ data class AgentConfig(
 
     companion object {
         const val CLAUDE_URL = "https://api.anthropic.com"
-        const val CLAUDE_MODEL = "claude-opus-5-5"
+        const val CLAUDE_MODEL = "claude-sonnet-5-5"
 
         /** As in network_security_config.xml. */
         private val ON_THIS_PHONE = setOf("localhost", "127.0.0.1", "10.0.2.2")
@@ -114,6 +114,17 @@ class SettingsRepository(context: Context) {
 
     private val _focusEndsAt = MutableStateFlow(initial[FOCUS_END] ?: 0L)
     val focusEndsAt: StateFlow<Long> = _focusEndsAt.asStateFlow()
+
+    /** Where weather is for when no place is named. Typed by the owner, never from location. */
+    private val _weatherPlace = MutableStateFlow(initial[WEATHER_PLACE])
+    val weatherPlace: StateFlow<String?> = _weatherPlace.asStateFlow()
+
+    /** Null or blank forgets it. */
+    fun setWeatherPlace(place: String?) {
+        val clean = place?.trim()?.takeIf { it.isNotEmpty() }
+        _weatherPlace.value = clean
+        scope.launch { store.edit { if (clean == null) it.remove(WEATHER_PLACE) else it[WEATHER_PLACE] = clean } }
+    }
 
     var focusFinishedAt: Long = initial[FOCUS_FINISHED] ?: 0L
         private set
@@ -255,6 +266,7 @@ class SettingsRepository(context: Context) {
         private val AUTO_REPORT = booleanPreferencesKey("auto_report")
         private val LAST_REPORT = stringPreferencesKey("last_report")
         private val REFUSED = stringSetPreferencesKey("refused_permissions")
+        private val WEATHER_PLACE = stringPreferencesKey("weather_place")
         private val PAUSED = stringSetPreferencesKey("paused_apps")
         private val HOME_LAYOUT = stringPreferencesKey("home_layout_v1")
     }

@@ -1,6 +1,7 @@
 package com.lightos.iv.command
 
 import com.lightos.iv.data.AppEntry
+import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.ToolId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,5 +41,46 @@ class ResolverTest {
     @Test fun webSearchWhenAssistantOff() {
         val s = Resolver.resolve("weather", apps, false).last() as Suggestion.Ask
         assertEquals(false, s.assistantReady)
+    }
+
+    @Test fun equalMatchesGoToHomeInItsOrder() {
+        val all = listOf("Calculator", "Calendar", "Camera", "Chrome", "Files").map { AppEntry(it, "p.${it.lowercase()}", "Main") }
+        fun word(name: String) = HomeSlot.App(name, "p.${name.lowercase()}", "Main")
+        fun opens(q: String, vararg home: HomeSlot) =
+            Resolver.resolve(q, all, true, home = AppSearch.homeOrder(home.toList(), all)).first()
+        fun app(name: String) = Suggestion.OpenApp(all.single { it.name == name })
+        assertEquals(app("Calculator"), opens("c"))
+        assertEquals(app("Camera"), opens("c", word("Camera"), word("Calendar")))
+        assertEquals(app("Calendar"), opens("c", word("Calendar"), word("Camera")))
+        assertEquals("A better match still wins", app("Chrome"), opens("ch", word("Camera")))
+        assertEquals("A tool goes first", Suggestion.OpenTool(ToolId.Focus), opens("f"))
+        assertEquals("Unless home has the app", app("Files"), opens("f", word("Files")))
+        assertEquals(Suggestion.OpenTool(ToolId.Focus), opens("f", HomeSlot.Tool(ToolId.Focus), word("Files")))
+    }
+
+    @Test fun everydayWordsStartAFocus() {
+        mapOf(
+            "set a timer for 10 minutes" to 10, "10 minute timer" to 10, "Start a 45-minute focus." to 45,
+            "timer 10" to 10, "timer" to 25, "focus session" to 25, "focus for 1 hour" to 60,
+            "set a timer for an hour" to 60, "set a timer for half an hour" to 30, "please start a 5 min timer" to 5,
+            "pon un temporizador de 10 minutos" to 10, "temporizador de media hora" to 30,
+        ).forEach { (said, minutes) -> assertEquals(said, Suggestion.StartFocus(minutes), first(said)) }
+        listOf("10 second timer", "timer app", "what is a timer", "focus on the family", "timer for 20 hours", "half a minute timer")
+            .forEach { said -> assertTrue(said, Resolver.resolve(said, apps, true).none { it is Suggestion.StartFocus }) }
+    }
+
+    @Test fun weatherWithoutAPlaceUsesYours() {
+        listOf("weather", "what's the weather", "what’s the weather like today?", "forecast tomorrow", "will it rain today", "el clima hoy").forEach {
+            assertEquals(it, Suggestion.ChooseWeatherPlace, first(it))
+            val found = Resolver.resolve(it, apps, true, weatherPlace = "Portland, Maine").first()
+            assertEquals(it, Suggestion.LookUp(Lookup.Weather("Portland, Maine"), it), found)
+        }
+        val named = Resolver.resolve("weather in Denver", apps, true, weatherPlace = "Portland, Maine").first()
+        assertEquals(Suggestion.LookUp(Lookup.Weather("Denver"), "weather in Denver"), named)
+        val own = AppEntry("Weather", "pkg.weather")
+        assertEquals("Your weather app first", Suggestion.OpenApp(own), Resolver.resolve("weather", apps + own, true).first())
+        listOf("weather app", "temperature conversion", "tiempo").forEach {
+            assertTrue(it, Suggestion.ChooseWeatherPlace !in Resolver.resolve(it, apps, true))
+        }
     }
 }
