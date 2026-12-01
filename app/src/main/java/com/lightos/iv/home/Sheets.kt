@@ -139,7 +139,8 @@ fun SheetLayer(vm: LightOsViewModel) {
 @Composable
 fun SheetTitle(text: String, detail: String? = null) {
     Column(Modifier.padding(horizontal = Space.gutterTool).padding(bottom = Space.s8)) {
-        LText(text, Light.type.title, maxLines = 1, modifier = Modifier.semantics { heading() })
+        // Never cut: a number or a ritual is sometimes what's being confirmed.
+        LText(text, Light.type.title, modifier = Modifier.semantics { heading() })
         if (detail != null) LText(detail, Light.type.caption, color = Light.palette.inkSoft)
     }
 }
@@ -418,7 +419,7 @@ private fun EditRitual(vm: LightOsViewModel, id: Long?) {
         )
         Field(
             form.becoming, { keep(form.copy(becoming = it)) }, "a reader",
-            label = "I'm becoming… (optional)", style = Light.type.body,
+            label = "I’m becoming… (optional)", style = Light.type.body,
             onSubmit = ::save, capitalization = KeyboardCapitalization.None,
         )
         Row(
@@ -525,7 +526,7 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
             }
         }
     } else {
-        LRow("Change app", onClick = { vm.openSheet(Sheet.PickSlot(index)) })
+        LRow("Change what it opens", onClick = { vm.openSheet(Sheet.PickSlot(index)) })
         LRow("Rename", onClick = { renaming = true })
         if (slot is HomeSlot.App) PauseRow(vm, slot.packageName)
         fun move(by: Int) {
@@ -549,7 +550,7 @@ private fun PickSlot(vm: LightOsViewModel, index: Int?) {
     }
     val ranked = remember(apps, query) { AppSearch.rank(query, apps) }
 
-    SheetTitle(if (index == null) "Add a word" else "Choose an app")
+    SheetTitle(if (index == null) "Add a word" else "Choose what opens")
     Column(Modifier.fillMaxHeight(0.8f)) {
         Box(Modifier.padding(horizontal = Space.gutterTool)) {
             Field(value = query, onValueChange = { query = it }, placeholder = "Search apps and tools", style = Light.type.body)

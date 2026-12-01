@@ -8,7 +8,8 @@ import kotlinx.serialization.json.JsonObject
 
 /** A single visible event in the agent's reasoning trace, shown in the agent sheet. */
 data class AgentEvent(val kind: Kind, val text: String) {
-    enum class Kind { Thought, Tool, Result, Answer, Error }
+    /** [Question] is the owner's. [Note] is what the assistant says before it acts. */
+    enum class Kind { Question, Note, Tool, Result, Answer, Error, Stopped }
 }
 
 /**
@@ -44,14 +45,14 @@ class Agent(
             } catch (e: Exception) {
                 // Stopped, not failed.
                 currentCoroutineContext().ensureActive()
-                onEvent(AgentEvent(AgentEvent.Kind.Error, "Could not reach the model: ${e.message ?: e::class.simpleName}"))
+                onEvent(AgentEvent(AgentEvent.Kind.Error, AgentErrors.message(e)))
                 return working
             }
             val message = response.choices.firstOrNull()?.message
-                ?: run {
-                    onEvent(AgentEvent(AgentEvent.Kind.Error, "Empty response from model."))
-                    return working
-                }
+            if (message == null || (message.toolCalls.isNullOrEmpty() && message.content.isNullOrBlank())) {
+                onEvent(AgentEvent(AgentEvent.Kind.Error, AgentErrors.EMPTY))
+                return working
+            }
 
             working = working + message
 
@@ -61,12 +62,12 @@ class Agent(
                 return working
             }
 
-            message.content?.takeIf { it.isNotBlank() }?.let { onEvent(AgentEvent(AgentEvent.Kind.Thought, it)) }
+            message.content?.takeIf { it.isNotBlank() }?.let { onEvent(AgentEvent(AgentEvent.Kind.Note, it)) }
 
             for (call in calls) {
                 // Once stopped, none of the remaining actions may run.
                 currentCoroutineContext().ensureActive()
-                onEvent(AgentEvent(AgentEvent.Kind.Tool, describe(call)))
+                onEvent(AgentEvent(AgentEvent.Kind.Tool, describe(call, host)))
                 val result = executeToolCall(call, host)
                 onEvent(AgentEvent(AgentEvent.Kind.Result, result.content.take(400)))
                 working = working + ChatMessage(
@@ -78,7 +79,7 @@ class Agent(
             }
         }
 
-        onEvent(AgentEvent(AgentEvent.Kind.Error, "Reached the action limit without finishing."))
+        onEvent(AgentEvent(AgentEvent.Kind.Error, AgentErrors.TOO_LONG))
         return working
     }
 
@@ -92,7 +93,10 @@ class Agent(
         }
         return try {
             if (tool.requiresConfirmation) {
-                val approved = host.confirm(tool.name, tool.confirmation(args))
+                // Nothing that needs a yes ever runs without one.
+                val question = tool.confirmation(args)
+                    ?: return ToolResult.err("Those details can't be used. Ask the owner for them.")
+                val approved = host.confirm(question)
                 currentCoroutineContext().ensureActive()
                 if (!approved) ToolResult.ok("User declined to run this action.")
                 else tool.run(args, host)
@@ -108,16 +112,17 @@ class Agent(
         }
     }
 
-    /** Plain-language step for the trace, e.g. "focus timer 25m", from the tool's own summary. */
-    private fun describe(call: ToolCall): String {
-        val tool = tools.firstOrNull { it.name == call.function.name } ?: return call.function.name
+    /** What's being done, in plain words, such as "Opening Maps". */
+    private fun describe(call: ToolCall, host: ToolHost): String {
+        val tool = tools.firstOrNull { it.name == call.function.name } ?: return UNKNOWN_STEP
         val args = runCatching { json.decodeFromString(JsonObject.serializer(), call.function.arguments.ifBlank { "{}" }) }
             .getOrElse { JsonObject(emptyMap()) }
-        return runCatching { tool.summarize(args) }.getOrDefault(tool.name)
+        return runCatching { tool.summarize(args, host) }.getOrDefault(UNKNOWN_STEP)
     }
 
     companion object {
         private const val MAX_ITERATIONS = 6
+        private const val UNKNOWN_STEP = "Working on it"
         private const val MAX_RESULT_CHARS = 2000
     }
 }

@@ -69,6 +69,8 @@ internal object AnswerParse {
         val root = root(raw) ?: return null
         val now = root.obj("current") ?: return null
         val temperature = now.value("temperature_2m")?.doubleOrNull ?: return null
+        // Said once, as the forecast gives it rather than as it was asked for.
+        val unit = root.obj("current_units")?.text("temperature_2m") ?: "°"
         val sky = sky(now.value("weather_code")?.intOrNull)
         val daily = root.obj("daily")
         val highs = daily?.numbers("temperature_2m_max").orEmpty()
@@ -77,10 +79,12 @@ internal object AnswerParse {
         fun day(name: String, i: Int): String? {
             val high = highs.getOrNull(i) ?: return null
             val low = lows.getOrNull(i) ?: return null
-            val chance = rain.getOrNull(i)?.let { ", ${it.roundToInt()}% chance of rain or snow" }.orEmpty()
-            return "$name: high ${high.roundToInt()}°, low ${low.roundToInt()}°$chance."
+            val chance = rain.getOrNull(i)?.let {
+                if (it == 0.0) " No rain or snow expected." else " ${it.roundToInt()}% chance of rain or snow."
+            }.orEmpty()
+            return "$name: ${high.roundToInt()}° high, ${low.roundToInt()}° low.$chance"
         }
-        val first = listOfNotNull("${temperature.roundToInt()}° now", sky).joinToString(", ") + "."
+        val first = listOfNotNull("${temperature.roundToInt()}$unit now", sky).joinToString(", ") + "."
         val text = listOfNotNull(first, day("Today", 0), day("Tomorrow", 1)).joinToString("\n")
         return Answer(place, text, "Open-Meteo", "https://open-meteo.com/")
     }

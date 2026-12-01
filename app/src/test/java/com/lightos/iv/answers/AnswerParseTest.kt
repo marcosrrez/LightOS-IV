@@ -35,11 +35,17 @@ class AnswerParseTest {
     }
 
     @Test fun readsTheWeather() {
-        val raw = """{"current":{"temperature_2m":43.9,"weather_code":1},"daily":{
-            "temperature_2m_max":[62.1,56.1],"temperature_2m_min":[24.4,32.7],"precipitation_probability_max":[0,null]}}"""
+        val raw = """{"current_units":{"temperature_2m":"°F"},"current":{"temperature_2m":43.9,"weather_code":1},"daily":{
+            "temperature_2m_max":[62.1,56.1],"temperature_2m_min":[24.4,32.7],"precipitation_probability_max":[0,10]}}"""
         assertEquals(
-            "44° now, mostly clear.\nToday: high 62°, low 24°, 0% chance of rain or snow.\nTomorrow: high 56°, low 33°.",
+            "44°F now, mostly clear.\nToday: 62° high, 24° low. No rain or snow expected.\n" +
+                "Tomorrow: 56° high, 33° low. 10% chance of rain or snow.",
             AnswerParse.weather(raw, "Denver")?.text,
+        )
+        assertEquals(
+            "A missing chance isn't none",
+            "Today: 62° high, 24° low.",
+            AnswerParse.weather(raw.replace("[0,10]", "[null,10]"), "Denver")?.text?.lines()?.get(1),
         )
         assertEquals("5° now.", AnswerParse.weather("""{"current":{"temperature_2m":5}}""", "X")?.text)
         assertNull(AnswerParse.weather("""{"error":true}""", "X"))

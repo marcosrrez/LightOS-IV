@@ -187,22 +187,23 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
             Modifier.fillMaxWidth().height(1.dp).semantics {
                 liveRegion = LiveRegionMode.Polite
                 val said = if (thinking) "Thinking" else events.drop(heard).lastOrNull {
-                    it.kind == AgentEvent.Kind.Answer || it.kind == AgentEvent.Kind.Error
+                    it.kind in SPOKEN
                 }?.text
                 if (said != null) contentDescription = said
             },
         )
         val shown = answer
         if (shown != null) {
-            AnswerView(shown, Modifier.weight(1f), onSource = { vm.openLink(it) })
+            AnswerView(shown, Modifier.weight(1f), onSource = { vm.openLink(it) }, onClose = { state.dismiss() })
         } else if (talking) {
             Row(
-                Modifier.fillMaxWidth().padding(start = Space.gutter, end = Space.s12, top = Space.s8),
+                Modifier.fillMaxWidth().padding(start = Space.gutter - Space.s12, end = Space.s12, top = Space.s8),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LText("Assistant", t.label, color = p.inkSoft, modifier = Modifier.weight(1f))
-                if (thinking) TextAction("Stop", color = p.inkSoft) { vm.stopAsking() }
-                else TextAction("Clear", color = p.inkSoft) { vm.resetConversation() }
+                // At opposite ends, and never in each other's place: a late Stop can't clear.
+                TextAction("Start over", color = p.inkSoft) { vm.startOver() }
+                if (thinking) TextAction("Stop") { vm.stopAsking() }
             }
 
             // Conversation (newest at the bottom, nearest the input).
@@ -272,7 +273,14 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
                     focusRequester = focusRequester,
                     modifier = Modifier.weight(1f).padding(end = Space.s12).semantics { traversalIndex = 0f },
                 )
-                if (input.isEmpty()) {
+                if (answer != null) {
+                    TextAction("Ask again", Modifier.semantics { traversalIndex = 99f }, color = p.inkSoft) {
+                        vm.clearAnswer()
+                        field = TextFieldValue()
+                        focusRequester.requestFocus()
+                        keyboard?.show()
+                    }
+                } else if (input.isEmpty()) {
                     TextAction("Close", Modifier.semantics { traversalIndex = 100f }, color = p.inkSoft) { state.dismiss() }
                 }
             }
@@ -361,7 +369,7 @@ private fun CommandField(
                             .clearAndSetSemantics { }
                             .drawWithContent {
                                 // Starts just past the cursor, which would otherwise cover its first letter.
-                                if (fits) translate(left = 2.dp.toPx()) { this@drawWithContent.drawContent() }
+                                if (fits) translate(left = 3.dp.toPx()) { this@drawWithContent.drawContent() }
                             },
                     )
                 }
@@ -372,32 +380,39 @@ private fun CommandField(
 }
 
 @Composable
-private fun AnswerView(state: AnswerState, modifier: Modifier, onSource: (String) -> Unit) {
+private fun AnswerView(state: AnswerState, modifier: Modifier, onSource: (String) -> Unit, onClose: () -> Unit) {
     val t = Light.type
+    val soft = Light.palette.inkSoft
+    val answer = state.answer
     Column(
         modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = Space.gutter, vertical = Space.s24)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .padding(horizontal = Space.gutter, vertical = Space.s24),
         verticalArrangement = Arrangement.Bottom,
     ) {
-        val answer = state.answer
-        if (answer == null) {
-            Thinking("Looking it up")
-        } else {
-            LText(answer.title, t.title, modifier = Modifier.semantics { heading() })
-            LText(answer.text, t.reading, modifier = Modifier.padding(top = Space.s8))
-            Box(
-                Modifier
-                    .padding(top = Space.s8)
-                    .heightIn(min = Space.action)
-                    .pressable { onSource(answer.url) },
-                contentAlignment = Alignment.CenterStart,
-            ) { LText("From ${answer.source}", t.label, color = Light.palette.inkSoft) }
+        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+            if (answer == null) {
+                Thinking("Looking it up")
+            } else {
+                LText(answer.title, t.title, modifier = Modifier.semantics { heading() })
+                LText(answer.text, t.reading, modifier = Modifier.padding(top = Space.s8))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = Space.s8), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                if (answer != null) Box(
+                    Modifier.heightIn(min = Space.action).pressable { onSource(answer.url) },
+                    contentAlignment = Alignment.CenterStart,
+                ) { LText("From ${answer.source}", t.label, color = soft) }
+            }
+            TextAction("Close", color = soft, onClick = onClose)
         }
     }
 }
+
+/** What screen readers hear as it arrives. Steps along the way are only shown. */
+private val SPOKEN = setOf(AgentEvent.Kind.Answer, AgentEvent.Kind.Error, AgentEvent.Kind.Stopped)
 
 @Composable
 private fun SuggestionRow(
@@ -433,11 +448,20 @@ private fun EventLine(ev: AgentEvent) {
     val p = Light.palette
     val t = Light.type
     when (ev.kind) {
-        AgentEvent.Kind.Thought -> LText(ev.text, t.body, color = p.inkSoft)
-        AgentEvent.Kind.Tool -> LText("↳ ${ev.text}", t.caption, color = p.inkFaint)
+        AgentEvent.Kind.Question -> Turn("You", ev.text, p.ink)
+        AgentEvent.Kind.Answer, AgentEvent.Kind.Error -> Turn("Assistant", ev.text, p.ink)
+        AgentEvent.Kind.Note -> Turn("Assistant", ev.text, p.inkSoft)
+        AgentEvent.Kind.Tool, AgentEvent.Kind.Stopped -> LText(ev.text, t.caption, color = p.inkSoft)
         AgentEvent.Kind.Result -> Unit
-        AgentEvent.Kind.Answer -> LText(ev.text, t.body)
-        AgentEvent.Kind.Error -> LText(ev.text, t.caption, color = p.danger)
+    }
+}
+
+/** Says who's speaking, then what they said. */
+@Composable
+private fun Turn(who: String, text: String, color: Color) {
+    Column {
+        LText(who, Light.type.caption, color = Light.palette.inkSoft)
+        LText(text, Light.type.body, color = color)
     }
 }
 

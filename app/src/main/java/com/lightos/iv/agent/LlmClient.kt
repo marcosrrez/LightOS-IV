@@ -46,7 +46,8 @@ class LlmClient(
             http.newCall(httpRequest).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
-                    throw LlmException("HTTP ${resp.code}: ${raw.take(400)}")
+                    // Only the code is kept. The reply could hold anything, so it's never shown.
+                    throw LlmException(resp.code)
                 }
                 json.decodeFromString(ChatResponse.serializer(), raw)
             }
@@ -57,7 +58,7 @@ class LlmClient(
     }
 }
 
-class LlmException(message: String) : RuntimeException(message)
+class LlmException(val code: Int) : RuntimeException("HTTP $code")
 
 @Serializable
 data class ChatMessage(

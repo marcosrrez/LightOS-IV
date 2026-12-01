@@ -41,7 +41,7 @@ Tools you can call:
 - list_installed_apps(): returns the app list. Use when you need exact package names.
 - search_apps(query): returns apps whose name matches.
 - set_timer(minutes, label?): starts a focus timer that shows on screen and chimes when done.
-- take_note(title, body): saves to the Commonplace notebook (persisted).
+- take_note(title, body): saves to Notes, on this phone.
 - list_recent_notes(limit?): returns recent notes — useful if the owner asks "what did I jot about X".
 - get_schedule_today(): returns today's calendar events (needs calendar permission).
 - open_dialer(number?): opens the dialer (no permission, no call placed). Prefer this for "call X" unless the owner clearly wants the call placed now.

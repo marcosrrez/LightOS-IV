@@ -28,6 +28,7 @@ internal val ASKED_FIRST = ToolResult.ok(
 
 class ListInstalledAppsTool(private val maxResults: Int = 60) : Tool {
     override val name = "list_installed_apps"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Looking through your apps"
     override val description = "List the installed apps the owner can launch. Returns name + packageName."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -47,6 +48,7 @@ class ListInstalledAppsTool(private val maxResults: Int = 60) : Tool {
 
 class SearchAppsTool : Tool {
     override val name = "search_apps"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Looking for an app"
     override val description = "Find installed apps whose name or package matches the query."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -54,8 +56,6 @@ class SearchAppsTool : Tool {
         putJsonObject("properties") { put("query", buildJsonObject { put("type", "string"); put("description", "app name to match") }) }
         putJsonArray("required") { add("query") }
     }
-
-    override fun summarize(args: JsonObject): String = "search apps: \"${args.str("query").orEmpty()}\""
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val q = args.str("query")?.trim().orEmpty()
@@ -68,6 +68,11 @@ class SearchAppsTool : Tool {
 
 class OpenAppTool : Tool {
     override val name = "open_app"
+    override fun summarize(args: JsonObject, host: ToolHost): String {
+        val pkg = args.str("packageName")?.trim().orEmpty()
+        val name = host.nameOf(pkg) ?: "the app"
+        return if (host.paused(pkg)) "Asking before opening $name" else "Opening $name"
+    }
     override val description = "Launch an installed app by package name. Returns whether it opened."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -75,8 +80,6 @@ class OpenAppTool : Tool {
         putJsonObject("properties") { put("packageName", buildJsonObject { put("type", "string"); put("description", "Android package name, e.g. com.spotify.music") }) }
         putJsonArray("required") { add("packageName") }
     }
-
-    override fun summarize(args: JsonObject): String = "open ${args.str("packageName").orEmpty()}"
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val pkg = args.str("packageName")?.trim().orEmpty()
@@ -93,6 +96,7 @@ class OpenAppTool : Tool {
 
 class RouteToTool : Tool {
     override val name = "route_to"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Opening directions to ${args.str("destination").orEmpty()}"
     override val description = "Open turn-by-turn navigation to a destination."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -100,8 +104,6 @@ class RouteToTool : Tool {
         putJsonObject("properties") { put("destination", buildJsonObject { put("type", "string"); put("description", "address or place name") }) }
         putJsonArray("required") { add("destination") }
     }
-
-    override fun summarize(args: JsonObject): String = "navigate to ${args.str("destination").orEmpty()}"
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val dest = args.str("destination")?.trim().orEmpty()
@@ -121,6 +123,7 @@ class RouteToTool : Tool {
 
 class SearchWebTool : Tool {
     override val name = "search_web"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Searching the web for “${args.str("query").orEmpty()}”"
     override val description = "Open a web search in the browser."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -128,8 +131,6 @@ class SearchWebTool : Tool {
         putJsonObject("properties") { put("query", buildJsonObject { put("type", "string") }) }
         putJsonArray("required") { add("query") }
     }
-
-    override fun summarize(args: JsonObject): String = "search web: ${args.str("query").orEmpty()}"
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val q = args.str("query")?.trim().orEmpty()
@@ -148,6 +149,7 @@ class SearchWebTool : Tool {
 
 class ToggleTorchTool : Tool {
     override val name = "toggle_torch"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Turning the flashlight ${if (args.bool("on") == false) "off" else "on"}"
     override val description = "Turn the flashlight on or off."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -155,8 +157,6 @@ class ToggleTorchTool : Tool {
         putJsonObject("properties") { put("on", buildJsonObject { put("type", "boolean"); put("description", "true to turn on, false to turn off") }) }
         putJsonArray("required") { add("on") }
     }
-
-    override fun summarize(args: JsonObject): String = "torch ${if (args.bool("on") == true) "on" else "off"}"
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val on = args.bool("on") ?: true
@@ -167,15 +167,16 @@ class ToggleTorchTool : Tool {
             cm.setTorchMode(id, on)
             ToolResult.ok("Torch ${if (on) "on" else "off"}.")
         } catch (e: SecurityException) {
-            ToolResult.err("Camera permission required to control the torch. Grant Camera in Settings → Permissions.")
+            ToolResult.err("The flashlight couldn't be used. Close other apps using the camera, then try again.")
         } catch (e: Exception) {
-            ToolResult.err("Torch failed: ${e.message}")
+            ToolResult.err("The flashlight couldn't be used. Close other apps using the camera, then try again.")
         }
     }
 }
 
 class GetDeviceStatusTool : Tool {
     override val name = "get_device_status"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Checking battery and Do Not Disturb"
     override val description = "Return battery percent, charging state, and Do-Not-Disturb."
 
     override fun parameters(): JsonObject = buildJsonObject { put("type", "object"); putJsonObject("properties") {  } }
@@ -188,6 +189,7 @@ class GetDeviceStatusTool : Tool {
 
 class SetSurfaceTool : Tool {
     override val name = "set_surface"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Changing the surface"
     override val description = "Change the display surface. Surface one of: oled, glass, paper, amber, matte."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -195,8 +197,6 @@ class SetSurfaceTool : Tool {
         putJsonObject("properties") { put("surface", buildJsonObject { put("type", "string"); put("description", "oled | glass | paper | amber | matte") }) }
         putJsonArray("required") { add("surface") }
     }
-
-    override fun summarize(args: JsonObject): String = "set surface ${args.str("surface").orEmpty()}"
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val key = args.str("surface")?.trim()?.lowercase().orEmpty()
@@ -210,6 +210,7 @@ class SetSurfaceTool : Tool {
 
 class ReadAloudTool : Tool {
     override val name = "read_aloud"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Reading aloud"
     override val description = "Speak text aloud using the system text-to-speech engine."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -217,8 +218,6 @@ class ReadAloudTool : Tool {
         putJsonObject("properties") { put("text", buildJsonObject { put("type", "string"); put("description", "text to speak") }) }
         putJsonArray("required") { add("text") }
     }
-
-    override fun summarize(args: JsonObject): String = "read aloud"
 
     private var tts: TextToSpeech? = null
 
@@ -237,6 +236,7 @@ class ReadAloudTool : Tool {
 
 class CustomizeHomeTool : Tool {
     override val name = "customize_home"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Arranging home"
     override val description = "Customize the home screen layout and element visibility: horizontal alignment (left, center, right), vertical placement (top, center, lower), and showing or hiding the clock, date, live focus indicator, or bottom search prompt."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -251,8 +251,6 @@ class CustomizeHomeTool : Tool {
         }
         putJsonArray("required") { }
     }
-
-    override fun summarize(args: JsonObject): String = "customize home layout"
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val alignArg = args.str("align")?.trim()?.lowercase()

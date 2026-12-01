@@ -30,7 +30,8 @@ class ToolHost(
     val calendar: CalendarRepository,
     val device: DeviceRepository,
     private val onStep: (String) -> Unit,
-    private val onConfirm: suspend (String, String) -> Boolean,
+    private val onConfirm: suspend (Confirmation) -> Boolean,
+    private val isPaused: (String) -> Boolean,
     private val onSurface: (Surface) -> Unit,
     private val onHomeLayout: ((HomeLayoutConfig) -> HomeLayoutConfig) -> Unit,
     private val onTimerStart: (Int, String?) -> Unit,
@@ -43,7 +44,11 @@ class ToolHost(
     /** A call or text the owner confirmed has gone out. */
     fun done() = onDone()
     fun emitStep(text: String) = onStep(text)
-    suspend fun confirm(title: String, message: String): Boolean = onConfirm(title, message)
+    suspend fun confirm(question: Confirmation): Boolean = onConfirm(question)
+
+    /** The app's name, or null if there isn't one to show. */
+    fun nameOf(packageName: String): String? = apps.find(packageName)?.name
+    fun paused(packageName: String): Boolean = isPaused(packageName)
     fun setSurface(surface: Surface) = onSurface(surface)
     fun updateHomeLayout(transform: (HomeLayoutConfig) -> HomeLayoutConfig) = onHomeLayout(transform)
     fun startFocusTimer(minutes: Int, label: String?) = onTimerStart(minutes, label)
@@ -61,11 +66,11 @@ interface Tool {
     /** JSON Schema "parameters" object describing the tool's arguments. */
     fun parameters(): JsonObject
 
-    /** Human-readable summary of this invocation, shown in the step log. */
-    fun summarize(args: JsonObject): String = name
+    /** What it's doing, as the owner would say it. Never a package or tool name. */
+    fun summarize(args: JsonObject, host: ToolHost): String
 
-    /** Exactly what the owner is approving. Never shortened. */
-    fun confirmation(args: JsonObject): String = summarize(args)
+    /** Exactly what the owner is approving, never shortened. Null if it can't be used. */
+    fun confirmation(args: JsonObject): Confirmation? = null
 
     suspend fun run(args: JsonObject, host: ToolHost): ToolResult
 }

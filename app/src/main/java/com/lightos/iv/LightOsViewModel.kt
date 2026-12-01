@@ -238,7 +238,8 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         calendar = calendarRepo,
         device = deviceRepo,
         onStep = { },
-        onConfirm = { tool, summary -> requestConfirmation(tool, summary) },
+        onConfirm = { confirm(ConfirmRequest(it.title, it.body, it.verb, it.caution)) },
+        isPaused = { it in settingsRepo.paused.value },
         onSurface = { setSurface(it) },
         onHomeLayout = { settingsRepo.updateHomeLayout(it) },
         onTimerStart = { mins, _ -> focusCtl.start(mins) },
@@ -512,7 +513,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 true
             } else {
                 runCatching { app.startActivity(intent) }
-                    .onFailure { warn("That couldn't be opened.") }
+                    .onFailure { warn("That couldn’t be opened.") }
                     .isSuccess
             }
         }
@@ -526,7 +527,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             val opts = if (view != null && from != null) {
                 ActivityOptions.makeClipRevealAnimation(view, from.left, from.top, from.width(), from.height()).toBundle()
             } else null
-            appRepo.launch(app, from, opts).also { if (!it) warn("${app.fullName} couldn't be opened.") }
+            appRepo.launch(app, from, opts).also { if (!it) warn("${app.fullName} couldn’t be opened.") }
         }
     }
 
@@ -538,11 +539,11 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 if (app != null) launch(app, view, bounds)
                 else if (!appRepo.isOwn(slot.userSerial)) {
                     // Its profile may only be turned off, so don't say it's gone.
-                    warn("${slot.label} isn't available right now.")
+                    warn("${slot.label} isn’t available right now.")
                 } else {
                     val intent = appRepo.launchIntentFor(slot.packageName)
-                    if (intent != null) leaveTo(intent, "${slot.label} couldn't be opened.")
-                    else warn("${slot.label} isn't installed anymore. Long-press to change it.")
+                    if (intent != null) leaveTo(intent, "${slot.label} couldn’t be opened.")
+                    else warn("${slot.label} isn’t installed anymore. Long-press to change it.")
                 }
             }
         }
@@ -559,7 +560,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 shortcuts.map { s ->
                     WordAction(s.shortLabel?.toString().orEmpty().ifBlank { app.name }, leaves = true) {
                         unlessPaused(app.packageName, { app.fullName }) {
-                            appRepo.startShortcut(s).also { if (!it) warn("${app.fullName} couldn't open that.") }
+                            appRepo.startShortcut(s).also { if (!it) warn("${app.fullName} couldn’t open that.") }
                         }
                     }
                 }.ifEmpty { listOf(WordAction("App info", leaves = true) { appInfo(app) }, edit) }
@@ -578,11 +579,11 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         ToolId.Today -> listOf(WordAction("New event", leaves = true) {
             leaveTo(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI), "No calendar app can add an event.")
         })
-        ToolId.Assistant -> listOf(WordAction("New conversation") { resetConversation(); openCommand() })
+        ToolId.Assistant -> listOf(WordAction("New conversation") { startOver(::openCommand) })
         ToolId.Settings -> listOf(
             WordAction("Arrange words") { openSheet(Sheet.ArrangeWords) },
             WordAction("Phone settings", leaves = true) {
-                leaveTo(Intent(Settings.ACTION_SETTINGS), "Phone settings couldn't be opened.")
+                leaveTo(Intent(Settings.ACTION_SETTINGS), "Phone settings couldn’t be opened.")
             },
         )
     }
@@ -592,10 +593,10 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { start(intent) }.onFailure { warn(failure) }.getOrDefault(false)
 
     fun appInfo(app: AppEntry) =
-        if (appRepo.openAppInfo(app)) feel(Feel.Commit) else warn("App info couldn't be opened.")
+        if (appRepo.openAppInfo(app)) feel(Feel.Commit) else warn("App info couldn’t be opened.")
 
     fun uninstall(app: AppEntry) =
-        if (appRepo.uninstall(app)) feel(Feel.Commit) else warn("${app.fullName} can't be uninstalled from here.")
+        if (appRepo.uninstall(app)) feel(Feel.Commit) else warn("${app.fullName} can’t be uninstalled from here.")
 
     // ---- Daily report ----------------------------------------------------------------------
     fun setAutoReport(on: Boolean) = settingsRepo.setAutoReport(on)
@@ -638,7 +639,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             val sure = confirm(
                 ConfirmRequest(
                     "Remove this ritual?", ritual.title, "Remove ritual",
-                    caution = "This also removes its record of days. This can't be undone.",
+                    caution = "This also removes its record of days. This can’t be undone.",
                     danger = true,
                 )
             )
@@ -665,7 +666,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         if (saved) {
             feel(Feel.Commit)
             whisper("Saved")
-        } else warn("Notes can't be saved right now.")
+        } else warn("Notes can’t be saved right now.")
         return saved
     }
 
@@ -683,7 +684,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             if (ok) {
                 isOver(Trouble.Export)
                 whisper("Notes exported")
-            } else warnUntilOver(Trouble.Export, "The export didn't finish. Don't rely on that file.")
+            } else warnUntilOver(Trouble.Export, "The export didn’t finish. Don’t rely on that file.")
         }
     }
 
@@ -703,7 +704,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             val sure = confirm(
                 ConfirmRequest(
                     "Delete this note?", draft.text.ifBlank { draft.original }, "Delete note",
-                    caution = "This can't be undone." +
+                    caution = "This can’t be undone." +
                         if (draft.changed) " Any unsaved changes will be lost too." else "",
                     danger = true,
                 )
@@ -740,12 +741,12 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             is Suggestion.Dial -> leavingFromCommand =
                 leaveTo(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", s.number, null)), "No phone app can open this number.")
             is Suggestion.OpenPage -> leavingFromCommand =
-                leaveTo(Intent(actionFor(s.page)), "That settings page couldn't be opened.")
+                leaveTo(Intent(actionFor(s.page)), "That settings page couldn’t be opened.")
             is Suggestion.SearchIn -> {
                 val intent = Intent(Intent.ACTION_SEARCH)
                     .setComponent(ComponentName(s.app.packageName, s.app.searchActivity.orEmpty()))
                     .putExtra(SearchManager.QUERY, s.query)
-                leavingFromCommand = leaveTo(intent, "${s.app.name} couldn't search for that.")
+                leavingFromCommand = leaveTo(intent, "${s.app.name} couldn’t search for that.")
             }
             is Suggestion.LookUp -> lookUp(s)
             is Suggestion.Ask -> if (s.assistantReady) ask(s.text) else webSearch(s.text)
@@ -784,7 +785,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (_: IOException) {
                 _answer.value = null
-                warn("Couldn't connect. Check your internet and try again.", tapped = false)
+                warn("Couldn’t connect. Check your internet and try again.", tapped = false)
                 return@launch
             } catch (_: Exception) {
                 null
@@ -816,10 +817,10 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         if (text.isBlank()) return
         val cfg = agentConfig.value
         if (!cfg.isReady) {
-            _events.value = _events.value + AgentEvent(AgentEvent.Kind.Error, "Add an assistant provider in Settings to ask questions.")
+            _events.value = _events.value + AgentEvent(AgentEvent.Kind.Error, "Set up the assistant in LightOS settings to ask questions.")
             return
         }
-        _events.value = _events.value + AgentEvent(AgentEvent.Kind.Thought, text)
+        _events.value = _events.value + AgentEvent(AgentEvent.Kind.Question, text)
         _thinking.value = true
         agentJob?.cancel()
         agentJob = viewModelScope.launch {
@@ -839,30 +840,35 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stopAsking() {
         agentJob?.cancel()
+        if (_thinking.value) {
+            _events.value = _events.value + AgentEvent(AgentEvent.Kind.Stopped, "Stopped. You can ask again.")
+        }
         _thinking.value = false
         respondConfirmation(false)
     }
 
-    fun resetConversation() {
+    /** Asks first when there's a conversation to lose. */
+    fun startOver(then: () -> Unit = {}) {
+        viewModelScope.launch {
+            val nothing = _events.value.isEmpty() && !_thinking.value
+            if (nothing || confirm(ConfirmRequest("Start over?", "This clears the conversation.", "Start over"))) {
+                resetConversation()
+                then()
+            }
+        }
+    }
+
+    private fun resetConversation() {
         stopAsking()
         conversation = emptyList()
         _events.value = emptyList()
-    }
-
-    private suspend fun requestConfirmation(tool: String, summary: String): Boolean {
-        val (title, verb) = when (tool) {
-            "make_direct_call" -> "Place this call?" to "Call"
-            "send_sms" -> "Send this text?" to "Send"
-            else -> "Allow this action?" to "Allow"
-        }
-        return confirm(ConfirmRequest(title, summary, verb))
     }
 
     /**
      * One at a time. The next waits a moment after the last, so a second tap meant for one
      * can't answer another.
      */
-    private suspend fun confirm(request: ConfirmRequest): Boolean = confirmTurn.withLock {
+    internal suspend fun confirm(request: ConfirmRequest): Boolean = confirmTurn.withLock {
         delay(confirmEnded + CONFIRM_GAP - SystemClock.uptimeMillis())
         val d = CompletableDeferred<Boolean>()
         confirmDeferred = d
@@ -883,7 +889,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         val clock = SimpleDateFormat("h:mm a, EEEE, MMMM d", Locale.getDefault()).format(Date())
         val nextEvent = when (val day = calendarRepo.today()) {
             CalendarDay.NotAllowed -> "unknown (no calendar access)"
-            CalendarDay.Unreadable -> "unknown (the calendar couldn't be read)"
+            CalendarDay.Unreadable -> "unknown (the calendar couldn’t be read)"
             is CalendarDay.Events -> day.list.firstOrNull { it.startMs >= System.currentTimeMillis() }
                 ?.let { SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(it.startMs)) + " " + it.title }
                 ?: "nothing else scheduled today"
@@ -906,7 +912,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             if (secured) {
                 isOver(Trouble.AssistantKey)
                 whisper("Assistant settings saved")
-            } else warnUntilOver(Trouble.AssistantKey, "Couldn't save that securely. It lasts until LightOS restarts.")
+            } else warnUntilOver(Trouble.AssistantKey, "Couldn’t save that securely. It lasts until LightOS restarts.")
         }
     }
 
@@ -927,7 +933,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             if (settingsRepo.setAgentConfig(agentConfig.value.copy(apiKey = "", off = true))) {
                 isOver(Trouble.AssistantKey)
                 whisper("Assistant turned off")
-            } else warnUntilOver(Trouble.AssistantKey, "That couldn't be saved. It lasts until LightOS restarts.")
+            } else warnUntilOver(Trouble.AssistantKey, "That couldn’t be saved. It lasts until LightOS restarts.")
         }
     }
 
@@ -945,7 +951,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrNull()
 
     fun openHomeAppSettings() {
-        leaveTo(Intent(Settings.ACTION_HOME_SETTINGS), "Home app settings couldn't be opened.")
+        leaveTo(Intent(Settings.ACTION_HOME_SETTINGS), "Home app settings couldn’t be opened.")
     }
 
     /** What was read for today stays until this replaces it. Yesterday's is never shown. */
@@ -971,7 +977,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     fun openAppSettings() {
         val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
             .setData(Uri.fromParts("package", getApplication<Application>().packageName, null))
-        leaveTo(page, "Phone settings couldn't be opened.")
+        leaveTo(page, "Phone settings couldn’t be opened.")
     }
 
     fun openAlarms() {

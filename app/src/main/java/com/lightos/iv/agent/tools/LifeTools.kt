@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
+import com.lightos.iv.agent.Confirmation
+import com.lightos.iv.agent.PhoneText
 import com.lightos.iv.agent.Tool
 import com.lightos.iv.agent.ToolHost
 import com.lightos.iv.agent.ToolResult
@@ -25,6 +27,7 @@ import java.util.TimeZone
 
 class SetTimerTool : Tool {
     override val name = "set_timer"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Setting Focus for ${args.int("minutes") ?: 25} minutes"
     override val description = "Start a focus timer that counts down on screen and chimes when done."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -36,9 +39,6 @@ class SetTimerTool : Tool {
         putJsonArray("required") { add("minutes") }
     }
 
-    override fun summarize(args: JsonObject): String =
-        "focus timer ${args.int("minutes") ?: 25}m" + (args.str("label")?.let { " · $it" } ?: "")
-
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val mins = (args.int("minutes") ?: 25).coerceIn(1, 600)
         val label = args.str("label")
@@ -49,7 +49,8 @@ class SetTimerTool : Tool {
 
 class TakeNoteTool : Tool {
     override val name = "take_note"
-    override val description = "Save a note to the Commonplace notebook (persisted on device)."
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Saving a note"
+    override val description = "Save a note to Notes, on this phone."
 
     override fun parameters(): JsonObject = buildJsonObject {
         put("type", "object")
@@ -59,8 +60,6 @@ class TakeNoteTool : Tool {
         }
         putJsonArray("required") { add("body") }
     }
-
-    override fun summarize(args: JsonObject): String = "note: ${args.str("title") ?: args.str("body")?.take(40) ?: ""}"
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val body = args.str("body")?.trim().orEmpty()
@@ -73,6 +72,7 @@ class TakeNoteTool : Tool {
 
 class ListRecentNotesTool : Tool {
     override val name = "list_recent_notes"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Reading your recent notes"
     override val description = "Return the owner's most recent notes."
 
     override fun parameters(): JsonObject = buildJsonObject {
@@ -92,6 +92,7 @@ class ListRecentNotesTool : Tool {
 
 class GetScheduleTodayTool : Tool {
     override val name = "get_schedule_today"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Reading today’s schedule"
     override val description = "Return today's calendar events from the system calendar."
 
     override fun parameters(): JsonObject = buildJsonObject { put("type", "object"); putJsonObject("properties") {  } }
@@ -116,14 +117,13 @@ class GetScheduleTodayTool : Tool {
 
 class OpenDialerTool : Tool {
     override val name = "open_dialer"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Opening your phone app"
     override val description = "Open the dialer pre-filled with a number. Does not place the call."
 
     override fun parameters(): JsonObject = buildJsonObject {
         put("type", "object")
         putJsonObject("properties") { put("number", buildJsonObject { put("type", "string"); put("description", "phone number to dial") }) }
     }
-
-    override fun summarize(args: JsonObject): String = "dialer ${args.str("number").orEmpty()}"
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val number = args.str("number")?.trim().orEmpty()
@@ -137,6 +137,7 @@ class OpenDialerTool : Tool {
 
 class MakeDirectCallTool : Tool {
     override val name = "make_direct_call"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Asking before calling"
     override val description = "Place a phone call directly (CALL_PHONE). Needs the call permission and owner confirmation."
     override val requiresConfirmation = true
 
@@ -146,7 +147,12 @@ class MakeDirectCallTool : Tool {
         putJsonArray("required") { add("number") }
     }
 
-    override fun summarize(args: JsonObject): String = "call ${args.str("number").orEmpty()}"
+    // The same trimmed number that gets called.
+    override fun confirmation(args: JsonObject): Confirmation? {
+        val number = args.str("number")?.trim().orEmpty()
+        if (!PhoneText.isNumber(number)) return null
+        return Confirmation("Call ${PhoneText.readable(number)}?", PhoneText.UNCHECKED, "Call")
+    }
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val number = args.str("number")?.trim().orEmpty()
@@ -166,6 +172,7 @@ class MakeDirectCallTool : Tool {
 
 class SendSmsTool : Tool {
     override val name = "send_sms"
+    override fun summarize(args: JsonObject, host: ToolHost): String = "Asking before sending a text"
     override val description = "Send an SMS to a number. Needs the SMS permission and owner confirmation."
     override val requiresConfirmation = true
 
@@ -178,12 +185,13 @@ class SendSmsTool : Tool {
         putJsonArray("required") { add("number"); add("body") }
     }
 
-    override fun summarize(args: JsonObject): String =
-        "send SMS to ${args.str("number").orEmpty()}: ${args.str("body")?.take(60).orEmpty()}"
-
     // The same trimmed values that get sent.
-    override fun confirmation(args: JsonObject): String =
-        "To ${args.str("number")?.trim().orEmpty()}\n\n${args.str("body")?.trim().orEmpty()}"
+    override fun confirmation(args: JsonObject): Confirmation? {
+        val number = args.str("number")?.trim().orEmpty()
+        val body = args.str("body")?.trim().orEmpty()
+        if (!PhoneText.isNumber(number) || body.isEmpty()) return null
+        return Confirmation("Send this text?", "To ${PhoneText.readable(number)}\n\n$body", "Send", PhoneText.UNCHECKED)
+    }
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val number = args.str("number")?.trim().orEmpty()

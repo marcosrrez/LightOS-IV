@@ -177,7 +177,7 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
                         Modifier
                             .fillMaxWidth()
                             .pressable(PressStyle.Overlay) {
-                                if (draft.changed) vm.warn("Save or cancel what you're writing first.")
+                                if (draft.changed) vm.warn("Save or cancel what you’re writing first.")
                                 else keep(NoteDraft(n.body, n.id, n.body))
                             }
                             .padding(horizontal = Space.gutterTool, vertical = Space.s12),
@@ -376,7 +376,7 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                     when {
                         list == null -> when {
                             calendar == CalendarDay.Unreadable -> LRow(
-                                "Your calendar couldn't be read.",
+                                "Your calendar couldn’t be read.",
                                 detail = "Open your calendar app to check your day. Tap to try again.",
                                 clickLabel = "try again",
                                 onClick = { retries++ },
@@ -395,7 +395,7 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                             )
                             else -> LRow(
                                 "Show your calendar",
-                                detail = "LightOS reads today's events. Nothing leaves your phone unless you ask the assistant.",
+                                detail = "LightOS reads today’s events. Nothing leaves your phone unless you ask the assistant.",
                                 onClick = { permission.launch(arrayOf(Manifest.permission.READ_CALENDAR)) },
                             )
                         }

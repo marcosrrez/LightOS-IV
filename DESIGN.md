@@ -24,7 +24,8 @@ them is a bug.
 6. **True.** Never show sample or invented data as the owner's. Empty states say what will
    appear and how to add it.
 7. **Asks before it acts.** Calls, texts, and anything that costs money or can't be undone
-   need a confirmation with the resolved person, number and message shown in full. Stop
+   need a confirmation with the exact number and message shown in full, and the person when
+   LightOS knows who it is. Only a real phone number is ever asked about. Stop
    means nothing further runs.
 8. **On your terms.** LightOS helps the owner do what they picked up the phone for, then
    gets out of the way. Anything that limits use is their own choice, never blocks them,
@@ -310,9 +311,9 @@ rituals, and their latest note.
 | **Field** | No box. `label` text on a single `rule` underline that becomes `ink` while focused. Placeholder in `inkFaint`. In a form, a `caption` label above always shows. |
 | **Sheet** | `raised`, `sheet` radius, drag to dismiss, `scrim` behind, closes on back. Content padding 24dp, 16dp between rows. |
 | **Whisper** | What just happened ("Saved") or went wrong. `caption`, `inkSoft`, on a plain strip of the surface it's over (`raised` over tools, so it isn't read as part of them, and always on Glass) with 12dp padding and no shadow. It sits above the command line, the keyboard, or Search's field and matches. With a sheet, a confirmation or Pause first open it moves to the top, so it never covers what's being decided. Success stays 2.4s, everything else at least 5s, and both last longer if Android is set to allow more time to read. A failed save or export stays until it's over or **Dismiss** is tapped. Screen readers announce each one. |
-| **Confirm** | A sheet: title says the action ("Call Mom?"), body shows the resolved number and any message verbatim, primary action names the verb ("Call"), secondary is "Cancel". Deleting a note or ritual shows it in full, says what else goes, and fills the verb with `danger`. Only one is open at a time, and the next waits 0.6s, so a second tap never answers another. |
+| **Confirm** | A sheet: title says the action ("Call 555 0134?"), body shows any message verbatim and says when LightOS can't check whose number it is. Grouping a number never changes the one used. Titles are never cut, primary action names the verb ("Call"), secondary is "Cancel". Deleting a note or ritual shows it in full, says what else goes, and fills the verb with `danger`. Only one is open at a time, and the next waits 0.6s, so a second tap never answers another. |
 | **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. At rest a capital is never taller than 75% of its letter's space. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything. Nothing shows, ticks or is consumed until 8dp of mostly vertical movement or, on home, a thumb resting for 120ms. In the drawer a tap works too. Android's back gesture always wins. |
-| **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint`, 2dp clear of the cursor, when it fits; Enter runs the best match. An app answers to its own name and to what the owner calls it on home; matched by the owner's name, it shows that with its real name beneath, and goes before a LightOS tool of the same name. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. Tapping the word opens it (§7). While empty, two starters, each saying what it does, fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
+| **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint`, 3dp clear of the cursor, when it fits; Enter runs the best match. An app answers to its own name and to what the owner calls it on home; matched by the owner's name, it shows that with its real name beneath, and goes before a LightOS tool of the same name. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. Tapping the word opens it (§7). While empty, two starters, each saying what it does, fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
 | **Section heading** | `label` in `ink`, so it never looks like a description. 24dp above and 4dp below; in Settings 32dp and 8dp. |
 | **Moving a word** | "Word 4 of 9 · Page 1" under its name. **Move up** and **Move down** never change place; at an end one is unavailable. After a move the word shows between its neighbors, and home turns to its page. |
 | **Focus ending** | The chime plays within a minute of the end or not at all. Home says "Focus finished" once, if it just ended. Focus says when, until that visit ends. No history. |
@@ -337,6 +338,15 @@ rituals, and their latest note.
 Ask Android the first time. Once turned down, the row offers **Open settings** instead, as
 Android may not ask again. **Allowed** opens the same page, so access can be taken back.
 Look again on every return.
+
+### Answers and conversations
+
+- An answer, or a lookup under way, has **Ask again** beside the question and **Close** beside
+  its source. Weather says its unit once, as the forecast gave it, and "No rain or snow
+  expected" only for a real 0%.
+- "You" or "Assistant" is above each turn. What it says before acting is `inkSoft`.
+- **Start over** is always at the start of the header and asks first. **Stop** is at the other
+  end, only while it works. Nothing takes its place, and the conversation says it stopped.
 
 ### Names of copies
 
@@ -372,8 +382,11 @@ empty space around it, to 48dp. While Focus runs, its line has 48dp and the date
 - The one exception: in search and lists, LightOS's own settings are "LightOS settings", so
   "Settings" always means the phone's.
 - Buttons are verbs that say what happens: "Call", "Save", "Start focus".
-- Whispers confirm in past tense: "Saved", "Timer set for 25 minutes".
+- Whispers confirm in past tense: "Saved", "Focus set for 25 minutes".
 - Errors say what happened and what to do: "No app matches 'spotfy'. Try the full name."
+- App text uses curly apostrophes and quotes. The owner's own words are never changed.
+- The assistant's errors say what to do, and never show what the service wrote. Its steps are
+  plain ("Opening Maps"), with no package or tool names.
 - The assistant answers in one calm sentence and never pretends to have done something it
   didn't.
 

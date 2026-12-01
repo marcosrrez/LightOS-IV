@@ -44,12 +44,20 @@ import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.lightos.iv.ConfirmRequest
 import com.lightos.iv.Feel
 import com.lightos.iv.LightOsApp
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.MainActivity
 import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
+import com.lightos.iv.agent.AgentErrors
+import com.lightos.iv.agent.AgentEvent
+import com.lightos.iv.agent.Confirmation
+import com.lightos.iv.agent.LlmException
+import com.lightos.iv.agent.PhoneText
+import com.lightos.iv.agent.tools.MakeDirectCallTool
+import com.lightos.iv.agent.tools.SendSmsTool
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.data.AgentConfig
@@ -65,6 +73,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -185,7 +195,7 @@ class ScreensTest {
     private fun assertShown(text: String) {
         val all = compose.onAllNodesWithText(text)
         val shown = all.fetchSemanticsNodes().indices.any { i -> runCatching { all[i].assertIsDisplayed() }.isSuccess }
-        assertTrue("“$text” isn't on screen", shown)
+        assertTrue("“$text” isn’t on screen", shown)
     }
 
     /** Opening LightOS itself may be on the list. */
@@ -360,7 +370,7 @@ class ScreensTest {
     @Test fun answersInPlace() = open {
         vm.findAnswer = { lookup ->
             when (lookup) {
-                is Lookup.About -> Answer("Ada Lovelace", "Ada Lovelace was an English mathematician and writer, known for her work on Charles Babbage's proposed computer, the Analytical Engine.", "Wikipedia", "https://example.com")
+                is Lookup.About -> Answer("Ada Lovelace", "Ada Lovelace was an English mathematician and writer, known for her work on Charles Babbage’s proposed computer, the Analytical Engine.", "Wikipedia", "https://example.com")
                 is Lookup.Weather -> Answer("Denver, Colorado, United States", "44° now, mostly clear.\nToday: high 62°, low 24°, 0% chance of rain or snow.\nTomorrow: high 56°, low 33°, 10% chance of rain or snow.", "Open-Meteo", "https://example.com")
             }
         }
@@ -465,7 +475,7 @@ class ScreensTest {
         val ready = timeTop()
         vm.startFocus(25)
         shot("focus-running")
-        assertEquals("Starting mustn't move the time", ready, timeTop(), 0.5f)
+        assertEquals("Starting mustn’t move the time", ready, timeTop(), 0.5f)
         vm.stopFocus()
     }
 
@@ -528,9 +538,9 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNode(hasSetTextAction()).performTextReplacement("Water the plants on Friday")
         compose.onNodeWithText("Delete").performClick()
-        vm.warn("The export didn't finish. Don't rely on that file.")
+        vm.warn("The export didn’t finish. Don’t rely on that file.")
         shot("confirm-delete-note")
-        val caution = compose.onNodeWithText("This can't be undone. Any unsaved changes will be lost too.")
+        val caution = compose.onNodeWithText("This can’t be undone. Any unsaved changes will be lost too.")
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val message = compose.onNodeWithText("The export", substring = true).fetchSemanticsNode().boundsInRoot
         assertFalse("A message covers the warning", message.overlaps(caution))
@@ -603,11 +613,11 @@ class ScreensTest {
         FakeCalendar.broken = true
         vm.open(Screen.Today)
         shot("today-unreadable")
-        compose.onNodeWithText("Your calendar couldn't be read.").assertIsDisplayed()
+        compose.onNodeWithText("Your calendar couldn’t be read.").assertIsDisplayed()
         compose.onAllNodesWithText("Nothing scheduled", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("nothing", substring = true).assertCountEquals(0)
         FakeCalendar.broken = false
-        compose.onNodeWithText("Your calendar couldn't be read.").performClick()
+        compose.onNodeWithText("Your calendar couldn’t be read.").performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Still ahead").fetchSemanticsNodes().isNotEmpty()
         }
@@ -650,9 +660,9 @@ class ScreensTest {
 
     @Test fun messagesStayClearOfSearch() = open {
         search("ma")
-        vm.warn("Couldn't connect. Check your internet and try again.")
+        vm.warn("Couldn’t connect. Check your internet and try again.")
         shot("message-search")
-        val message = compose.onNodeWithText("Couldn't connect", substring = true).fetchSemanticsNode().boundsInRoot
+        val message = compose.onNodeWithText("Couldn’t connect", substring = true).fetchSemanticsNode().boundsInRoot
         val best = compose.onAllNodesWithText("Maps").onLast().fetchSemanticsNode().boundsInRoot
         assertTrue("$message over $best", message.bottom <= best.top)
     }
@@ -661,7 +671,7 @@ class ScreensTest {
         Surface.entries.forEach {
             vm.setSurface(it)
             vm.open(Screen.Settings)
-            vm.warn("The export didn't finish. Don't rely on that file.")
+            vm.warn("The export didn’t finish. Don’t rely on that file.")
             shot("message-${it.key}")
         }
     }
@@ -813,7 +823,7 @@ class ScreensTest {
         app.settingsRepo.setFocusEndsAt(end)
         app.focus.refresh()
         waitFor { vm.focus.value.finishedAt == end }
-        assertNull("It isn't said hours later", vm.whisper.value)
+        assertNull("It isn’t said hours later", vm.whisper.value)
         vm.open(Screen.Focus)
         shot("focus-finished")
         compose.onNodeWithText("Finished at", substring = true).assertIsDisplayed()
@@ -872,7 +882,7 @@ class ScreensTest {
         vm.dismissWhisper()
         shot("small-bars-focus")
         assertWordsFit("focus")
-        assertEquals("Starting Focus moves no word's page", before, vm.wordsPerPage.value)
+        assertEquals("Starting Focus moves no word’s page", before, vm.wordsPerPage.value)
         vm.stopFocus()
     }
 
@@ -959,6 +969,83 @@ class ScreensTest {
         }
         compose.waitForIdle()
         assertEquals(Screen.Today, vm.screen.value)
+    }
+
+    /** Puts a conversation there without asking any service. */
+    private fun converse(vararg turns: Pair<AgentEvent.Kind, String>, thinking: Boolean = false) {
+        fun <T> set(name: String, value: T) {
+            @Suppress("UNCHECKED_CAST")
+            val flow = vm.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(vm) as MutableStateFlow<T>
+            flow.value = value
+        }
+        set("_events", turns.map { AgentEvent(it.first, it.second) })
+        set("_thinking", thinking)
+    }
+
+    @Test fun conversation() = open {
+        val asked = AgentEvent.Kind.Question to "Open Maps, then start a 20-minute focus."
+        converse(
+            asked,
+            AgentEvent.Kind.Note to "I’ll do those in order.",
+            AgentEvent.Kind.Tool to "Opening Maps",
+            AgentEvent.Kind.Tool to "Setting Focus for 20 minutes",
+            thinking = true,
+        )
+        vm.openCommand()
+        shot("assistant-working")
+        val startOver = compose.onNodeWithText("Start over").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Stop").performClick()
+        shot("assistant-stopped")
+        compose.onAllNodesWithText("Stop").assertCountEquals(0)
+        assertEquals("It never moves", startOver, compose.onNodeWithText("Start over").fetchSemanticsNode().boundsInRoot)
+        assertEquals("Stopped. You can ask again.", vm.events.value.last().text)
+
+        converse(asked, AgentEvent.Kind.Answer to "Maps is open, and your 20-minute focus has started.")
+        shot("assistant-answered")
+        compose.onNodeWithText("Start over").performClick()
+        shot("confirm-start-over")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(2, vm.events.value.size)
+
+        converse(asked, AgentEvent.Kind.Error to AgentErrors.message(LlmException(401)))
+        shot("assistant-error")
+    }
+
+    @Test fun startingOverAsksOnlyWhenThereIsAConversation() = open {
+        var opened = false
+        vm.startOver { opened = true }
+        waitFor { opened }
+        assertNull(vm.confirm.value)
+    }
+
+    private fun ask(question: Confirmation?): kotlinx.coroutines.Job {
+        val q = checkNotNull(question)
+        return CoroutineScope(Dispatchers.Main.immediate).launch {
+            vm.confirm(ConfirmRequest(q.title, q.body, q.verb, q.caution))
+        }
+    }
+
+    @Test fun callConfirmation() = open {
+        val asking = ask(MakeDirectCallTool().confirmation(buildJsonObject { put("number", "5550134") }))
+        shot("confirm-call")
+        compose.onNodeWithText("Call 555 0134?").assertIsDisplayed()
+        asking.cancel()
+    }
+
+    @Test fun textConfirmationAtTheLargestText() = open(fontScale = 2f) {
+        val asking = ask(
+            SendSmsTool().confirmation(
+                buildJsonObject {
+                    put("number", "5550134")
+                    put("body", "Running about ten minutes late. Please start without me, and save me a seat by the window.")
+                },
+            ),
+        )
+        shot("confirm-text-200")
+        compose.onNodeWithText("Send").assertIsDisplayed()
+        compose.onNodeWithText(PhoneText.UNCHECKED).assertIsDisplayed()
+        asking.cancel()
     }
 
     @Test fun bothCopiesOfAnAppAreToldApart() {

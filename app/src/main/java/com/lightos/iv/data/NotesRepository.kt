@@ -32,11 +32,11 @@ data class NoteDraft(val text: String = "", val noteId: Long? = null, val origin
 
 enum class NotesProblem(val message: String) {
     /** Some notes were unreadable. A copy was kept before anything new was saved. */
-    Partial("Some notes couldn't be read. LightOS kept a copy instead of writing over them."),
+    Partial("Some notes couldn’t be read. LightOS kept a copy instead of writing over them."),
 
     /** Nothing could be read, so nothing is written. */
-    Unreadable("Your notes can't be read right now. LightOS won't change them or save new ones. Restart your phone to try again."),
-    SaveFailed("Your latest changes aren't saved. Your phone may be out of space. Copy anything you need before closing LightOS."),
+    Unreadable("Your notes can’t be read right now. LightOS won’t change them or save new ones. Restart your phone to try again."),
+    SaveFailed("Your latest changes aren’t saved. Your phone may be out of space. Copy anything you need before closing LightOS."),
 }
 
 /** All notes as one Markdown file. Pure, so it's testable. */
@@ -55,7 +55,7 @@ object NotesExport {
             append(note.body).append('\n')
         }
         if (unreadable.isNotEmpty()) {
-            append("\n## Saved data that couldn't be read\n")
+            append("\n## Saved data that couldn’t be read\n")
             unreadable.forEach { raw ->
                 val longest = Regex("`+").findAll(raw).maxOfOrNull { it.value.length } ?: 0
                 val fence = "`".repeat(maxOf(3, longest + 1))
