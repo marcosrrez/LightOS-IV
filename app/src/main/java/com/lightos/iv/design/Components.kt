@@ -5,7 +5,11 @@ package com.lightos.iv.design
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -44,6 +48,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -135,7 +141,7 @@ fun Modifier.pressable(
     val pressColor = Light.palette.press
     val base = when (style) {
         PressStyle.Scale -> Modifier.graphicsLayer {
-            val s = 1f - 0.03f * progress
+            val s = if (reduced) 1f else 1f - 0.03f * progress
             scaleX = s; scaleY = s
             alpha = 1f - 0.36f * progress
             transformOrigin = origin
@@ -224,10 +230,37 @@ fun LRow(
                 TextAction(trailing, onClick = onTrailing)
             }
             else -> BesideOrBelow(Modifier.weight(1f), gap = Space.s16, inset = 0.dp, words) {
-                LText(trailing, t.label, color = trailingColor, maxLines = 1)
+                if (checked == null) LText(trailing, t.label, color = trailingColor, maxLines = 1)
+                else AnimatedContent(
+                    trailing,
+                    transitionSpec = { fadeIn(Motion.fadeFast()) togetherWith fadeOut(Motion.fadeFast()) using null },
+                    contentAlignment = Alignment.CenterEnd,
+                    label = "state",
+                ) { LText(it, t.label, color = trailingColor, maxLines = 1) }
             }
         }
     }
+}
+
+/** How far something has turned on, 0 to 1. A spring can pass either end a little. */
+@Composable
+fun onAmount(on: Boolean): State<Float> = animateFloatAsState(
+    targetValue = if (on) 1f else 0f,
+    animationSpec = if (Light.reduceMotion) Motion.fadeFast() else Motion.snap(),
+    label = "on",
+)
+
+/** Opens downward from the row that shows it. With motion reduced, it only fades. */
+@Composable
+fun Expand(open: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val reduced = Light.reduceMotion
+    AnimatedVisibility(
+        visible = open,
+        enter = if (reduced) fadeIn(Motion.fadeFast())
+        else expandVertically(Motion.move(), expandFrom = Alignment.Top) + fadeIn(Motion.fadeBase()),
+        exit = if (reduced) fadeOut(Motion.fadeFast())
+        else shrinkVertically(Motion.move(), shrinkTowards = Alignment.Top) + fadeOut(Motion.fadeFast()),
+    ) { Column(content = content) }
 }
 
 /**
@@ -322,7 +355,8 @@ fun Field(
 ) {
     val p = Light.palette
     var focused by remember { mutableStateOf(false) }
-    val ruleColor = if (focused) p.ink else p.inkFaint
+    val focusAmount by onAmount(focused)
+    val ruleColor = lerp(p.inkFaint, p.ink, focusAmount.coerceIn(0f, 1f))
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -405,7 +439,8 @@ fun <T : Any> SheetHost(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .onSizeChanged { state.travel = it.height.coerceAtLeast(1).toFloat() }
                 .graphicsLayer {
-                    translationY = ((1f - state.progress) * size.height).coerceAtLeast(0f)
+                    if (state.reduced) alpha = state.progress.coerceIn(0f, 1f)
+                    else translationY = ((1f - state.progress) * size.height).coerceAtLeast(0f)
                 }
                 .draggable(
                     orientation = Orientation.Vertical,

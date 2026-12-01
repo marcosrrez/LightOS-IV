@@ -158,6 +158,7 @@ class MakeDirectCallTool : Tool {
             host.context.startActivity(
                 Intent(Intent.ACTION_CALL, Uri.parse("tel:${Uri.encode(number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
+            host.done()
             ToolResult.ok("Calling $number.")
         } catch (e: Exception) { ToolResult.err("Could not place call: ${e.message}") }
     }
@@ -195,6 +196,7 @@ class SendSmsTool : Tool {
             // A long text goes out in parts; as a single one it would fail without saying so.
             val sms = SmsManager.getDefault()
             sms.sendMultipartTextMessage(number, null, sms.divideMessage(body), null, null)
+            host.done()
             ToolResult.ok("Handed the text to $number to the phone for sending. Delivery isn't confirmed.")
         } catch (e: Exception) { ToolResult.err("Could not send SMS: ${e.message}") }
     }

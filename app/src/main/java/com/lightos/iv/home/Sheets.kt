@@ -36,17 +36,21 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
@@ -60,6 +64,7 @@ import com.lightos.iv.data.MAX_HOME_WORDS
 import com.lightos.iv.data.RenameDraft
 import com.lightos.iv.data.RitualDraft
 import com.lightos.iv.data.ToolId
+import com.lightos.iv.data.WORDS_PER_PAGE
 import com.lightos.iv.design.Field
 import com.lightos.iv.design.GlassSwatch
 import com.lightos.iv.design.LRow
@@ -73,6 +78,7 @@ import com.lightos.iv.design.SheetScroll
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.Surface
 import com.lightos.iv.design.TextAction
+import com.lightos.iv.design.onAmount
 import com.lightos.iv.design.paletteFor
 import com.lightos.iv.design.pressable
 
@@ -103,8 +109,9 @@ fun SheetLayer(vm: LightOsViewModel) {
                 val at = rituals.indexOfFirst { it.id == s.id }
                 SheetTitle(title)
                 LRow("Edit", onClick = { vm.openSheet(Sheet.EditRitual(s.id)) })
-                if (at > 0) LRow("Move up", onClick = { vm.moveRitual(s.id, -1) })
-                if (at in 0 until rituals.lastIndex) LRow("Move down", onClick = { vm.moveRitual(s.id, 1) })
+                // Both always keep their place, so a second tap never undoes the first.
+                LRow("Move up", enabled = at > 0, onClick = { vm.moveRitual(s.id, -1) })
+                LRow("Move down", enabled = at in 0 until rituals.lastIndex, onClick = { vm.moveRitual(s.id, 1) })
                 LRow("Remove ritual", onClick = { vm.removeRitual(s.id) })
             }
             is Sheet.AppMenu -> SheetScroll {
@@ -289,13 +296,14 @@ fun <T> OptionPillRow(
     ) {
         options.forEach { (value, label) ->
             val isSelected = value == selected
+            val amount = onAmount(isSelected).value.coerceIn(0f, 1f)
             Box(
                 Modifier
                     .weight(1f)
                     .heightIn(min = Space.action)
                     .semantics { this.selected = isSelected }
-                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) p.ink else p.inkFaint, Shapes.pill)
-                    .background(if (isSelected) p.ink.copy(alpha = 0.12f) else p.ground.copy(alpha = 0f), Shapes.pill)
+                    .border(lerp(1.dp, 2.dp, amount), lerp(p.inkFaint, p.ink, amount), Shapes.pill)
+                    .background(p.ink.copy(alpha = 0.12f * amount), Shapes.pill)
                     .pressable(role = Role.RadioButton) { onSelect(value) }
                     .padding(vertical = Space.s12),
                 contentAlignment = Alignment.Center,
@@ -333,6 +341,7 @@ fun SurfacePicker(current: Surface, onPick: (Surface) -> Unit) {
 private fun Swatch(s: Surface, selected: Boolean, modifier: Modifier, onPick: () -> Unit) {
     val p = Light.palette
     val sp = paletteFor(s)
+    val amount = onAmount(selected).value.coerceIn(0f, 1f)
     // The sample is a picture of the surface, so it fits its circle at every text size.
     val sample = with(LocalDensity.current) { 12.5.dp.toSp() }
     Column(
@@ -344,7 +353,7 @@ private fun Swatch(s: Surface, selected: Boolean, modifier: Modifier, onPick: ()
         Box(
             Modifier
                 .size(44.dp)
-                .border(if (selected) 2.dp else 1.dp, if (selected) p.ink else p.inkFaint, Shapes.pill)
+                .border(lerp(1.dp, 2.dp, amount), lerp(p.inkFaint, p.ink, amount), Shapes.pill)
                 .padding(4.dp)
                 .then(
                     if (s == Surface.Glass) Modifier.background(GlassSwatch, Shapes.pill)
@@ -452,6 +461,7 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
     val slots by vm.slots.collectAsState()
     val slot = slots.getOrNull(index) ?: return
     var renaming by remember(index) { mutableStateOf(false) }
+    var moved by remember { mutableStateOf(false) }
     var name by remember(index) {
         mutableStateOf(vm.forms.rename?.takeIf { it.word == slot }?.name ?: slot.label)
     }
@@ -469,6 +479,28 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
             ?.fullName?.takeIf { it != slot.label }?.let { "Opens $it" }
     }
     SheetTitle(slot.label, opens)
+    LText(
+        "Word ${index + 1} of ${slots.size} · Page ${index / WORDS_PER_PAGE + 1}",
+        Light.type.caption, color = Light.palette.inkSoft,
+        modifier = Modifier
+            .padding(horizontal = Space.gutterTool)
+            .padding(bottom = Space.s8)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    // The sheet can cover the word, so it's shown here between its neighbors. The sheet
+    // rests on the bottom edge, so this pushes up and the rows stay under the thumb.
+    if (moved && !renaming) {
+        Column(Modifier.padding(horizontal = Space.gutterTool).padding(bottom = Space.s8).clearAndSetSemantics { }) {
+            (index - 1..index + 1).forEach { i ->
+                slots.getOrNull(i)?.let {
+                    LText(
+                        it.label, Light.type.label, maxLines = 1,
+                        color = if (i == index) Light.palette.ink else Light.palette.inkSoft,
+                    )
+                }
+            }
+        }
+    }
     if (renaming) {
         val fr = remember { FocusRequester() }
         LaunchedEffect(Unit) { fr.requestFocus() }
@@ -496,8 +528,14 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
         LRow("Change app", onClick = { vm.openSheet(Sheet.PickSlot(index)) })
         LRow("Rename", onClick = { renaming = true })
         if (slot is HomeSlot.App) PauseRow(vm, slot.packageName)
-        if (index > 0) LRow("Move up", onClick = { vm.moveSlot(index, -1); vm.openSheet(Sheet.Word(index - 1)) })
-        if (index < slots.lastIndex) LRow("Move down", onClick = { vm.moveSlot(index, 1); vm.openSheet(Sheet.Word(index + 1)) })
+        fun move(by: Int) {
+            moved = true
+            vm.moveSlot(index, by)
+            vm.openSheet(Sheet.Word(index + by))
+        }
+        // Both always keep their place, so a second tap never undoes the first.
+        LRow("Move up", enabled = index > 0, onClick = { move(-1) })
+        LRow("Move down", enabled = index < slots.lastIndex, onClick = { move(1) })
         LRow("Remove from home", titleColor = Light.palette.danger, onClick = { vm.removeSlot(index); vm.closeSheet() })
     }
 }

@@ -29,17 +29,22 @@ class DailyReportTest {
     @Test fun summarySaysOnlyWhatIsKnown() {
         assertNull(DailyReport.summary(null, 0, 0))
         assertEquals("Nothing is on your schedule today.", DailyReport.summary(0, 0, 0))
-        assertEquals("2 rituals are left.", DailyReport.summary(null, 1, 3))
-        assertEquals("One ritual is left.", DailyReport.summary(null, 2, 3))
-        assertEquals("Your rituals are still to do.", DailyReport.summary(null, 0, 3))
+        assertEquals("Your ritual is done.", DailyReport.summary(null, 1, 1))
         assertEquals(
-            "2 things are on your schedule today, and all your rituals are done.",
+            "Two things are on your schedule today, and all your rituals are done.",
             DailyReport.summary(2, 3, 3),
         )
+        assertEquals("Nine things are on your schedule today.", DailyReport.summary(9, 0, 0))
+        assertEquals("10 things are on your schedule today.", DailyReport.summary(10, 0, 0))
+    }
+
+    @Test fun summaryNeverCountsWhatIsLeft() {
+        (0..2).forEach { assertNull(DailyReport.summary(null, it, 3)) }
+        assertEquals("One thing is on your schedule today.", DailyReport.summary(1, 2, 3))
     }
 
     @Test fun eveningSummaryCountsWhatIsLeft() {
-        assertEquals("2 things are still ahead today.", DailyReport.summary(9, 0, 0, ahead = 2))
+        assertEquals("Two things are still ahead today.", DailyReport.summary(9, 0, 0, ahead = 2))
         assertEquals("One thing is still ahead today.", DailyReport.summary(9, 0, 0, ahead = 1))
         assertEquals("Nothing else is on your schedule today.", DailyReport.summary(9, 0, 0, ahead = 0))
         assertEquals("Nothing is on your schedule today.", DailyReport.summary(0, 0, 0, ahead = 0))

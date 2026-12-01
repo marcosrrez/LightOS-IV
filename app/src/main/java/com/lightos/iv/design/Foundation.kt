@@ -61,7 +61,7 @@ object Motion {
 }
 
 /**
- * Three haptic moments, using system effects that honor the owner's haptic setting.
+ * Four haptic moments, using system effects that honor the owner's haptic setting.
  * DESIGN.md §6. Navigation inside LightOS stays silent.
  */
 class Haptics(private val view: View) {

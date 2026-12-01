@@ -136,14 +136,13 @@ class AppRepository(private val context: Context) {
     fun launchIntentFor(packageName: String): Intent? =
         context.packageManager.getLaunchIntentForPackage(packageName)?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
 
-    fun openAppInfo(app: AppEntry) {
+    fun openAppInfo(app: AppEntry): Boolean =
         runCatching {
             val user = checkNotNull(userManager.getUserForSerialNumber(app.userSerial))
             launcherApps.startAppDetailsActivity(ComponentName(app.packageName, app.className), user, null, null)
-        }
-    }
+        }.isSuccess
 
-    fun uninstall(app: AppEntry) {
+    fun uninstall(app: AppEntry): Boolean =
         runCatching {
             // Without the profile, Android would offer to remove the owner's copy.
             val user = checkNotNull(userManager.getUserForSerialNumber(app.userSerial))
@@ -152,8 +151,7 @@ class AppRepository(private val context: Context) {
                     .putExtra(Intent.EXTRA_USER, user)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
-        }
-    }
+        }.isSuccess
 
     /**
      * First-run home words, built only from what is actually installed: the default

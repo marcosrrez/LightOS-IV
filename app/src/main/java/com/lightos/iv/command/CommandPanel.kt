@@ -89,7 +89,6 @@ import com.lightos.iv.design.PressStyle
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.TextAction
 import com.lightos.iv.design.pressable
-import com.lightos.iv.design.rememberHaptics
 import com.lightos.iv.home.toAndroid
 
 /** Something to try before typing. [fill] goes into the field; with [example], it runs. */
@@ -134,7 +133,6 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
     val events by vm.events.collectAsState()
     val thinking by vm.thinking.collectAsState()
     val view = LocalView.current
-    val haptics = rememberHaptics()
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
 
@@ -165,7 +163,6 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
 
     fun run(index: Int) {
         val s = suggestions.getOrNull(index) ?: return
-        if (s is Suggestion.OpenApp) haptics.commit()
         // Room to read.
         if (s is Suggestion.LookUp) keyboard?.hide()
         if (s is Suggestion.Ask) vm.clearAnswer()

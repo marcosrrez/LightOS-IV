@@ -42,7 +42,6 @@ import com.lightos.iv.design.PressStyle
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.Surface
 import com.lightos.iv.design.pressable
-import com.lightos.iv.design.rememberHaptics
 import com.lightos.iv.home.toAndroid
 
 sealed interface DrawerItem {
@@ -145,7 +144,6 @@ fun EntryRow(
     end: Dp,
     onOpenTool: () -> Unit = {},
 ) {
-    val haptics = rememberHaptics()
     val view = LocalView.current
     var bounds by remember { mutableStateOf<Rect?>(null) }
     val onHold: (() -> Unit)? = (entry as? IndexEntry.App)?.let { e -> { vm.openSheet(Sheet.AppMenu(e.app)) } }
@@ -156,10 +154,7 @@ fun EntryRow(
             .heightIn(min = Space.row)
             .pressable(style = PressStyle.Overlay, onLongPress = onHold) {
                 when (entry) {
-                    is IndexEntry.App -> {
-                        haptics.commit()
-                        vm.launch(entry.app, view, bounds?.toAndroid())
-                    }
+                    is IndexEntry.App -> vm.launch(entry.app, view, bounds?.toAndroid())
                     is IndexEntry.Tool -> {
                         onOpenTool()
                         vm.openTool(entry.tool)

@@ -1,5 +1,6 @@
 package com.lightos.iv
 
+import android.Manifest
 import android.app.ActivityOptions
 import android.app.Application
 import android.app.role.RoleManager
@@ -117,6 +118,9 @@ data class WhisperMsg(val text: String, val id: Long, val stays: Boolean = false
 /** Problems whose message stays until it's dismissed or the problem is over. */
 enum class Trouble { Notes, Export, AssistantKey }
 
+/** What a result feels like. It follows what happened, not the tap. DESIGN.md §6. */
+enum class Feel { Commit, Reject }
+
 /** Signals the home layer reacts to (drawer close, reset). */
 enum class HomeSignal { GoHome, Reset }
 
@@ -180,6 +184,20 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private val _homeSignals = MutableSharedFlow<HomeSignal>(extraBufferCapacity = 8)
     val homeSignals: SharedFlow<HomeSignal> = _homeSignals.asSharedFlow()
 
+    private val _feels = MutableSharedFlow<Feel>(extraBufferCapacity = 8)
+    val feels: SharedFlow<Feel> = _feels.asSharedFlow()
+    private fun feel(feel: Feel) { _feels.tryEmit(feel) }
+
+    private val _calendarDay = MutableStateFlow<Pair<LocalDate, CalendarDay>?>(null)
+    /** Today's calendar and the day it was read for. Only ever in memory. */
+    val calendarDay: StateFlow<Pair<LocalDate, CalendarDay>?> = _calendarDay.asStateFlow()
+    private var reads = 0
+    private var lastRead = 0
+
+    private var onScreen = false
+    /** The finished timer already spoken of, so it's said once. */
+    private var finishSaid = focusCtl.state.value.finishedAt
+
     /** Bumped when layers are cleared off screen, so nothing is seen closing on return. */
     private val _resets = MutableStateFlow(0)
     val resets: StateFlow<Int> = _resets.asStateFlow()
@@ -222,6 +240,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         onTimerStart = { mins, _ -> focusCtl.start(mins) },
         onStatusBarLight = { },
         onStart = ::start,
+        onDone = { feel(Feel.Commit) },
     )
 
     init {
@@ -232,6 +251,21 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    init {
+        viewModelScope.launch { focus.collect { sayFocusFinished() } }
+    }
+
+    private fun sayFocusFinished() {
+        val finished = focus.value.finishedAt
+        if (!onScreen || finished == 0L || finished == finishSaid) return
+        finishSaid = finished
+        // Focus itself says when. Any later, it would seem to be about something happening now.
+        val fresh = System.currentTimeMillis() - finished <= FocusState.FRESH_MS
+        if (fresh && _screen.value != Screen.Focus) whisper("Focus finished")
+    }
+
+    fun focusSeen() = focusCtl.seen()
+
     // ---- Navigation ----------------------------------------------------------------------
     fun open(screen: Screen) {
         _sheet.value = null
@@ -239,6 +273,8 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         openInstantly = false
         _reporting.value = false
         if (_screen.value == screen) return
+        // Started with the tap, so Today can usually appear whole.
+        if (screen == Screen.Today) readCalendar()
         // A note that was only opened, not changed, isn't waiting to be finished.
         if (screen == Screen.Notes && !notesRepo.draft.changed) notesRepo.draft = NoteDraft()
         stack.value = if (screen == Screen.Home) listOf(Screen.Home) else listOf(Screen.Home, screen)
@@ -277,7 +313,9 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onShown() {
+        onScreen = true
         focusCtl.refresh()
+        sayFocusFinished()
         _arrivals.value++
         arriving = true
     }
@@ -303,6 +341,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     fun takeWriteNote() { _writeNote.value = false }
 
     fun onHidden() {
+        onScreen = false
         _sheet.value = null
         _pause.value = null
         // An answer still on its way mustn't open a browser over another app.
@@ -330,8 +369,14 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     /** Says something worked. */
     fun whisper(text: String) = say(text, 2_400)
 
-    /** Says something didn't work, or needs the owner, for long enough to read. */
-    fun warn(text: String) = say(text, 5_000)
+    /**
+     * Says something didn't work, or needs the owner, for long enough to read. It's felt
+     * too when it answers what was just [tapped].
+     */
+    fun warn(text: String, tapped: Boolean = true) {
+        if (tapped) feel(Feel.Reject)
+        say(text, 5_000)
+    }
 
     private fun say(text: String, millis: Int) {
         whisperJob?.cancel()
@@ -424,9 +469,11 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
      * didn't open now: either it couldn't, or the owner is being asked first.
      */
     private fun unlessPaused(packageName: String?, name: () -> String, open: (afterPause: Boolean) -> Boolean): Boolean {
-        if (packageName == null || packageName !in settingsRepo.paused.value) return open(false)
+        // Asking first isn't opening, so only a real opening is felt.
+        fun go(afterPause: Boolean) = open(afterPause).also { if (it) feel(Feel.Commit) }
+        if (packageName == null || packageName !in settingsRepo.paused.value) return go(false)
         _sheet.value = null
-        _pause.value = PauseRequest(name()) { open(true) }
+        _pause.value = PauseRequest(name()) { go(true) }
         return false
     }
 
@@ -490,7 +537,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                     warn("${slot.label} isn't available right now.")
                 } else {
                     val intent = appRepo.launchIntentFor(slot.packageName)
-                    if (intent != null) runCatching { start(intent) }
+                    if (intent != null) leaveTo(intent, "${slot.label} couldn't be opened.")
                     else warn("${slot.label} isn't installed anymore. Long-press to change it.")
                 }
             }
@@ -540,8 +587,11 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private fun leaveTo(intent: Intent, failure: String): Boolean =
         runCatching { start(intent) }.onFailure { warn(failure) }.getOrDefault(false)
 
-    fun appInfo(app: AppEntry) = appRepo.openAppInfo(app)
-    fun uninstall(app: AppEntry) = appRepo.uninstall(app)
+    fun appInfo(app: AppEntry) =
+        if (appRepo.openAppInfo(app)) feel(Feel.Commit) else warn("App info couldn't be opened.")
+
+    fun uninstall(app: AppEntry) =
+        if (appRepo.uninstall(app)) feel(Feel.Commit) else warn("${app.name} can't be uninstalled from here.")
 
     // ---- Daily report ----------------------------------------------------------------------
     fun setAutoReport(on: Boolean) = settingsRepo.setAutoReport(on)
@@ -564,6 +614,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleRitual(id: Long) {
         val today = LocalDate.now()
+        if (rituals.value.any { it.id == id && !it.isDone(today) }) feel(Feel.Commit)
         settingsRepo.setRituals(rituals.value.map { if (it.id == id) it.toggled(today) else it })
     }
 
@@ -597,6 +648,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Focus & notes ---------------------------------------------------------------------
     fun startFocus(minutes: Int) {
         focusCtl.start(minutes)
+        feel(Feel.Commit)
         // On Focus itself, the running time already says so.
         if (_screen.value != Screen.Focus) whisper("Focus set for $minutes minutes")
     }
@@ -606,7 +658,10 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     /** False when nothing was saved, so whatever was typed can stay where it is. */
     fun addNote(title: String, body: String): Boolean {
         val saved = notesRepo.add(title, body) != null
-        if (saved) whisper("Saved") else warn("Notes can't be saved right now.")
+        if (saved) {
+            feel(Feel.Commit)
+            whisper("Saved")
+        } else warn("Notes can't be saved right now.")
         return saved
     }
 
@@ -631,7 +686,10 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     /** What's being written in Notes, kept until it's saved or canceled. */
     var noteDraft: NoteDraft by notesRepo::draft
 
-    fun updateNote(id: Long, title: String, body: String) = notesRepo.update(id, title, body)
+    fun updateNote(id: Long, title: String, body: String) {
+        notesRepo.update(id, title, body)
+        feel(Feel.Commit)
+    }
     fun deleteNote(id: Long) = notesRepo.delete(id)
 
     /** Asks before deleting the note being edited, shown as it is in the field. */
@@ -722,7 +780,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (_: IOException) {
                 _answer.value = null
-                warn("Couldn't connect. Check your internet and try again.")
+                warn("Couldn't connect. Check your internet and try again.", tapped = false)
                 return@launch
             } catch (_: Exception) {
                 null
@@ -886,7 +944,19 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         leaveTo(Intent(Settings.ACTION_HOME_SETTINGS), "Home app settings couldn't be opened.")
     }
 
-    suspend fun calendarToday(): CalendarDay = withContext(Dispatchers.IO) { calendarRepo.today() }
+    /** What was read for today stays until this replaces it. Yesterday's is never shown. */
+    fun readCalendar() {
+        val mine = ++reads
+        viewModelScope.launch {
+            val day = LocalDate.now()
+            val read = withContext(Dispatchers.IO) { calendarRepo.today() }
+            // A slow earlier read never replaces a later one.
+            if (mine < lastRead) return@launch
+            lastRead = mine
+            _calendarDay.value = day to read
+            if (read != CalendarDay.NotAllowed) onPermission(Manifest.permission.READ_CALENDAR, true)
+        }
+    }
 
     /** Remembers a refusal, so the next step can be Android's settings, and forgets it once allowed. */
     fun onPermission(permission: String, granted: Boolean) {

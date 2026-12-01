@@ -27,7 +27,6 @@ import com.lightos.iv.design.Light
 import com.lightos.iv.design.Shapes
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.pressable
-import com.lightos.iv.design.rememberHaptics
 
 /**
  * Between the owner and an app they chose to pause. Both answers are here at once and look
@@ -37,7 +36,6 @@ import com.lightos.iv.design.rememberHaptics
 fun PauseScreen(name: String, onNotNow: () -> Unit, onOpen: () -> Unit) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val haptics = rememberHaptics()
     LaunchedEffect(Unit) {
         focus.clearFocus()
         keyboard?.hide()
@@ -59,10 +57,7 @@ fun PauseScreen(name: String, onNotNow: () -> Unit, onOpen: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(Space.s8),
         ) {
             Choice("Not now", Modifier.weight(1f), onNotNow)
-            Choice("Open", Modifier.weight(1f)) {
-                haptics.commit()
-                onOpen()
-            }
+            Choice("Open", Modifier.weight(1f), onOpen)
         }
     }
 }

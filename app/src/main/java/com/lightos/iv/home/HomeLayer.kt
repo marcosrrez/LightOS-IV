@@ -76,6 +76,7 @@ import com.lightos.iv.design.Light
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.TextAction
 import com.lightos.iv.design.rememberLayerState
+import com.lightos.iv.design.movesWhen
 import com.lightos.iv.design.pressable
 import com.lightos.iv.design.rememberHaptics
 import kotlinx.coroutines.delay
@@ -179,7 +180,10 @@ fun HomeLayer(
             )
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onLongPress = { vm.openSheet(Sheet.HomeMenu) },
+                    onLongPress = {
+                        haptics.hold()
+                        vm.openSheet(Sheet.HomeMenu)
+                    },
                     onTap = { pages.openWord = null },
                 )
             }
@@ -260,6 +264,13 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
         known = slots.size
     }
 
+    // Home follows the word being moved to its page.
+    val sheet by vm.sheet.collectAsState()
+    val editing = (sheet as? Sheet.Word)?.index
+    LaunchedEffect(editing) {
+        if (editing != null) pages.settleTo(editing / WORDS_PER_PAGE)
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -286,15 +297,19 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
             paged.ifEmpty { listOf(emptyList()) }.forEach { words ->
                 Column(horizontalAlignment = horizontalAlign) {
                     Spacer(Modifier.weight(layout.placement.topWeight))
-                    words.forEach { (index, slot) ->
-                        Word(
-                            vm = vm,
-                            pages = pages,
-                            index = index,
-                            slot = slot,
-                            boxAlign = boxAlign,
-                            origin = origin,
-                        )
+                    words.forEachIndexed { row, (index, slot) ->
+                        // Each word keeps its identity as it's moved, even beside another just like it.
+                        key(slot, words.take(row).count { it.value == slot }) {
+                            Word(
+                                vm = vm,
+                                pages = pages,
+                                index = index,
+                                slot = slot,
+                                boxAlign = boxAlign,
+                                origin = origin,
+                                modifier = Modifier.movesWhen(listOf(index, words.size, layout.placement)),
+                            )
+                        }
                     }
                     if (words.isEmpty()) {
                         LText(
@@ -328,7 +343,7 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
             contentAlignment = boxAlign,
         ) {
             if (layout.showSearch) {
-                LText("Search or ask", t.body, color = p.inkFaint, maxLines = 1)
+                LText("Search or ask", t.body, color = p.inkFaint, maxLines = 1, modifier = Modifier.movesWhen(boxAlign))
             }
         }
         Spacer(Modifier.height(Space.s8))
@@ -404,6 +419,7 @@ private fun Word(
     slot: HomeSlot,
     boxAlign: Alignment,
     origin: TransformOrigin,
+    modifier: Modifier = Modifier,
 ) {
     val swipe = rememberLayerState()
     val slide = with(LocalDensity.current) { 96.dp.toPx() }
@@ -424,11 +440,10 @@ private fun Word(
     LayerBack(swipe)
 
     val view = LocalView.current
-    val haptics = rememberHaptics()
     var bounds by remember { mutableStateOf<Rect?>(null) }
 
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = Space.row)
             .padding(vertical = Space.wordGap / 2)
@@ -464,7 +479,6 @@ private fun Word(
                         // With another word's actions showing, a tap only puts them away.
                         pages.openWord = null
                     } else {
-                        haptics.commit()
                         vm.launchSlot(slot, view, bounds?.toAndroid())
                     }
                 },
@@ -475,6 +489,7 @@ private fun Word(
                 Light.type.word,
                 maxLines = 1,
                 modifier = Modifier
+                    .movesWhen(boxAlign)
                     .wrapContentWidth()
                     .onGloballyPositioned { bounds = it.boundsInWindow() },
             )
@@ -492,7 +507,7 @@ private fun Word(
                 actions.forEach { action ->
                     TextAction(action.label, style = Light.type.body) {
                         if (open) {
-                            if (action.leaves) haptics.commit() else pages.openWord = null
+                            if (!action.leaves) pages.openWord = null
                             action.run()
                         }
                     }
@@ -553,17 +568,18 @@ private fun Clock(
         DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd"), Date(now)).toString()
     }
 
-    Column(horizontalAlignment = horizontalAlign) {
+    Column(Modifier.movesWhen(horizontalAlign), horizontalAlignment = horizontalAlign) {
         if (layout.showClock) {
             LText(
                 time, t.clock, maxLines = 1,
-                modifier = Modifier.pressable(origin = origin, onClick = onShowAlarms),
+                modifier = Modifier.movesWhen(horizontalAlign).pressable(origin = origin, onClick = onShowAlarms),
             )
         }
         if (layout.showDate) {
             LText(
                 date, t.caption, color = p.inkSoft, maxLines = 1,
                 modifier = Modifier
+                    .movesWhen(horizontalAlign)
                     .padding(top = if (layout.showClock) Space.s4 else 0.dp)
                     .pressable(origin = origin, onClick = onShowToday),
             )
@@ -572,6 +588,7 @@ private fun Clock(
             LText(
                 "Focus · $focusMinutes min left", t.caption, color = p.signal, maxLines = 1,
                 modifier = Modifier
+                    .movesWhen(horizontalAlign)
                     .padding(top = if (layout.showClock || layout.showDate) Space.s8 else 0.dp)
                     .pressable(origin = origin, onClick = onShowFocus),
             )

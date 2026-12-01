@@ -39,6 +39,7 @@ import com.lightos.iv.data.AgentConfig
 import com.lightos.iv.data.AssistantDraft
 import com.lightos.iv.data.MAX_HOME_WORDS
 import com.lightos.iv.data.NotesProblem
+import com.lightos.iv.design.Expand
 import com.lightos.iv.design.Field
 import com.lightos.iv.design.LRow
 import com.lightos.iv.design.LText
@@ -162,7 +163,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
                 trailingColor = p.ink,
                 onClick = { editing = !editing },
             )
-            if (editing) {
+            Expand(editing) {
                 Column(Modifier.padding(horizontal = Space.gutterTool), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
                     LText(
                         "Works with any OpenAI-compatible service. What you ask is sent there, along with basic phone details and your next event. If your request needs them, so are your app list, today's schedule or recent notes.",

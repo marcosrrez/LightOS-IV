@@ -107,6 +107,14 @@ class SettingsRepository(context: Context) {
     private val _focusEndsAt = MutableStateFlow(initial[FOCUS_END] ?: 0L)
     val focusEndsAt: StateFlow<Long> = _focusEndsAt.asStateFlow()
 
+    var focusFinishedAt: Long = initial[FOCUS_FINISHED] ?: 0L
+        private set
+
+    fun setFocusFinishedAt(epochMs: Long) {
+        focusFinishedAt = epochMs
+        scope.launch { store.edit { it[FOCUS_FINISHED] = epochMs } }
+    }
+
     private val _homeLayout = MutableStateFlow(
         initial[HOME_LAYOUT]?.let { runCatching { json.decodeFromString(HomeLayoutConfig.serializer(), it) }.getOrNull() }
             ?: HomeLayoutConfig()
@@ -234,6 +242,7 @@ class SettingsRepository(context: Context) {
         private val API_KEY = stringPreferencesKey("api_key")
         private val SLOTS = stringPreferencesKey("home_slots_v1")
         private val FOCUS_END = longPreferencesKey("focus_ends_at")
+        private val FOCUS_FINISHED = longPreferencesKey("focus_finished_at")
         private val RITUALS = stringPreferencesKey("rituals_v1")
         private val AUTO_REPORT = booleanPreferencesKey("auto_report")
         private val LAST_REPORT = stringPreferencesKey("last_report")

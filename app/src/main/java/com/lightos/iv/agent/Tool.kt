@@ -36,9 +36,12 @@ class ToolHost(
     private val onTimerStart: (Int, String?) -> Unit,
     private val onStatusBarLight: (Boolean) -> Unit,
     private val onStart: (Intent) -> Boolean,
+    private val onDone: () -> Unit,
 ) {
     /** False when the owner paused this app and is being asked first. Throws if nothing can open it. */
     fun start(intent: Intent): Boolean = onStart(intent)
+    /** A call or text the owner confirmed has gone out. */
+    fun done() = onDone()
     fun emitStep(text: String) = onStep(text)
     suspend fun confirm(title: String, message: String): Boolean = onConfirm(title, message)
     fun setSurface(surface: Surface) = onSurface(surface)

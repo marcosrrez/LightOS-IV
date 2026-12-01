@@ -32,6 +32,7 @@ object DailyReport {
     /**
      * One true sentence. [events] is null when the calendar can't be read; then it isn't
      * mentioned. In the evening, [ahead] counts what's left and is all that's mentioned.
+     * Rituals are only mentioned once they're all done: what's left is never counted.
      */
     fun summary(events: Int?, done: Int, total: Int, ahead: Int? = null): String? {
         val schedule = when {
@@ -39,21 +40,21 @@ object DailyReport {
             events == 0 -> "nothing is on your schedule today"
             ahead == 0 -> "nothing else is on your schedule today"
             ahead == 1 -> "one thing is still ahead today"
-            ahead != null -> "$ahead things are still ahead today"
+            ahead != null -> "${count(ahead)} things are still ahead today"
             events == 1 -> "one thing is on your schedule today"
-            else -> "$events things are on your schedule today"
+            else -> "${count(events)} things are on your schedule today"
         }
         val rituals = when {
-            total == 0 -> null
-            done == total -> if (total == 1) "your ritual is done" else "all your rituals are done"
-            total == 1 -> "your ritual is still to do"
-            done == 0 -> "your rituals are still to do"
-            total - done == 1 -> "one ritual is left"
-            else -> "${total - done} rituals are left"
+            total == 0 || done < total -> null
+            total == 1 -> "your ritual is done"
+            else -> "all your rituals are done"
         }
         return listOfNotNull(schedule, rituals)
             .takeIf { it.isNotEmpty() }
             ?.joinToString(", and ", postfix = ".")
             ?.replaceFirstChar { it.uppercase() }
     }
+
+    private fun count(n: Int) = NUMBERS.getOrNull(n) ?: "$n"
+    private val NUMBERS = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 }

@@ -30,6 +30,7 @@ import com.lightos.iv.design.LayerHost
 import com.lightos.iv.design.Light
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.Whisper
+import com.lightos.iv.design.rememberHaptics
 import com.lightos.iv.design.rememberLayerState
 import com.lightos.iv.drawer.rememberIndexState
 import com.lightos.iv.home.ConfirmSheet
@@ -98,6 +99,16 @@ fun LightOsRoot(vm: LightOsViewModel) {
                     if (!vm.commandOpen.value) command.reset()
                     if (vm.pause.value == null) pause.reset()
                 }
+            }
+        }
+    }
+
+    val haptics = rememberHaptics()
+    LaunchedEffect(vm) {
+        vm.feels.collect { feel ->
+            when (feel) {
+                Feel.Commit -> haptics.commit()
+                Feel.Reject -> haptics.reject()
             }
         }
     }

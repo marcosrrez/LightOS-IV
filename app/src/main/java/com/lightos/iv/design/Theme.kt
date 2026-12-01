@@ -1,12 +1,18 @@
 package com.lightos.iv.design
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -46,8 +52,18 @@ fun LightTheme(surface: Surface, content: @Composable () -> Unit) {
     )
 
     val context = LocalContext.current
-    val reduceMotion = remember {
+    fun motionIsOff() =
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    var reduceMotion by remember { mutableStateOf(motionIsOff()) }
+    // Followed, so a change applies without restarting LightOS.
+    DisposableEffect(context) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { reduceMotion = motionIsOff() }
+        }
+        val setting = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        context.contentResolver.registerContentObserver(setting, false, observer)
+        reduceMotion = motionIsOff()
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
     }
     val selection = TextSelectionColors(handleColor = palette.ink, backgroundColor = palette.ink.copy(alpha = 0.24f))
 

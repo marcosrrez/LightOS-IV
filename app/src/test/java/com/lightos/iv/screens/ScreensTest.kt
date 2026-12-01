@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -40,6 +41,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.lightos.iv.Feel
 import com.lightos.iv.LightOsApp
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.MainActivity
@@ -56,7 +58,10 @@ import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.ToolId
 import com.lightos.iv.design.Surface
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -739,6 +744,85 @@ class ScreensTest {
     @Test fun settingsOnPaper() = open(surface = Surface.Paper) {
         vm.open(Screen.Settings)
         shot("settings-paper")
+    }
+
+    /** Collects what's felt while [body] runs. */
+    private fun felt(body: () -> Unit): List<Feel> {
+        val all = mutableListOf<Feel>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch { vm.feels.collect { all += it } }
+        body()
+        job.cancel()
+        return all
+    }
+
+    @Test fun whatIsFeltFollowsTheResult() = open {
+        assertEquals("No clock app", listOf(Feel.Reject), felt { vm.openAlarms() })
+        assertEquals(listOf(Feel.Commit), felt { vm.openAppSettings() })
+        assertEquals("A LightOS tool", emptyList<Feel>(), felt { vm.openTool(ToolId.Focus) })
+        assertEquals("Done, then undone", listOf(Feel.Commit), felt { vm.toggleRitual(3); vm.toggleRitual(3) })
+        assertEquals(listOf(Feel.Commit), felt { vm.addNote("", "Water the plants") })
+
+        val clock = ComponentName("test.clock", "test.clock.Main")
+        shadowOf(app.packageManager).apply {
+            addActivityIfNotPresent(clock)
+            addIntentFilterForActivity(
+                clock,
+                IntentFilter(AlarmClock.ACTION_SHOW_ALARMS).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+            )
+        }
+        vm.setPaused("test.clock", true)
+        assertEquals("Asking first", emptyList<Feel>(), felt { vm.openAlarms() })
+        assertEquals("Then opening", listOf(Feel.Commit), felt { vm.openPaused(vm.pause.value!!) })
+    }
+
+    @Test fun aWordMovesWhereItCanBeSeen() = open {
+        vm.openSheet(Sheet.Word(6))
+        shot("sheet-word-before")
+        compose.onNodeWithText("Word 7 of 9 · Page 1").assertIsDisplayed()
+        val before = compose.onNodeWithText("Move down").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Move down").performClick()
+        shot("sheet-word-moved")
+        compose.onNodeWithText("Word 8 of 9 · Page 2").assertIsDisplayed()
+        assertEquals("Its row stays put", before, compose.onNodeWithText("Move down").fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithText("Move down").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Word 9 of 9 · Page 2").assertIsDisplayed()
+        compose.onNodeWithText("Move down").assertIsNotEnabled()
+        assertEquals("Calendar", vm.slots.value.last().label)
+        vm.closeSheet()
+        shot("home-page-2")
+    }
+
+    @Test fun aFinishedFocusIsNeverLate() = open {
+        val end = System.currentTimeMillis() - 2 * 60 * 60_000L
+        app.settingsRepo.setFocusEndsAt(end)
+        app.focus.refresh()
+        waitFor { vm.focus.value.finishedAt == end }
+        assertNull("It isn't said hours later", vm.whisper.value)
+        vm.open(Screen.Focus)
+        shot("focus-finished")
+        compose.onNodeWithText("Finished at", substring = true).assertIsDisplayed()
+        vm.goHome(instant = true)
+        compose.waitForIdle()
+        assertEquals("Forgotten once seen", 0L, vm.focus.value.finishedAt)
+
+        app.settingsRepo.setFocusEndsAt(System.currentTimeMillis() - 1_000L)
+        app.focus.refresh()
+        waitFor { vm.whisper.value != null }
+        assertEquals("Focus finished", vm.whisper.value?.text)
+    }
+
+    @Test fun ritualPartWay() = open(hour = 14) {
+        vm.open(Screen.Today)
+        shot("today-afternoon")
+        compose.onNodeWithText("Stretch").performScrollTo()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Stretch").performClick()
+        compose.mainClock.advanceTimeBy(90)
+        compose.onRoot().captureRoboImage("${System.getProperty("screens.dir")}/ritual-part-way.png")
+        compose.mainClock.autoAdvance = true
+        shot("ritual-done")
     }
 
     @Test fun bothCopiesOfAnAppAreToldApart() {

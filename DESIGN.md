@@ -165,20 +165,30 @@ Behaviors:
   the words already there. Android animates the trip; LightOS never animates over it.
 - **Draw, don't recompose:** values that change every frame are read only in layout or
   draw. Springs settle within a pixel of their target while opening.
-- **Reduced motion** (system setting): springs become 120ms fades; layers don't rise.
+- **Small changes:** a ritual's ring fills from its center, then its check is drawn. Choices,
+  swatches and field underlines use `spring.snap`, and state words `fade.fast`. "Done today"
+  and the assistant's form open downward from their row. Words and rituals slide by
+  `spring.move` only when the owner moves them, never when a width or the minute changes.
+- **Reduced motion** (system setting): followed as it changes. Nothing slides or scales,
+  sheets and presses included. Springs become short fades, which Android may make instant.
+- **Allowed exceptions:** the 60ms press, and the slow pulse while the assistant or a lookup
+  works.
 
 ---
 
 ## 6. Haptics
 
-Three moments only, using the system's own effects (which honor the owner's haptic setting):
+Four moments only, using the system's own effects (which honor the owner's haptic setting):
 
 | Moment | Effect | When |
 |---|---|---|
-| **Tick** | `CLOCK_TICK` (`SEGMENT_FREQUENT_TICK` on Android 14+) | Scrubber crosses a letter; a page turns. |
-| **Commit** | `CONFIRM` (Android 11+) / `VIRTUAL_KEY` | An app launches, a drag commits, an action completes. |
-| **Hold** | `LONG_PRESS` | A long-press opens a sheet. |
+| **Tick** | `CLOCK_TICK` (`SEGMENT_FREQUENT_TICK` on Android 14+) | The edge index reaches a letter, once it's clear the touch is for it; a page turns. |
+| **Commit** | `CONFIRM` (Android 11+) / `VIRTUAL_KEY` | Once it has worked: something outside LightOS opens, a note is saved, Focus starts, a ritual is done, or a confirmed call or text goes out. |
+| **Hold** | `LONG_PRESS` | A long-press opens a sheet, on empty home too. |
+| **Reject** | `REJECT` (Android 11+) / `LONG_PRESS` | What was just tapped didn't work. The reason is always shown too. |
 
+Commit and Reject come from the result (`vm.feels`), never from the tap, so each is felt once
+and Pause first is silent until **Open**. Drags are silent: their motion is the answer.
 Taps that only navigate inside LightOS get no haptic. Silence is the default.
 
 ---
@@ -257,6 +267,11 @@ Today is the daily report: a greeting, the date and edition (Morning edition bef
 Evening reflection from 17:00), one true sentence about the day, the schedule, the owner's
 rituals, and their latest note.
 
+- The calendar is read as Today is asked for. What follows the date waits and appears whole.
+  After 0.6s it says "Reading your calendar", with rituals below. Only today's schedule is
+  kept, in memory.
+- The sentence spells out one to nine. It never mentions rituals that aren't done, only that
+  they all are.
 - It's off until the owner turns it on (owners from before 10.10 keep what they had). Then it
   opens by itself once each morning (5:00 to 10:30) and once each evening (18:00 to
   23:00), in local time, when LightOS comes on screen with nothing else open. It's already
@@ -296,9 +311,11 @@ rituals, and their latest note.
 | **Sheet** | `raised`, `sheet` radius, drag to dismiss, `scrim` behind, closes on back. Content padding 24dp, 16dp between rows. |
 | **Whisper** | What just happened ("Saved") or went wrong. `caption`, `inkSoft`, on a plain strip of the surface it's over (`raised` over tools, so it isn't read as part of them, and always on Glass) with 12dp padding and no shadow. It sits above the command line, the keyboard, or Search's field and matches. With a sheet, a confirmation or Pause first open it moves to the top, so it never covers what's being decided. Success stays 2.4s, everything else at least 5s, and both last longer if Android is set to allow more time to read. A failed save or export stays until it's over or **Dismiss** is tapped. Screen readers announce each one. |
 | **Confirm** | A sheet: title says the action ("Call Mom?"), body shows the resolved number and any message verbatim, primary action names the verb ("Call"), secondary is "Cancel". Deleting a note or ritual shows it in full, says what else goes, and fills the verb with `danger`. Only one is open at a time, and the next waits 0.6s, so a second tap never answers another. |
-| **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything, and a brush of the hidden edge under 180ms is ignored. |
+| **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything. Nothing shows, ticks or is consumed until 8dp of mostly vertical movement or, on home, a thumb resting for 120ms. In the drawer a tap works too. Android's back gesture always wins. |
 | **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint`, 2dp clear of the cursor, when it fits; Enter runs the best match. An app answers to its own name and to what the owner calls it on home; matched by the owner's name, it shows that with its real name beneath, and goes before a LightOS tool of the same name. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. Tapping the word opens it (§7). While empty, two starters, each saying what it does, fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
 | **Section heading** | `label` in `ink`, so it never looks like a description. 24dp above and 4dp below; in Settings 32dp and 8dp. |
+| **Moving a word** | "Word 4 of 9 · Page 1" under its name. **Move up** and **Move down** never change place; at an end one is unavailable. After a move the word shows between its neighbors, and home turns to its page. |
+| **Focus ending** | The chime plays within a minute of the end or not at all. Home says "Focus finished" once, if it just ended. Focus says when, until that visit ends. No history. |
 | **Arrange words** | Alignment and Position only, over home with no scrim, at most 290dp tall at normal text. Opened from Settings, home shows first. Where it would hide the words, seven lines in a small picture move instead. |
 | **Search line** | "Search or ask" is the only search. In the drawer it sits where it does on home. |
 

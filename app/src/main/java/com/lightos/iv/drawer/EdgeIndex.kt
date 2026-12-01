@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -133,6 +134,12 @@ class IndexState(private val scope: CoroutineScope) {
         }
     }
 }
+
+/** How far, mostly up or down, before a touch is for the letters. */
+private val START = 8.dp
+
+/** How long a still thumb on home's edge takes to bring them up. */
+private const val REST_MS = 120L
 
 @Composable
 fun rememberIndexState(): IndexState {
@@ -268,8 +275,30 @@ private fun Rail(
             )
             .pointerInput(letters, topPx) {
                 awaitEachGesture {
+                    // Nothing is shown, felt or consumed until it's clear this is for the
+                    // letters. A back swipe, or a brush, leaves home as it was.
                     val down = awaitFirstDown()
-                    down.consume()
+                    val onHome = currentRest() <= 0.5f
+                    var at = down.position
+                    var lifted = false
+
+                    suspend fun AwaitPointerEventScope.isForLetters(): Boolean {
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                            if (change == null || change.isConsumed) return false
+                            at = change.position
+                            if (!change.pressed) {
+                                // In the drawer the letters show, so they can be tapped.
+                                lifted = true
+                                return !onHome
+                            }
+                            val moved = change.position - down.position
+                            if (moved.getDistance() > START.toPx()) return abs(moved.y) > abs(moved.x)
+                        }
+                    }
+                    // On home, resting a thumb there works too.
+                    val starts = if (onHome) withTimeoutOrNull(REST_MS) { isForLetters() } ?: true else isForLetters()
+                    if (!starts) return@awaitEachGesture
 
                     fun pick(rawY: Float) {
                         val y = rawY.coerceIn(0f, size.height.toFloat())
@@ -282,18 +311,15 @@ private fun Rail(
 
                     var keep = false
                     try {
-                        pick(down.position.y)
-                        var moved = false
-                        while (true) {
+                        pick(at.y)
+                        keep = lifted
+                        while (!lifted) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) {
                                 // Already consumed means the system took the gesture (edge back).
-                                val brushed = !moved && change.uptimeMillis - down.uptimeMillis < 180L
-                                // With the rail hidden, a quick brush of the edge leaves home as it was.
-                                keep = !change.isConsumed && (!brushed || currentRest() > 0.5f)
+                                keep = !change.isConsumed
                                 break
                             }
-                            if (abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) moved = true
                             change.consume()
                             pick(change.position.y)
                         }

@@ -2,6 +2,8 @@ package com.lightos.iv.tools
 
 import android.Manifest
 import android.text.format.DateFormat
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,6 +38,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -58,7 +64,9 @@ import com.lightos.iv.data.MAX_RITUALS
 import com.lightos.iv.data.NoteDraft
 import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.Schedule
+import com.lightos.iv.design.Expand
 import com.lightos.iv.design.Field
+import com.lightos.iv.design.Motion
 import com.lightos.iv.design.LRow
 import com.lightos.iv.design.LText
 import com.lightos.iv.design.LayerState
@@ -70,8 +78,9 @@ import com.lightos.iv.design.SectionLabel
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.TextAction
 import com.lightos.iv.design.ToolFrame
+import com.lightos.iv.design.movesWhen
+import com.lightos.iv.design.onAmount
 import com.lightos.iv.design.pressable
-import com.lightos.iv.design.rememberHaptics
 import com.lightos.iv.home.OptionPillRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -209,6 +218,8 @@ fun FocusScreen(vm: LightOsViewModel) {
     val context = LocalContext.current
     val focus by vm.focus.collectAsState()
     var minutes by remember { mutableIntStateOf(25) }
+    // Said until this visit ends, then forgotten.
+    DisposableEffect(Unit) { onDispose { vm.focusSeen() } }
 
     ToolFrame("Focus") {
         // The time holds still between ready and running; what you tap stays by the thumb.
@@ -224,7 +235,11 @@ fun FocusScreen(vm: LightOsViewModel) {
                 color = if (focus.running) p.ink else p.inkSoft,
             )
             LText(
-                if (focus.running) "Ends at ${DateFormat.getTimeFormat(context).format(Date(focus.endsAt))}" else "Ready when you are",
+                when {
+                    focus.running -> "Ends at ${DateFormat.getTimeFormat(context).format(Date(focus.endsAt))}"
+                    focus.finishedAt > 0L -> "Finished at ${DateFormat.getTimeFormat(context).format(Date(focus.finishedAt))}"
+                    else -> "Ready when you are"
+                },
                 t.caption,
                 color = if (focus.running) p.signal else p.inkSoft,
                 modifier = Modifier.padding(top = Space.s8),
@@ -260,9 +275,6 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     val t = Light.type
     val notes by vm.notes.collectAsState()
     val focus by vm.focus.collectAsState()
-    // Null until it's been read.
-    var calendar by remember { mutableStateOf<CalendarDay?>(null) }
-    val events = (calendar as? CalendarDay.Events)?.list
     var retries by remember { mutableIntStateOf(0) }
     val refused by vm.refused.collectAsState()
     var permissionAsked by remember { mutableIntStateOf(0) }
@@ -290,10 +302,27 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     val hour = local.hour
     val edition = DailyReport.editionAt(hour)
 
-    LaunchedEffect(permissionAsked, arrivals, today, retries) {
-        val read = vm.calendarToday()
-        calendar = read
-        if (read != CalendarDay.NotAllowed) vm.onPermission(Manifest.permission.READ_CALENDAR, true)
+    LaunchedEffect(permissionAsked, arrivals, today, retries) { vm.readCalendar() }
+    // Null until today's has been read.
+    val read by vm.calendarDay.collectAsState()
+    val calendar = read?.takeIf { it.first == day }?.second
+    val events = (calendar as? CalendarDay.Events)?.list
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(calendar == null) {
+        late = false
+        if (calendar == null) {
+            delay(600)
+            late = true
+        }
+    }
+    // What follows the date appears whole, once, instead of rearranging as it's read.
+    var ready by remember { mutableStateOf(calendar != null) }
+    val appear = remember { Animatable(if (calendar != null) 1f else 0f) }
+    LaunchedEffect(calendar != null || late) {
+        if (calendar != null || late) {
+            ready = true
+            appear.animateTo(1f, Motion.fadeBase())
+        }
     }
 
     val date = remember(today) {
@@ -327,84 +356,89 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                     t.caption, color = p.inkSoft,
                     modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s4),
                 )
-                if (summary != null) {
-                    LText(
-                        summary, t.reading,
-                        modifier = Modifier.padding(horizontal = Space.gutterTool).padding(top = Space.s12),
-                    )
-                }
-
-                if (focus.running) {
-                    LText(
-                        "Focus · ${focus.remainingMinutes} min left", t.caption, color = p.signal,
-                        modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
-                    )
-                }
-
-                val list = events
-                if (list.isNullOrEmpty() || evening == null) SectionLabel("Schedule")
-                when {
-                    list == null -> when {
-                        calendar == CalendarDay.Unreadable -> LRow(
-                            "Your calendar couldn't be read.",
-                            detail = "Open your calendar app to check your day. Tap to try again.",
-                            clickLabel = "try again",
-                            onClick = { retries++ },
-                        )
-                        // Ask only once it's known that access is what's missing.
-                        calendar != CalendarDay.NotAllowed -> Unit
-                        Manifest.permission.READ_CALENDAR in refused -> LRow(
-                            "Show your calendar",
-                            detail = "Not allowed. You can change this in phone settings.",
-                            trailing = "Open settings",
-                            trailingColor = p.ink,
-                            onClick = vm::openAppSettings,
-                        )
-                        else -> LRow(
-                            "Show your calendar",
-                            detail = "LightOS reads today's events. Nothing leaves your phone unless you ask the assistant.",
-                            onClick = { permission.launch(arrayOf(Manifest.permission.READ_CALENDAR)) },
+                if (ready) Column(Modifier.graphicsLayer { alpha = appear.value }) {
+                    if (summary != null) {
+                        LText(
+                            summary, t.reading,
+                            modifier = Modifier.padding(horizontal = Space.gutterTool).padding(top = Space.s12),
                         )
                     }
-                    list.isEmpty() -> LText(
-                        "Nothing scheduled today.", t.body, color = p.inkSoft,
-                        modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
-                    )
-                    evening != null -> {
-                        if (evening.ahead.isNotEmpty()) {
-                            SectionLabel("Still ahead")
-                            evening.ahead.forEach { EventRow(vm, it, now) }
-                        }
-                        if (evening.allDay.isNotEmpty()) {
-                            SectionLabel("All day")
-                            evening.allDay.forEach { EventRow(vm, it, now, underAllDay = true) }
-                        }
-                        if (evening.done.isNotEmpty()) {
-                            Spacer(Modifier.size(Space.s16))
-                            LRow(
-                                "Done today · ${evening.done.size}",
-                                trailing = if (showDone) "Hide" else "Show",
-                                titleColor = p.inkSoft,
-                                onClick = { showDone = !showDone },
+
+                    if (focus.running) {
+                        LText(
+                            "Focus · ${focus.remainingMinutes} min left", t.caption, color = p.signal,
+                            modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
+                        )
+                    }
+
+                    val list = events
+                    if (list.isNullOrEmpty() || evening == null) SectionLabel("Schedule")
+                    when {
+                        list == null -> when {
+                            calendar == CalendarDay.Unreadable -> LRow(
+                                "Your calendar couldn't be read.",
+                                detail = "Open your calendar app to check your day. Tap to try again.",
+                                clickLabel = "try again",
+                                onClick = { retries++ },
                             )
-                            if (showDone) evening.done.forEach { EventRow(vm, it, now) }
+                            // Ask only once it's known that access is what's missing.
+                            calendar == null -> if (late) LText(
+                                "Reading your calendar", t.body, color = p.inkSoft,
+                                modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
+                            )
+                            Manifest.permission.READ_CALENDAR in refused -> LRow(
+                                "Show your calendar",
+                                detail = "Not allowed. You can change this in phone settings.",
+                                trailing = "Open settings",
+                                trailingColor = p.ink,
+                                onClick = vm::openAppSettings,
+                            )
+                            else -> LRow(
+                                "Show your calendar",
+                                detail = "LightOS reads today's events. Nothing leaves your phone unless you ask the assistant.",
+                                onClick = { permission.launch(arrayOf(Manifest.permission.READ_CALENDAR)) },
+                            )
                         }
+                        list.isEmpty() -> LText(
+                            "Nothing scheduled today.", t.body, color = p.inkSoft,
+                            modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
+                        )
+                        evening != null -> {
+                            if (evening.ahead.isNotEmpty()) {
+                                SectionLabel("Still ahead")
+                                evening.ahead.forEach { EventRow(vm, it, now) }
+                            }
+                            if (evening.allDay.isNotEmpty()) {
+                                SectionLabel("All day")
+                                evening.allDay.forEach { EventRow(vm, it, now, underAllDay = true) }
+                            }
+                            if (evening.done.isNotEmpty()) {
+                                Spacer(Modifier.size(Space.s16))
+                                LRow(
+                                    "Done today · ${evening.done.size}",
+                                    trailing = if (showDone) "Hide" else "Show",
+                                    titleColor = p.inkSoft,
+                                    onClick = { showDone = !showDone },
+                                )
+                                Expand(showDone) { evening.done.forEach { EventRow(vm, it, now) } }
+                            }
+                        }
+                        else -> list.forEach { EventRow(vm, it, now) }
                     }
-                    else -> list.forEach { EventRow(vm, it, now) }
-                }
 
-                SectionLabel("Rituals")
-                Rituals(vm, rituals, day)
+                    SectionLabel("Rituals")
+                    Rituals(vm, rituals, day)
 
-                notes.firstOrNull()?.let { latest ->
-                    SectionLabel("From your notes")
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = Space.row)
-                            .padding(horizontal = Space.gutterTool, vertical = Space.s8),
-                    ) {
-                        LText(latest.body, t.reading, maxLines = 6)
+                    notes.firstOrNull()?.let { latest ->
+                        SectionLabel("From your notes")
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Space.row)
+                                .padding(horizontal = Space.gutterTool, vertical = Space.s8),
+                        ) {
+                            LText(latest.body, t.reading, maxLines = 6)
+                        }
                     }
                 }
                 Spacer(Modifier.size(Space.s48))
@@ -427,7 +461,6 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
 @Composable
 private fun EventRow(vm: LightOsViewModel, event: CalEvent, now: Long, underAllDay: Boolean = false) {
     val p = Light.palette
-    val haptics = rememberHaptics()
     val context = LocalContext.current
     val place = remember(event.location) { Schedule.place(event.location) }
     val over = event.isOver(now)
@@ -443,16 +476,10 @@ private fun EventRow(vm: LightOsViewModel, event: CalEvent, now: Long, underAllD
         trailing = link?.let { if (it.isMeeting) "Join" else "Open" },
         titleColor = if (over) p.inkSoft else p.ink,
         onTrailing = link?.let {
-            {
-                haptics.commit()
-                vm.openLink(it.url)
-            }
+            { vm.openLink(it.url) }
         },
         onClick = event.id?.let {
-            {
-                haptics.commit()
-                vm.openEvent(event)
-            }
+            { vm.openEvent(event) }
         },
     )
 }
@@ -461,7 +488,6 @@ private fun EventRow(vm: LightOsViewModel, event: CalEvent, now: Long, underAllD
 @Composable
 private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDate) {
     val p = Light.palette
-    val haptics = rememberHaptics()
 
     if (rituals.isEmpty()) {
         LText(
@@ -470,10 +496,12 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDat
             modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
         )
     }
-    rituals.forEach { ritual ->
+    rituals.forEachIndexed { place, ritual -> key(ritual.id) {
         val done = ritual.isDone(today)
+        val amount = onAmount(done)
         Row(
             Modifier
+                .movesWhen(place)
                 .fillMaxWidth()
                 .heightIn(min = Space.row)
                 .semantics {
@@ -484,7 +512,6 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDat
                     onLongPress = { vm.openSheet(Sheet.RitualMenu(ritual.id)) },
                     role = Role.Checkbox,
                 ) {
-                    if (!done) haptics.commit()
                     vm.toggleRitual(ritual.id)
                 }
                 .padding(horizontal = Space.gutterTool, vertical = Space.s8),
@@ -496,19 +523,29 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDat
                     .size(24.dp)
                     .drawBehind {
                         val line = 1.5.dp.toPx()
-                        if (done) {
-                            drawCircle(p.ink)
-                            val check = Path().apply {
+                        // It fills from the center, then the check is drawn.
+                        val on = amount.value.coerceIn(0f, 1f)
+                        val fill = (on / 0.6f).coerceAtMost(1f)
+                        val drawn = ((on - 0.6f) / 0.4f).coerceAtLeast(0f)
+                        if (fill < 1f) {
+                            drawCircle(p.inkFaint, radius = (size.minDimension - line) / 2f, style = Stroke(line))
+                        }
+                        if (fill > 0f) drawCircle(p.ink, radius = size.minDimension / 2f * fill)
+                        if (drawn > 0f) {
+                            val whole = Path().apply {
                                 moveTo(size.width * 0.29f, size.height * 0.52f)
                                 lineTo(size.width * 0.44f, size.height * 0.67f)
                                 lineTo(size.width * 0.72f, size.height * 0.36f)
+                            }
+                            val check = Path()
+                            PathMeasure().apply {
+                                setPath(whole, false)
+                                getSegment(0f, length * drawn, check, true)
                             }
                             drawPath(
                                 check, if (p.isLight) p.raised else Color.Black,
                                 style = Stroke(line * 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                             )
-                        } else {
-                            drawCircle(p.inkFaint, radius = (size.minDimension - line) / 2f, style = Stroke(line))
                         }
                     },
             )
@@ -521,12 +558,14 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDat
                     ritual.cue.isNotEmpty() -> "After I ${ritual.cue}"
                     else -> null
                 }
-                if (line != null) LText(line, Light.type.caption, color = p.inkSoft)
+                Crossfade(line, animationSpec = Motion.fadeFast(), label = "ritual") {
+                    if (it != null) LText(it, Light.type.caption, color = p.inkSoft)
+                }
                 if (ritual.canPickUp(today)) LText("Pick it back up today", Light.type.caption)
                 WeekDots(ritual.week(today))
             }
         }
-    }
+    } }
 
     if (rituals.size < MAX_RITUALS) {
         LRow("Add a ritual", titleColor = p.inkSoft, onClick = { vm.openSheet(Sheet.EditRitual(null)) })
