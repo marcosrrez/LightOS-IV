@@ -139,7 +139,10 @@ fun Rule(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(Light.palette.rule))
 }
 
-/** A list row: `item` title, optional caption, optional trailing text. 56dp minimum. */
+/**
+ * A list row: `item` title, optional caption, optional trailing text. 56dp minimum. With
+ * [onTrailing], the trailing text is its own action, apart from the row's.
+ */
 @Composable
 fun LRow(
     title: String,
@@ -149,6 +152,7 @@ fun LRow(
     titleColor: Color = Light.palette.ink,
     horizontalPadding: androidx.compose.ui.unit.Dp = Space.gutterTool,
     onLongPress: (() -> Unit)? = null,
+    onTrailing: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val p = Light.palette
@@ -159,14 +163,21 @@ fun LRow(
             .fillMaxWidth()
             .heightIn(min = Space.row)
             .then(clickMod)
-            .padding(horizontal = horizontalPadding, vertical = Space.s8),
+            // An action brings its own padding, so its text still ends at the margin.
+            .padding(
+                start = horizontalPadding,
+                end = if (onTrailing != null) horizontalPadding - Space.s12 else horizontalPadding,
+            )
+            .padding(vertical = Space.s8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             LText(title, t.item, color = titleColor, maxLines = 1)
             if (detail != null) LText(detail, t.caption, color = p.inkSoft, maxLines = 2)
         }
-        if (trailing != null) {
+        if (trailing != null && onTrailing != null) {
+            TextAction(trailing, onClick = onTrailing)
+        } else if (trailing != null) {
             Spacer(Modifier.padding(start = Space.s16))
             LText(trailing, t.label, color = p.inkSoft, maxLines = 1)
         }
@@ -356,18 +367,22 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** A full-screen tool frame: inset-safe, title, back on the left edge via system back. */
+/** A full-screen tool frame: inset-safe, back via system back. No title when its content opens with one. */
 @Composable
-fun ToolFrame(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun ToolFrame(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        LText(
-            title, Light.type.title,
-            modifier = Modifier.padding(horizontal = Space.gutterTool).padding(top = Space.s24, bottom = Space.s16),
-        )
+        if (title != null) {
+            LText(
+                title, Light.type.title,
+                modifier = Modifier.padding(horizontal = Space.gutterTool).padding(top = Space.s24, bottom = Space.s16),
+            )
+        } else {
+            Spacer(Modifier.height(Space.s24))
+        }
         content()
     }
 }

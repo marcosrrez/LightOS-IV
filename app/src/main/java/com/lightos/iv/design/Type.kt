@@ -17,29 +17,38 @@ import com.lightos.iv.R
  * Public Sans for the interface; Newsreader only for reading and the Today greeting.
  */
 @OptIn(ExperimentalTextApi::class)
-private fun sans(weight: Int) = Font(
+private fun sans(weight: Int, drawn: Int = weight) = Font(
     R.font.public_sans,
     FontWeight(weight),
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
+    variationSettings = FontVariation.Settings(FontVariation.weight(drawn)),
 )
 
 @OptIn(ExperimentalTextApi::class)
-private fun serif(weight: Int, opticalSize: Float) = Font(
+private fun serif(weight: Int, opticalSize: Float, drawn: Int = weight) = Font(
     R.font.newsreader,
     FontWeight(weight),
     variationSettings = FontVariation.Settings(
-        FontVariation.weight(weight),
+        FontVariation.weight(drawn),
         FontVariation.Setting("opsz", opticalSize),
     ),
 )
 
 /**
- * Styles only ask for 300, 400 and 500. Android's bold text setting adds 300 to each, and
- * without a real 600, 700 and 800 here it would smear a lighter weight to fake them.
+ * Styles only ask for 300, 400 and 500. Android's bold text setting adds 300 to each, so
+ * 600, 700 and 800 are only ever asked for then, and must be here or Android fakes them.
+ * Large text draws them lighter (`drawn`), which keeps its hierarchy; [PublicSansSmall]
+ * draws them in full, where the setting helps reading most.
  */
-val PublicSans = FontFamily(sans(300), sans(400), sans(500), sans(600), sans(700), sans(800))
-val NewsreaderDisplay = FontFamily(serif(400, 48f), serif(700, 48f))
-val NewsreaderText = FontFamily(serif(400, 16f), serif(500, 16f), serif(700, 16f), serif(800, 16f))
+val PublicSans = FontFamily(
+    sans(300), sans(400), sans(500),
+    sans(600, drawn = 450), sans(700, drawn = 550), sans(800, drawn = 600),
+)
+val PublicSansSmall = FontFamily(sans(300), sans(400), sans(500), sans(600), sans(700), sans(800))
+val NewsreaderDisplay = FontFamily(serif(400, 48f), serif(700, 48f, drawn = 600))
+val NewsreaderText = FontFamily(
+    serif(400, 16f), serif(500, 16f),
+    serif(700, 16f, drawn = 550), serif(800, 16f, drawn = 600),
+)
 
 private const val TABULAR = "tnum"
 
@@ -78,15 +87,15 @@ val DefaultType = LightType(
         fontSize = 19.sp, lineHeight = 26.sp, letterSpacing = (-0.01).em, lineHeightStyle = Rhythm,
     ),
     body = TextStyle(
-        fontFamily = PublicSans, fontWeight = FontWeight(400),
+        fontFamily = PublicSansSmall, fontWeight = FontWeight(400),
         fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = (-0.005).em, lineHeightStyle = Rhythm,
     ),
     label = TextStyle(
-        fontFamily = PublicSans, fontWeight = FontWeight(500),
+        fontFamily = PublicSansSmall, fontWeight = FontWeight(500),
         fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.em, lineHeightStyle = Rhythm,
     ),
     caption = TextStyle(
-        fontFamily = PublicSans, fontWeight = FontWeight(400),
+        fontFamily = PublicSansSmall, fontWeight = FontWeight(400),
         fontSize = 12.5.sp, lineHeight = 16.sp, letterSpacing = 0.01.em,
         fontFeatureSettings = TABULAR, lineHeightStyle = Rhythm,
     ),

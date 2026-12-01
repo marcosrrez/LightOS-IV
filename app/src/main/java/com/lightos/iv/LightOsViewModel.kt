@@ -4,6 +4,7 @@ import android.app.ActivityOptions
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentUris
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
@@ -522,6 +523,15 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openLink(url: String) = leaveTo(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No app can open this link.")
+
+    /** Opens this one occurrence in the calendar app: the times tell repeats apart. */
+    fun openEvent(event: CalEvent) {
+        val id = event.id ?: return
+        val intent = Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id))
+            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.startMs)
+            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.endMs)
+        leaveTo(intent, "No calendar app can open this event.")
+    }
 
     fun calendarHasPermission(): Boolean = calendarRepo.hasPermission()
 

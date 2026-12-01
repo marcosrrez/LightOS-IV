@@ -12,6 +12,8 @@ data class CalEvent(
     val location: String?,
     val allDay: Boolean,
     val canceled: Boolean = false,
+    /** The calendar's own id, for opening the event there. Repeats of one event share it. */
+    val id: Long? = null,
 ) {
     /** All-day events last until the day does. */
     fun isOver(now: Long): Boolean = !allDay && maxOf(startMs, endMs) <= now
@@ -23,6 +25,9 @@ data class EventLink(val name: String, val url: String, val isMeeting: Boolean)
 
 /** What an event's location says, apart from any link in it. */
 data class EventPlace(val text: String?, val link: EventLink?)
+
+/** The evening's view: what's left, what lasts all day, and what's done. */
+data class Evening(val ahead: List<CalEvent>, val allDay: List<CalEvent>, val done: List<CalEvent>)
 
 /** Turns raw calendar rows into the owner's day. Pure, so it's testable. */
 object Schedule {
@@ -37,6 +42,13 @@ object Schedule {
                     ?: copies.firstOrNull { it.location != null }
                     ?: copies.first()
             }
+
+    /** All-day events are neither ahead nor done: they're simply today. */
+    fun evening(events: List<CalEvent>, now: Long): Evening {
+        val (allDay, timed) = events.partition { it.allDay }
+        val (done, ahead) = timed.partition { it.isOver(now) }
+        return Evening(ahead, allDay, done)
+    }
 
     /** Android stores all-day events at midnight UTC, so tomorrow's can fall inside today's hours. */
     private fun CalEvent.isDuring(day: LocalDate, zone: ZoneId): Boolean {

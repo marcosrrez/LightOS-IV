@@ -100,6 +100,9 @@ Rules:
 - At most two sizes visible in any one region.
 - Weight contrast comes from 300/400/500 only. 600–800 are bundled solely for Android's
   bold text setting, which adds 300 to every weight; bold is always drawn, never faked.
+  With it on, `body`, `label` and `caption` get the full weight. Larger text is drawn
+  lighter so the hierarchy holds: 450 for the clock, 550 for `word`, `item` and `reading`,
+  600 for `title` and `display`.
 - Respect the system font scale; layouts must survive 1.3× without clipping.
 
 ---
@@ -223,11 +226,15 @@ rituals, and their latest note.
   there on arrival, with one **Continue** action. Settings can turn this off.
 - Canceled events are left out, and copies of one event appear once, in the list and the
   count. Tomorrow's all-day events never show today.
-- In the evening the schedule splits into **Still ahead** (with all-day events) and
-  **Done today**, in `inkSoft`, and the sentence counts only what's ahead. It follows the
+- In the evening the schedule reads **Still ahead**, then **All day**, then one line,
+  "Done today · 9", that shows what's done (in `inkSoft`) when tapped. All-day events are
+  neither ahead nor done, and the sentence counts only what's ahead. It follows the
   minute. An event under way reads "Now · until 6:00 PM".
+- Tapping an event, done or not, opens it in the calendar app. Back returns to Today.
 - A link is never shown raw. It reads as its service ("Zoom") or its real host, and until
-  the event ends the row opens it: **Join** for a meeting, **Open** for anything else.
+  the event ends it has its own action beside the event: **Join** for a meeting, **Open**
+  for anything else.
+- The greeting is the title; there is no "Today" above it.
 - Rituals are only ever the owner's own, up to seven. Tap fills the ring for today;
   long-press removes. They clear overnight.
 

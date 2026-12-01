@@ -258,12 +258,14 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     val date = remember(today) {
         DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEMMMMd"), Date()).toString()
     }
-    val evening = edition == Edition.Evening
+    // The evening looks at what's left first. What's done waits behind one line.
+    val evening = if (edition == Edition.Evening) events?.let { Schedule.evening(it, now) } else null
+    var showDone by remember(today) { mutableStateOf(false) }
     val summary = DailyReport.summary(
         events = events?.size,
         done = rituals.count { it.doneOn == today },
         total = rituals.size,
-        ahead = if (evening) events?.count { !it.isOver(now) } else null,
+        ahead = evening?.ahead?.size,
     )
     val greeting = when {
         hour < 5 -> "Good night."
@@ -273,7 +275,7 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        ToolFrame("Today") {
+        ToolFrame(title = null) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 LText(greeting, t.display, modifier = Modifier.padding(horizontal = Space.gutterTool))
                 LText(
@@ -296,7 +298,7 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                 }
 
                 val list = events
-                if (list == null || list.isEmpty() || !evening) SectionLabel("Schedule")
+                if (list.isNullOrEmpty() || evening == null) SectionLabel("Schedule")
                 when {
                     // Ask only once it's known that the calendar can't be read.
                     list == null -> if (checked) LRow(
@@ -308,16 +310,24 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                         "Nothing scheduled today.", t.body, color = p.inkSoft,
                         modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
                     )
-                    evening -> {
-                        // The evening looks at what's left first, then back.
-                        val (done, ahead) = list.partition { it.isOver(now) }
-                        if (ahead.isNotEmpty()) {
+                    evening != null -> {
+                        if (evening.ahead.isNotEmpty()) {
                             SectionLabel("Still ahead")
-                            ahead.forEach { EventRow(vm, it, now) }
+                            evening.ahead.forEach { EventRow(vm, it, now) }
                         }
-                        if (done.isNotEmpty()) {
-                            SectionLabel("Done today")
-                            done.forEach { EventRow(vm, it, now) }
+                        if (evening.allDay.isNotEmpty()) {
+                            SectionLabel("All day")
+                            evening.allDay.forEach { EventRow(vm, it, now, underAllDay = true) }
+                        }
+                        if (evening.done.isNotEmpty()) {
+                            Spacer(Modifier.size(Space.s16))
+                            LRow(
+                                "Done today · ${evening.done.size}",
+                                trailing = if (showDone) "Hide" else "Show",
+                                titleColor = p.inkSoft,
+                                onClick = { showDone = !showDone },
+                            )
+                            if (showDone) evening.done.forEach { EventRow(vm, it, now) }
                         }
                     }
                     else -> list.forEach { EventRow(vm, it, now) }
@@ -350,25 +360,40 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     }
 }
 
-/** One event. A link in its location becomes a name; until the event ends, a tap opens it. */
+/**
+ * One event. A tap opens it in the calendar. A link in its location becomes a name, with
+ * its own action until the event ends.
+ */
 @Composable
-private fun EventRow(vm: LightOsViewModel, event: CalEvent, now: Long) {
+private fun EventRow(vm: LightOsViewModel, event: CalEvent, now: Long, underAllDay: Boolean = false) {
     val p = Light.palette
+    val haptics = rememberHaptics()
     val context = LocalContext.current
     val place = remember(event.location) { Schedule.place(event.location) }
     val over = event.isOver(now)
     val time = when {
-        event.allDay -> "All day"
+        event.allDay -> if (underAllDay) null else "All day"
         event.isOn(now) -> "Now · until ${DateFormat.getTimeFormat(context).format(Date(event.endMs))}"
         else -> DateFormat.getTimeFormat(context).format(Date(event.startMs))
     }
     val link = place.link?.takeIf { !over }
     LRow(
         event.title,
-        detail = listOfNotNull(time, place.text, place.link?.name).joinToString(" · "),
+        detail = listOfNotNull(time, place.text, place.link?.name).joinToString(" · ").ifEmpty { null },
         trailing = link?.let { if (it.isMeeting) "Join" else "Open" },
         titleColor = if (over) p.inkSoft else p.ink,
-        onClick = link?.let { { vm.openLink(it.url) } },
+        onTrailing = link?.let {
+            {
+                haptics.commit()
+                vm.openLink(it.url)
+            }
+        },
+        onClick = event.id?.let {
+            {
+                haptics.commit()
+                vm.openEvent(event)
+            }
+        },
     )
 }
 

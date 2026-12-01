@@ -65,6 +65,23 @@ class ScheduleTest {
         assertFalse(allDay("Birthday", day).isOver(ms(23)))
     }
 
+    @Test fun allDayIsNeitherAheadNorDone() {
+        val past = event("Review", 9, 10)
+        val on = event("Dinner", 20, 22)
+        val later = event("Call", 22, 23)
+        val birthday = allDay("Birthday", day)
+        assertEquals(
+            Evening(ahead = listOf(on, later), allDay = listOf(birthday), done = listOf(past)),
+            Schedule.evening(listOf(birthday, past, on, later), ms(21)),
+        )
+    }
+
+    @Test fun mergedCopyOpensAsItself() {
+        val plain = event("Review").copy(id = 1)
+        val zoom = event("Review", place = "https://acme.zoom.us/j/1").copy(id = 2)
+        assertEquals(listOf<Long?>(2), Schedule.of(listOf(plain, zoom), day, zone).map { it.id })
+    }
+
     @Test fun namesMeetingLinks() {
         fun link(s: String) = Schedule.place(s).link
         assertEquals(EventLink("Zoom", "https://us02web.zoom.us/j/1?pwd=a", true), link("https://us02web.zoom.us/j/1?pwd=a"))

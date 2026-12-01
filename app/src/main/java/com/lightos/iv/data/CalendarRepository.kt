@@ -38,6 +38,7 @@ class CalendarRepository(context: Context) {
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.END,
             CalendarContract.Instances.STATUS,
+            CalendarContract.Instances.EVENT_ID,
         )
 
         val events = mutableListOf<CalEvent>()
@@ -50,6 +51,7 @@ class CalendarRepository(context: Context) {
                     location = c.getString(2)?.takeIf { it.isNotBlank() },
                     allDay = c.getInt(3) == 1,
                     canceled = !c.isNull(5) && c.getInt(5) == CalendarContract.Instances.STATUS_CANCELED,
+                    id = if (c.isNull(6)) null else c.getLong(6),
                 )
             }
         }
