@@ -756,7 +756,10 @@ class ScreensTest {
     }
 
     @Test fun whatIsFeltFollowsTheResult() = open {
+        // Unless asked, Robolectric opens even what isn't there.
+        shadowOf(app).checkActivities(true)
         assertEquals("No clock app", listOf(Feel.Reject), felt { vm.openAlarms() })
+        shadowOf(app).checkActivities(false)
         assertEquals(listOf(Feel.Commit), felt { vm.openAppSettings() })
         assertEquals("A LightOS tool", emptyList<Feel>(), felt { vm.openTool(ToolId.Focus) })
         assertEquals("Done, then undone", listOf(Feel.Commit), felt { vm.toggleRitual(3); vm.toggleRitual(3) })
