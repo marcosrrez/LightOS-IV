@@ -1,0 +1,284 @@
+package com.lightos.iv.screens
+
+import android.Manifest
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.provider.CalendarContract.Instances
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.lightos.iv.LightOsApp
+import com.lightos.iv.LightOsViewModel
+import com.lightos.iv.MainActivity
+import com.lightos.iv.Screen
+import com.lightos.iv.Sheet
+import com.lightos.iv.data.AppEntry
+import com.lightos.iv.data.HomeSlot
+import com.lightos.iv.data.Ritual
+import com.lightos.iv.data.ToolId
+import com.lightos.iv.design.Surface
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.util.TimeZone
+
+/**
+ * Draws the real app's screens to PNGs, for looking at before a build is installed. It
+ * doesn't compare them. Everything shown is made up: never put anyone's real data here.
+ * Gestures, haptics, wallpaper and other apps still need a phone.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-420dpi")
+class ScreensTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val zoneBefore = TimeZone.getDefault()
+    private lateinit var vm: LightOsViewModel
+    private val app get() = RuntimeEnvironment.getApplication() as LightOsApp
+
+    @After fun restoreZone() = TimeZone.setDefault(zoneBefore)
+
+    /** Picks a time zone where it's [hour] o'clock now, so the time of the build never matters. */
+    private fun atHour(hour: Int) {
+        val utc = ZonedDateTime.now(ZoneOffset.UTC).hour
+        val offset = Math.floorMod(hour - utc + 11, 24) - 11
+        TimeZone.setDefault(TimeZone.getTimeZone(ZoneOffset.ofHours(offset)))
+    }
+
+    private fun open(
+        surface: Surface = Surface.Matte,
+        hour: Int = 20,
+        fontScale: Float = 1f,
+        words: List<HomeSlot> = WORDS,
+        calendar: Boolean = true,
+        rituals: List<Ritual> = RITUALS,
+        apps: List<AppEntry> = APPS,
+        body: () -> Unit,
+    ) {
+        atHour(hour)
+        RuntimeEnvironment.setFontScale(fontScale)
+        if (calendar) shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR)
+        Robolectric.setupContentProvider(FakeCalendar::class.java, "com.android.calendar")
+        app.settingsRepo.setAutoReport(false)
+        app.settingsRepo.setSurface(surface)
+        app.settingsRepo.setSlots(words)
+        app.settingsRepo.setRituals(rituals)
+        compose.waitUntil(10_000) { app.appRepo.loaded.value }
+        // There are no installed apps here, so these stand in for them.
+        @Suppress("UNCHECKED_CAST")
+        val list = app.appRepo.javaClass.getDeclaredField("_apps").apply { isAccessible = true }
+            .get(app.appRepo) as MutableStateFlow<List<AppEntry>>
+        list.value = apps
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { vm = ViewModelProvider(it)[LightOsViewModel::class.java] }
+            compose.waitForIdle()
+            body()
+        }
+    }
+
+    private fun shot(name: String) {
+        compose.waitForIdle()
+        // Files and the calendar are read off the main thread.
+        Thread.sleep(300)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("${System.getProperty("screens.dir")}/$name.png")
+    }
+
+    private fun search(text: String) {
+        vm.openCommand()
+        compose.waitForIdle()
+        if (text.isNotEmpty()) compose.onNode(hasSetTextAction()).performTextInput(text)
+    }
+
+    @Test fun homeOnEverySurface() = open {
+        Surface.entries.forEach {
+            vm.setSurface(it)
+            shot("home-${it.key}")
+        }
+    }
+
+    @Test fun homeSwipe() = open {
+        compose.onNodeWithText("Focus").performTouchInput { swipeRight() }
+        shot("home-swipe")
+    }
+
+    @Test fun homeEmpty() = open(words = emptyList()) { shot("home-empty") }
+
+    @Test fun homeLargeText() = open(fontScale = 1.3f) { shot("home-130") }
+    @Test fun homeLargestText() = open(fontScale = 2f) { shot("home-200") }
+
+    @Test fun drawer() = open(words = WORDS.take(4)) {
+        compose.onRoot().performTouchInput { swipeUp() }
+        shot("drawer")
+    }
+
+    @Test fun searchStates() = open {
+        search("")
+        shot("search-empty")
+        compose.onNode(hasSetTextAction()).performTextInput("Ma")
+        shot("search-ma")
+    }
+
+    @Test fun searchOwnName() = open {
+        search("Notes")
+        shot("search-notes")
+    }
+
+    @Test fun searchPaper() = open(surface = Surface.Paper) {
+        search("Ca")
+        shot("search-paper")
+    }
+
+    @Test fun searchLargestText() = open(fontScale = 2f) {
+        search("Ma")
+        shot("search-200")
+    }
+
+    @Test fun todayMorning() = open(hour = 8, surface = Surface.Paper) {
+        vm.open(Screen.Today)
+        shot("today-morning-paper")
+    }
+
+    @Test fun todayEvening() = open {
+        vm.open(Screen.Today)
+        shot("today-evening")
+        compose.onNodeWithText("Done today", substring = true).performClick()
+        shot("today-evening-done")
+    }
+
+    @Test fun todayFirstUse() = open(calendar = false, rituals = emptyList()) {
+        vm.open(Screen.Today)
+        shot("today-first-use")
+    }
+
+    @Test fun todayLargestText() = open(fontScale = 2f) {
+        vm.open(Screen.Today)
+        shot("today-200")
+    }
+
+    @Test fun focus() = open {
+        vm.open(Screen.Focus)
+        shot("focus")
+        vm.startFocus(25)
+        shot("focus-running")
+        vm.stopFocus()
+    }
+
+    @Test fun notes() = open {
+        vm.open(Screen.Notes)
+        shot("notes-empty")
+    }
+
+    @Test fun settings() = open {
+        vm.open(Screen.Settings)
+        shot("settings-1")
+        repeat(3) {
+            compose.onRoot().performTouchInput { swipeUp(startY = height * 0.85f, endY = height * 0.15f, durationMillis = 600) }
+            shot("settings-${it + 2}")
+        }
+    }
+
+    @Test fun settingsLargestText() = open(fontScale = 2f) {
+        vm.open(Screen.Settings)
+        shot("settings-200")
+    }
+
+    @Test fun sheets() = open {
+        vm.openSheet(Sheet.HomeMenu)
+        shot("sheet-home")
+        vm.openSheet(Sheet.HomeCustomize)
+        shot("sheet-layout")
+        vm.openSheet(Sheet.Word(1))
+        shot("sheet-word")
+        vm.openSheet(Sheet.AppMenu(APPS[2]))
+        shot("sheet-app")
+        vm.openSheet(Sheet.PickSlot(null))
+        shot("sheet-pick")
+    }
+
+    @Test fun sheetsPaper() = open(surface = Surface.Paper) {
+        vm.openSheet(Sheet.HomeMenu)
+        shot("sheet-home-paper")
+    }
+
+    @Test fun layoutLargestText() = open(fontScale = 2f) {
+        vm.openSheet(Sheet.HomeCustomize)
+        shot("sheet-layout-200")
+    }
+
+    companion object {
+        val APPS = listOf(
+            "Calculator", "Calendar", "Camera", "Chrome", "Clock", "Contacts", "Drive", "Files", "Gmail", "Maps",
+            "Messages", "Music", "Obsidian", "Phone", "Photos", "Settings", "Translate", "Weather", "YouTube",
+        ).map { AppEntry(it, "test.${it.lowercase()}", "Main") }
+
+        private fun word(label: String, app: String = label) = HomeSlot.App(label, "test.${app.lowercase()}", "Main")
+
+        val WORDS = listOf(
+            word("Phone"), word("Messages"), word("Notes", "Obsidian"), HomeSlot.Tool(ToolId.Focus),
+            word("Maps"), word("Camera"), word("Calendar"), word("Music"), word("Weather"),
+        )
+        val RITUALS = listOf(Ritual(1, "Read ten pages", LocalDate.now().toString()), Ritual(2, "Walk outside"))
+    }
+}
+
+/** A made-up day. It answers with whatever columns it's asked for. */
+class FakeCalendar : ContentProvider() {
+    private data class Row(val title: String, val hour: Int, val hours: Int, val place: String?, val allDay: Boolean = false)
+
+    override fun query(uri: Uri, columns: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor {
+        val cursor = MatrixCursor(columns ?: emptyArray())
+        val day = LocalDate.now()
+        listOf(
+            Row("Garden day", 0, 24, "Home", allDay = true),
+            Row("Team breakfast", 7, 1, "Main Street Cafe"),
+            Row("Project review", 10, 1, "https://example.zoom.us/j/1"),
+            Row("Dentist", 14, 1, "12 Main St"),
+            Row("Book club with the neighbors from across the street", 22, 1, "https://meet.google.com/abc"),
+        ).forEachIndexed { i, row ->
+            val zone = if (row.allDay) ZoneOffset.UTC else ZoneId.systemDefault()
+            val start = day.atStartOfDay(zone).plusHours(row.hour.toLong()).toInstant().toEpochMilli()
+            val values = mapOf<String, Any?>(
+                Instances.TITLE to row.title,
+                Instances.BEGIN to start,
+                Instances.END to start + row.hours * 3_600_000L,
+                Instances.EVENT_LOCATION to row.place,
+                Instances.ALL_DAY to if (row.allDay) 1 else 0,
+                Instances.EVENT_ID to i + 1L,
+            )
+            cursor.addRow(cursor.columnNames.map { values[it] })
+        }
+        return cursor
+    }
+
+    override fun onCreate() = true
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
+    override fun update(uri: Uri, values: ContentValues?, s: String?, a: Array<String>?) = 0
+}
