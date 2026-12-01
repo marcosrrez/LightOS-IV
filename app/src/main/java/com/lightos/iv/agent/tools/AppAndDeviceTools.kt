@@ -10,6 +10,7 @@ import com.lightos.iv.agent.ToolResult
 import com.lightos.iv.agent.bool
 import com.lightos.iv.agent.int
 import com.lightos.iv.agent.str
+import com.lightos.iv.command.WebSearch
 import com.lightos.iv.design.Surface
 import com.lightos.iv.command.AppSearch
 import com.lightos.iv.data.HomeAlign
@@ -136,13 +137,9 @@ class SearchWebTool : Tool {
         val q = args.str("query")?.trim().orEmpty()
         if (q.isBlank()) return ToolResult.err("query is required")
         return try {
-            val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", q)
-            if (host.start(search)) ToolResult.ok("Searching the web for \"$q\".") else ASKED_FIRST
+            if (WebSearch.open(q, host::start)) ToolResult.ok("Opened web results for \"$q\".") else ASKED_FIRST
         } catch (e: Exception) {
-            val uri = Uri.parse("https://www.google.com/search?q=${Uri.encode(q)}")
-            try {
-                if (host.start(Intent(Intent.ACTION_VIEW, uri))) ToolResult.ok("Searching the web for \"$q\".") else ASKED_FIRST
-            } catch (e2: Exception) { ToolResult.err("No browser: ${e2.message}") }
+            ToolResult.err("No browser: ${e.message}")
         }
     }
 }

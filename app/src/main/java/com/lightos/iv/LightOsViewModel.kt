@@ -38,6 +38,7 @@ import com.lightos.iv.answers.AnswerClient
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.command.PhonePage
 import com.lightos.iv.command.Suggestion
+import com.lightos.iv.command.WebSearch
 import com.lightos.iv.data.AgentConfig
 import com.lightos.iv.data.AppEntry
 import com.lightos.iv.data.CalEvent
@@ -838,11 +839,9 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun webSearch(q: String) {
-        val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", q)
-        leavingFromCommand = runCatching { start(search) }.getOrElse {
-            val page = Uri.parse("https://www.google.com/search?q=${Uri.encode(q)}")
-            leaveTo(Intent(Intent.ACTION_VIEW, page), "No app can search the web.")
-        }
+        leavingFromCommand = runCatching { WebSearch.open(q, ::start) }
+            .onFailure { warn("No app can search the web.") }
+            .getOrDefault(false)
     }
 
     // ---- Assistant ---------------------------------------------------------------------

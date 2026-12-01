@@ -273,6 +273,8 @@ it on, in the app's sheet or its word's.
   Open-Meteo. Only the subject or place is sent. The answer shows in place with its
   source, which opens it. An article is used only if it, or a redirect to it, has the
   name asked for. With no sure answer it goes on to the assistant, or else the web.
+- **Searching the web** goes straight to the results in one step, from search or the
+  assistant. It never stops at another search box unless nothing can open the results page.
 - **Tapping the word** in the field opens it when its whole name is there, typed or
   completed, and the cursor is at its end. Long-press still selects.
 

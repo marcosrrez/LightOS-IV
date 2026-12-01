@@ -63,6 +63,7 @@ import com.lightos.iv.agent.tools.MakeDirectCallTool
 import com.lightos.iv.agent.tools.SendSmsTool
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.command.Lookup
+import com.lightos.iv.command.WebSearch
 import com.lightos.iv.data.AgentConfig
 import com.lightos.iv.data.AppEntry
 import com.lightos.iv.data.FormDrafts
@@ -1212,6 +1213,29 @@ class ScreensTest {
         compose.onNodeWithText("Clear").performClick()
         compose.waitForIdle()
         assertNull(vm.weatherPlace.value)
+    }
+
+    @Test fun searchingTheWebGoesStraightToTheResults() = open {
+        val asked = "Did Arsenal win? 2 & 1"
+        search(asked)
+        while (shadowOf(app).nextStartedActivity != null) Unit
+        compose.onNodeWithText("Search the web").performClick()
+        compose.waitForIdle()
+        val opened = shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, opened.action)
+        assertEquals("www.google.com", opened.data?.host)
+        assertEquals("/search", opened.data?.path)
+        assertEquals("All of it, unchanged", asked, opened.data?.getQueryParameter("q"))
+        assertNull("Once", shadowOf(app).nextStartedActivity)
+
+        // The assistant opens it the same way. Being asked first isn't a failure to get around.
+        val tried = mutableListOf<Intent>()
+        assertEquals(false, WebSearch.open(asked) { tried += it; false })
+        assertEquals(listOf(Intent.ACTION_VIEW), tried.map { it.action })
+        tried.clear()
+        assertEquals(true, WebSearch.open(asked) { tried += it; if (tried.size == 1) error("No browser"); true })
+        assertEquals(listOf(Intent.ACTION_VIEW, Intent.ACTION_WEB_SEARCH), tried.map { it.action })
+        assertEquals(asked, tried.last().getStringExtra("query"))
     }
 
     @Test fun homeComesFirstInSearch() = open(words = listOf(HomeSlot.App("Camera", "test.camera", "Main"))) {
