@@ -1218,7 +1218,13 @@ class ScreensTest {
         search("c")
         shot("search-home-first")
         // Rows stack up from the field, so the best one is lowest.
-        fun top(name: String) = compose.onAllNodesWithText(name).onLast().fetchSemanticsNode().boundsInRoot.top
+        // Home and the closed app list hold these names too, always higher up or off screen.
+        fun top(name: String): Float {
+            val all = compose.onAllNodesWithText(name)
+            return all.fetchSemanticsNodes().indices
+                .filter { i -> runCatching { all[i].assertIsDisplayed() }.isSuccess }
+                .maxOf { i -> all[i].fetchSemanticsNode().boundsInRoot.top }
+        }
         listOf("Calculator", "Calendar", "Chrome").forEach {
             assertTrue("Camera is nearer the thumb than $it", top("Camera") > top(it))
         }
