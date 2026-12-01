@@ -38,6 +38,13 @@ jobs:
             echo "LIGHTOS_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           fi
 
+      # Robolectric fetches its Android images itself, outside what Gradle keeps.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/**/ScreensTest.kt') }}
+          restore-keys: robolectric-
+
       - name: Unit tests
         run: gradle :app:testReleaseUnitTest --stacktrace
 
