@@ -10,3 +10,7 @@
 # OkHttp / Okio
 -dontwarn okhttp3.**
 -dontwarn okio.**
+
+# Anthropic's SDK brings its own rules. This one is an annotation that OpenTelemetry's build
+# uses and nothing needs at run time. Only it, so that anything really missing still fails.
+-dontwarn com.google.auto.value.AutoValue
