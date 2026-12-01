@@ -33,6 +33,7 @@ import com.lightos.iv.Sheet
 import com.lightos.iv.data.AgentConfig
 import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.MAX_HOME_WORDS
+import com.lightos.iv.data.NotesProblem
 import com.lightos.iv.design.Field
 import com.lightos.iv.design.LRow
 import com.lightos.iv.design.LText
@@ -43,6 +44,7 @@ import com.lightos.iv.design.Space
 import com.lightos.iv.design.ToolFrame
 import com.lightos.iv.home.HomeLayoutControls
 import com.lightos.iv.home.SurfacePicker
+import java.time.LocalDate
 
 @Composable
 fun SettingsScreen(vm: LightOsViewModel) {
@@ -58,6 +60,13 @@ fun SettingsScreen(vm: LightOsViewModel) {
     var baseUrl by remember(cfg) { mutableStateOf(cfg.baseUrl) }
     var model by remember(cfg) { mutableStateOf(cfg.model) }
     var apiKey by remember(cfg) { mutableStateOf(cfg.apiKey) }
+
+    val notes by vm.notes.collectAsState()
+    val notesProblem by vm.notesProblem.collectAsState()
+    val unreadable by vm.unreadableNotes.collectAsState()
+    val exportTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        if (uri != null) vm.exportNotes(uri)
+    }
 
     var refresh by remember { mutableIntStateOf(0) }
     fun granted(perm: String) = ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
@@ -88,6 +97,25 @@ fun SettingsScreen(vm: LightOsViewModel) {
                 trailing = if (autoReport) "On" else "Off",
                 titleColor = if (autoReport) p.ink else p.inkSoft,
                 onClick = { vm.setAutoReport(!autoReport) },
+            )
+
+            SectionLabel("Notes")
+            val noteCount = notes.size
+            val canExport = notesProblem != NotesProblem.Unreadable && (noteCount > 0 || unreadable.isNotEmpty())
+            LRow(
+                "Export notes",
+                detail = when {
+                    notesProblem != null -> notesProblem?.message
+                    canExport -> "Saves them all as one Markdown file. They also stay here."
+                    else -> "There are no notes to export"
+                },
+                trailing = if (noteCount > 0) "$noteCount" else null,
+                titleColor = if (canExport) p.ink else p.inkSoft,
+                onClick = if (canExport) ({
+                    runCatching { exportTo.launch("LightOS notes ${LocalDate.now()}.md") }
+                        .onFailure { vm.whisper("No app can save the file.") }
+                    Unit
+                }) else null,
             )
 
             SectionLabel("Assistant")

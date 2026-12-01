@@ -68,7 +68,8 @@ class AppRepository(private val context: Context) {
                     .filter { it.packageName != context.packageName }
                     .sortedWith(compareBy(collator) { it.name })
             } catch (_: Exception) {
-                emptyList()
+                // Keep the apps already known: an empty list would look like they're all gone.
+                _apps.value
             }
             _apps.value = list
             _loaded.value = true

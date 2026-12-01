@@ -54,8 +54,11 @@ interface Tool {
     /** JSON Schema "parameters" object describing the tool's arguments. */
     fun parameters(): JsonObject
 
-    /** Human-readable summary of this invocation, shown in the confirm dialog / step log. */
+    /** Human-readable summary of this invocation, shown in the step log. */
     fun summarize(args: JsonObject): String = name
+
+    /** Exactly what the owner is approving. Never shortened. */
+    fun confirmation(args: JsonObject): String = summarize(args)
 
     suspend fun run(args: JsonObject, host: ToolHost): ToolResult
 }

@@ -8,9 +8,10 @@ sealed interface Suggestion {
     val title: String
     val detail: String?
 
-    data class OpenApp(val app: AppEntry) : Suggestion {
-        override val title get() = app.name
-        override val detail: String? get() = null
+    /** [alias] is the owner's own name for the app, when that's what matched. */
+    data class OpenApp(val app: AppEntry, val alias: String? = null) : Suggestion {
+        override val title get() = alias ?: app.name
+        override val detail: String? get() = if (alias != null) app.name else null
     }
 
     data class OpenTool(val tool: ToolId) : Suggestion {
@@ -55,6 +56,7 @@ object Resolver {
         input: String,
         apps: List<AppEntry>,
         assistantReady: Boolean,
+        names: Map<String, List<String>> = emptyMap(),
         maxApps: Int = 4,
     ): List<Suggestion> {
         val raw = input.trim()
@@ -73,12 +75,16 @@ object Resolver {
 
         val q = AppSearch.normalize(raw)
         val tools = ToolId.entries.mapNotNull { t -> AppSearch.score(q, t.listName)?.let { it to t } }
-        val ranked = AppSearch.rank(raw, apps, maxApps)
-        // Tools that match as well as the best app go first; weaker tool matches go after apps.
-        val bestApp = ranked.firstOrNull()?.let { AppSearch.score(q, it.name) } ?: Int.MAX_VALUE
-        tools.filter { it.first <= bestApp }.sortedBy { it.first }.forEach { out += Suggestion.OpenTool(it.second) }
-        ranked.forEach { out += Suggestion.OpenApp(it) }
-        tools.filter { it.first > bestApp }.sortedBy { it.first }.forEach { out += Suggestion.OpenTool(it.second) }
+        val ranked = AppSearch.matches(raw, apps, names, maxApps)
+        // Tools that match as well as the best app go first, unless the owner named that app
+        // themselves. Weaker tool matches go after apps.
+        val best = ranked.firstOrNull()
+        val (before, after) = tools.partition { (score, _) ->
+            best == null || score < best.score || (score == best.score && best.alias == null)
+        }
+        before.sortedBy { it.first }.forEach { out += Suggestion.OpenTool(it.second) }
+        ranked.forEach { out += Suggestion.OpenApp(it.app, it.alias) }
+        after.sortedBy { it.first }.forEach { out += Suggestion.OpenTool(it.second) }
 
         out += Suggestion.Ask(raw, assistantReady)
         return out

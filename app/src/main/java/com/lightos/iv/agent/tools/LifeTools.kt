@@ -65,7 +65,7 @@ class TakeNoteTool : Tool {
         val body = args.str("body")?.trim().orEmpty()
         if (body.isBlank()) return ToolResult.err("body is required")
         val title = args.str("title")?.trim()?.ifBlank { null } ?: body.take(40)
-        host.notes.add(title, body)
+        host.notes.add(title, body) ?: return ToolResult.err("Notes can't be saved right now. Nothing was saved.")
         return ToolResult.ok("Saved note \"$title\".")
     }
 }
@@ -177,6 +177,10 @@ class SendSmsTool : Tool {
     override fun summarize(args: JsonObject): String =
         "send SMS to ${args.str("number").orEmpty()}: ${args.str("body")?.take(60).orEmpty()}"
 
+    // The same trimmed values that get sent.
+    override fun confirmation(args: JsonObject): String =
+        "To ${args.str("number")?.trim().orEmpty()}\n\n${args.str("body")?.trim().orEmpty()}"
+
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val number = args.str("number")?.trim().orEmpty()
         val body = args.str("body")?.trim().orEmpty()
@@ -185,8 +189,10 @@ class SendSmsTool : Tool {
             PackageManager.PERMISSION_GRANTED
         if (!granted) return ToolResult.err("SMS permission not granted. The owner can grant it in Settings → Permissions.")
         return try {
-            SmsManager.getDefault().sendTextMessage(number, null, body, null, null)
-            ToolResult.ok("Sent SMS to $number.")
+            // A long text goes out in parts; as a single one it would fail without saying so.
+            val sms = SmsManager.getDefault()
+            sms.sendMultipartTextMessage(number, null, sms.divideMessage(body), null, null)
+            ToolResult.ok("Handed the text to $number to the phone for sending. Delivery isn't confirmed.")
         } catch (e: Exception) { ToolResult.err("Could not send SMS: ${e.message}") }
     }
 }

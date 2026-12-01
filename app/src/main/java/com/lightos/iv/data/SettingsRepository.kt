@@ -1,27 +1,29 @@
 package com.lightos.iv.data
 
 import android.content.Context
-import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.lightos.iv.design.Surface
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
-
-private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("lightos_settings")
 
 /** Agent provider config. Any OpenAI-compatible endpoint. */
 data class AgentConfig(
@@ -39,8 +41,12 @@ data class AgentConfig(
  * the saved surface instead of flashing the default one.
  */
 class SettingsRepository(context: Context) {
-    private val store = context.settingsStore
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val store = safePreferences(context, "lightos_settings", mustKeepCopy = false)
+    private val secrets = SecretStore(context)
+    private val keyLock = Mutex()
+    private var keyReplaced = false
+    // With no space left, a change lasts until LightOS restarts. It must never crash home.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })
     private val json = Json { ignoreUnknownKeys = true }
     private val slotSerializer = ListSerializer(HomeSlot.serializer())
     private val ritualSerializer = ListSerializer(Ritual.serializer())
@@ -61,7 +67,10 @@ class SettingsRepository(context: Context) {
 
     /** Null until first run has chosen defaults. */
     private val _slots = MutableStateFlow(
-        initial[SLOTS]?.let { runCatching { json.decodeFromString(slotSerializer, it) }.getOrNull() }
+        initial[SLOTS]?.let { raw ->
+            // A word that can't be read is left out; only a list with nothing readable starts over.
+            json.decodeEach(HomeSlot.serializer(), raw).let { d -> d.items.takeIf { it.isNotEmpty() || d.complete } }
+        }
     )
     val slots: StateFlow<List<HomeSlot>?> = _slots.asStateFlow()
 
@@ -75,7 +84,7 @@ class SettingsRepository(context: Context) {
     val homeLayout: StateFlow<HomeLayoutConfig> = _homeLayout.asStateFlow()
 
     private val _rituals = MutableStateFlow(
-        initial[RITUALS]?.let { runCatching { json.decodeFromString(ritualSerializer, it) }.getOrNull() }.orEmpty()
+        initial[RITUALS]?.let { json.decodeEach(Ritual.serializer(), it).items }.orEmpty()
     )
     val rituals: StateFlow<List<Ritual>> = _rituals.asStateFlow()
 
@@ -86,6 +95,23 @@ class SettingsRepository(context: Context) {
     /** Key of the last report that opened by itself. See [DailyReport.key]. */
     var lastReport: String? = initial[LAST_REPORT]
         private set
+
+    init {
+        // Off the main thread, so the key never delays the first frame.
+        scope.launch { keyLock.withLock { if (!keyReplaced) loadKey() } }
+    }
+
+    private suspend fun loadKey() {
+        // Up to 10.7 the key sat unencrypted beside the other settings. It's only removed
+        // from there once the encrypted copy reads back.
+        val plain = initial[API_KEY]
+        if (plain == null) {
+            val key = secrets.read() ?: return
+            _agentConfig.update { it.copy(apiKey = key) }
+        } else if (secrets.write(plain)) {
+            store.edit { it.remove(API_KEY) }
+        }
+    }
 
     fun setRituals(rituals: List<Ritual>) {
         _rituals.value = rituals
@@ -116,14 +142,20 @@ class SettingsRepository(context: Context) {
         setHomeLayout(transform(_homeLayout.value))
     }
 
-    fun setAgentConfig(config: AgentConfig) {
-        _agentConfig.value = config
-        scope.launch {
-            store.edit {
-                it[BASE_URL] = config.baseUrl
-                it[MODEL] = config.model
-                it[API_KEY] = config.apiKey
-            }
+    /** False when it couldn't all be saved securely. It then lasts until LightOS restarts. */
+    suspend fun setAgentConfig(config: AgentConfig): Boolean = withContext(Dispatchers.IO + NonCancellable) {
+        keyLock.withLock {
+            keyReplaced = true
+            _agentConfig.value = config
+            val secured = secrets.write(config.apiKey)
+            val saved = runCatching {
+                store.edit {
+                    it[BASE_URL] = config.baseUrl
+                    it[MODEL] = config.model
+                    it.remove(API_KEY)
+                }
+            }.isSuccess
+            secured && saved
         }
     }
 

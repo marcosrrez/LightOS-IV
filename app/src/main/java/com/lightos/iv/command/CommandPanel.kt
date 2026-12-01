@@ -114,6 +114,8 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
     val p = Light.palette
     val t = Light.type
     val apps by vm.apps.collectAsState()
+    val slots by vm.slots.collectAsState()
+    val names = remember(slots, apps) { AppSearch.homeNames(slots, apps) }
     val cfg by vm.agentConfig.collectAsState()
     val events by vm.events.collectAsState()
     val thinking by vm.thinking.collectAsState()
@@ -124,8 +126,8 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
 
     var field by remember { mutableStateOf(TextFieldValue()) }
     val input = field.text
-    val suggestions = remember(input, apps, cfg) {
-        Completion.rows(Resolver.resolve(input, apps, cfg.isReady), MAX_ROWS)
+    val suggestions = remember(input, apps, names, cfg) {
+        Completion.rows(Resolver.resolve(input, apps, cfg.isReady, names), MAX_ROWS)
     }
     val talking = events.isNotEmpty() || thinking
     val bounds = remember { mutableMapOf<Int, Rect>() }

@@ -82,6 +82,7 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
     val p = Light.palette
     val t = Light.type
     val notes by vm.notes.collectAsState()
+    val problem by vm.notesProblem.collectAsState()
     var draft by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Note?>(null) }
     val write by vm.writeNote.collectAsState()
@@ -101,12 +102,19 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
         val text = draft.trim()
         if (text.isEmpty()) return
         val e = editing
-        if (e != null) vm.updateNote(e.id, text.lineSequence().first().take(48), text) else vm.addNote("", text)
+        if (e != null) vm.updateNote(e.id, text.lineSequence().first().take(48), text)
+        else if (!vm.addNote("", text)) return
         draft = ""
         editing = null
     }
 
     ToolFrame("Notes") {
+        problem?.let {
+            LText(
+                it.message, t.body, color = p.danger,
+                modifier = Modifier.padding(horizontal = Space.gutterTool).padding(bottom = Space.s16),
+            )
+        }
         Column(Modifier.padding(horizontal = Space.gutterTool)) {
             Field(
                 value = draft,
@@ -135,7 +143,7 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
             }
         }
 
-        if (notes.isEmpty()) {
+        if (notes.isEmpty() && problem == null) {
             LText(
                 "Notes you save here, or by typing “note …” in Search, appear in this list.",
                 t.body, color = p.inkSoft,

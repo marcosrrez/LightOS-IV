@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -323,7 +326,11 @@ fun ConfirmSheet(vm: LightOsViewModel) {
         SheetTitle(r.title)
         LText(
             r.body, Light.type.body,
-            modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
+            // A long message scrolls, so its buttons are never pushed off screen.
+            modifier = Modifier
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Space.gutterTool, vertical = Space.s8),
         )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = Space.gutterTool, vertical = Space.s12),

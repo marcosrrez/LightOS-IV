@@ -31,6 +31,7 @@ import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.MAX_HOME_WORDS
 import com.lightos.iv.data.MAX_RITUALS
 import com.lightos.iv.data.Note
+import com.lightos.iv.data.NotesProblem
 import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.ToolId
 import com.lightos.iv.design.Surface
@@ -93,6 +94,8 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     val homeLayout: StateFlow<HomeLayoutConfig> = settingsRepo.homeLayout
     val agentConfig: StateFlow<AgentConfig> = settingsRepo.agentConfig
     val notes: StateFlow<List<Note>> = notesRepo.notes
+    val notesProblem: StateFlow<NotesProblem?> = notesRepo.problem
+    val unreadableNotes: StateFlow<List<String>> = notesRepo.unreadable
     val apps: StateFlow<List<AppEntry>> = appRepo.apps
     val focus: StateFlow<FocusState> = focusCtl.state
     val rituals: StateFlow<List<Ritual>> = settingsRepo.rituals
@@ -400,9 +403,26 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stopFocus() = focusCtl.stop()
 
-    fun addNote(title: String, body: String) {
-        notesRepo.add(title, body)
-        whisper("Saved")
+    /** False when nothing was saved, so whatever was typed can stay where it is. */
+    fun addNote(title: String, body: String): Boolean {
+        val saved = notesRepo.add(title, body) != null
+        whisper(if (saved) "Saved" else "Notes can't be saved right now.")
+        return saved
+    }
+
+    /** Writes every note to the file the owner chose, and only says so once it reads back. */
+    fun exportNotes(uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = checkNotNull(notesRepo.export()).toByteArray(Charsets.UTF_8)
+                    val files = getApplication<Application>().contentResolver
+                    checkNotNull(files.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                    checkNotNull(files.openInputStream(uri)).use { it.readBytes() }.contentEquals(bytes)
+                }.getOrDefault(false)
+            }
+            whisper(if (ok) "Notes exported" else "The export didn't finish. Don't rely on that file.")
+        }
     }
 
     fun updateNote(id: Long, title: String, body: String) = notesRepo.update(id, title, body)
@@ -414,7 +434,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             is Suggestion.OpenApp -> leavingFromCommand = launch(s.app, view, bounds)
             is Suggestion.OpenTool -> openTool(s.tool)
             is Suggestion.StartFocus -> { closeCommand(); startFocus(s.minutes) }
-            is Suggestion.SaveNote -> { closeCommand(); addNote("", s.text) }
+            is Suggestion.SaveNote -> if (addNote("", s.text)) closeCommand()
             is Suggestion.Calculate -> {
                 val cm = getApplication<Application>().getSystemService(ClipboardManager::class.java)
                 cm?.setPrimaryClip(ClipData.newPlainText("result", s.result))
@@ -514,8 +534,10 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Settings & data ---------------------------------------------------------------
     fun setAgentConfig(config: AgentConfig) {
-        settingsRepo.setAgentConfig(config)
-        whisper("Assistant saved")
+        viewModelScope.launch {
+            val secured = settingsRepo.setAgentConfig(config)
+            whisper(if (secured) "Assistant saved" else "Couldn't save that securely. It lasts until LightOS restarts.")
+        }
     }
 
     suspend fun calendarToday(): List<CalEvent>? = withContext(Dispatchers.IO) {

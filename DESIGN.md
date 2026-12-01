@@ -24,7 +24,11 @@ them is a bug.
 6. **True.** Never show sample or invented data as the owner's. Empty states say what will
    appear and how to add it.
 7. **Asks before it acts.** Calls, texts, and anything that costs money or can't be undone
-   need a confirmation with the resolved person, number and message shown in full.
+   need a confirmation with the resolved person, number and message shown in full. Stop
+   means nothing further runs.
+8. **Never loses what's yours.** Saved data that can't be read is set aside before anything
+   is written, and one unreadable item never costs the rest. Say "saved" or "exported"
+   only when it's true. Secrets are encrypted and never backed up.
 
 ---
 
@@ -252,7 +256,7 @@ rituals, and their latest note.
 | **Whisper** | Feedback after an action ("Note saved"). `caption`, `inkSoft`, sits above the command line for 1.6s then fades out. No box, no button. |
 | **Confirm** | A sheet: title says the action ("Call Mom?"), body shows the resolved number and any message verbatim, primary action names the verb ("Call"), secondary is "Cancel". |
 | **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything, and a brush of the hidden edge under 180ms is ignored. |
-| **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint`, 2dp clear of the cursor, when it fits; Enter runs the best match. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. While empty, three starters fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
+| **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint`, 2dp clear of the cursor, when it fits; Enter runs the best match. An app answers to its own name and to what the owner calls it on home; matched by the owner's name, it shows that with its real name beneath, and goes before a LightOS tool of the same name. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. While empty, three starters fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
 | **Search line** | "Search or ask" is the only search. In the drawer it sits where it does on home. |
 
 ---

@@ -1,6 +1,7 @@
 package com.lightos.iv.command
 
 import com.lightos.iv.data.AppEntry
+import com.lightos.iv.data.HomeSlot
 import java.text.Normalizer
 
 /**
@@ -14,16 +15,44 @@ import java.text.Normalizer
  */
 object AppSearch {
 
-    fun rank(query: String, apps: List<AppEntry>, limit: Int = Int.MAX_VALUE): List<AppEntry> {
+    /** [alias] is the owner's own name for the app, when that's the better match. */
+    data class Match(val app: AppEntry, val score: Int, val alias: String? = null)
+
+    fun rank(query: String, apps: List<AppEntry>, limit: Int = Int.MAX_VALUE): List<AppEntry> =
+        if (normalize(query).isEmpty()) apps.take(limit) else matches(query, apps, emptyMap(), limit).map { it.app }
+
+    /** As [rank], also matching [names]: what the owner calls apps on home, by app key. */
+    fun matches(
+        query: String,
+        apps: List<AppEntry>,
+        names: Map<String, List<String>>,
+        limit: Int = Int.MAX_VALUE,
+    ): List<Match> {
         val q = normalize(query)
-        if (q.isEmpty()) return apps.take(limit)
-        return apps.asSequence()
-            .mapNotNull { app -> score(q, app.name)?.let { it to app } }
-            .sortedWith(compareBy<Pair<Int, AppEntry>> { it.first }.thenBy { normalize(it.second.name) })
-            .map { it.second }
+        if (q.isEmpty()) return emptyList()
+        return apps.mapNotNull { app -> match(q, app, names[app.key].orEmpty()) }
+            .sortedWith(
+                compareBy<Match> { it.score }
+                    .thenBy { it.alias == null }
+                    .thenBy { normalize(it.alias ?: it.app.name) }
+            )
             .take(limit)
-            .toList()
     }
+
+    private fun match(q: String, app: AppEntry, aliases: List<String>): Match? {
+        val own = score(q, app.name)
+        val (alias, best) = aliases.mapNotNull { name -> score(q, name)?.let { name to it } }
+            .minByOrNull { it.second } ?: return own?.let { Match(app, it) }
+        return if (own == null || best < own) Match(app, best, alias) else Match(app, own)
+    }
+
+    /** Names the owner has given apps on home, by app key. Finds each app as home does. */
+    fun homeNames(slots: List<HomeSlot>, apps: List<AppEntry>): Map<String, List<String>> =
+        slots.filterIsInstance<HomeSlot.App>().mapNotNull { slot ->
+            val same = apps.filter { it.packageName == slot.packageName }
+            val app = same.firstOrNull { slot.className == null || it.className == slot.className } ?: same.firstOrNull()
+            app?.takeIf { it.name != slot.label }?.let { it.key to slot.label }
+        }.groupBy({ it.first }, { it.second })
 
     /** Lower is better; null means no match. */
     fun score(normalizedQuery: String, name: String): Int? {

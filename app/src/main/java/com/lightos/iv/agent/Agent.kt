@@ -1,5 +1,8 @@
 package com.lightos.iv.agent
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -39,6 +42,8 @@ class Agent(
             val response = try {
                 client.chat(model, listOf(system) + working, toolDefs)
             } catch (e: Exception) {
+                // Stopped, not failed.
+                currentCoroutineContext().ensureActive()
                 onEvent(AgentEvent(AgentEvent.Kind.Error, "Could not reach the model: ${e.message ?: e::class.simpleName}"))
                 return working
             }
@@ -59,6 +64,8 @@ class Agent(
             message.content?.takeIf { it.isNotBlank() }?.let { onEvent(AgentEvent(AgentEvent.Kind.Thought, it)) }
 
             for (call in calls) {
+                // Once stopped, none of the remaining actions may run.
+                currentCoroutineContext().ensureActive()
                 onEvent(AgentEvent(AgentEvent.Kind.Tool, describe(call)))
                 val result = executeToolCall(call, host)
                 onEvent(AgentEvent(AgentEvent.Kind.Result, result.content.take(400)))
@@ -85,12 +92,15 @@ class Agent(
         }
         return try {
             if (tool.requiresConfirmation) {
-                val approved = host.confirm(tool.name, tool.summarize(args))
+                val approved = host.confirm(tool.name, tool.confirmation(args))
+                currentCoroutineContext().ensureActive()
                 if (!approved) ToolResult.ok("User declined to run this action.")
                 else tool.run(args, host)
             } else {
                 tool.run(args, host)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: SecurityException) {
             ToolResult.err("Permission denied for ${tool.name}: ${e.message}")
         } catch (e: Exception) {

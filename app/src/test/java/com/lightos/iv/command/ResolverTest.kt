@@ -24,6 +24,15 @@ class ResolverTest {
         assertEquals(listOf("Settings", "LightOS settings"), all.take(2).map { it.title })
         assertTrue(all[0] is Suggestion.OpenApp)
     }
+    @Test fun ownersNameBeatsTheToolAndSaysWhichApp() {
+        val obsidian = AppEntry("Obsidian", "md.obsidian")
+        val names = mapOf(obsidian.key to listOf("Notes"))
+        val found = Resolver.resolve("Notes", apps + obsidian, true, names)
+        assertEquals(Suggestion.OpenApp(obsidian, "Notes"), found[0])
+        assertEquals("Obsidian", found[0].detail)
+        assertEquals(Suggestion.OpenTool(ToolId.Notes), found[1])
+        assertEquals(Suggestion.OpenApp(obsidian), Resolver.resolve("obs", apps + obsidian, true, names).first())
+    }
     @Test fun askIsAlwaysLast() {
         val all = Resolver.resolve("what's the weather", apps, true)
         assertEquals(Suggestion.Ask("what's the weather", true), all.last())

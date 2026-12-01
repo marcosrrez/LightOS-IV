@@ -1,6 +1,7 @@
 package com.lightos.iv.command
 
 import com.lightos.iv.data.AppEntry
+import com.lightos.iv.data.HomeSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,6 +21,15 @@ class AppSearchTest {
     @Test fun diacriticsIgnored() = assertEquals("Café Bustelo", top("cafe"))
     @Test fun digits() = assertEquals("2FAS Auth", top("2fa"))
     @Test fun substringLast() = assertEquals("YouTube", top("tube"))
+    @Test fun homeNamesFindTheAppHomeOpens() {
+        val main = AppEntry("Obsidian", "md.obsidian", "Main")
+        val other = AppEntry("Capture", "md.obsidian", "Capture")
+        fun names(vararg slots: HomeSlot) = AppSearch.homeNames(slots.toList(), listOf(main, other))
+        assertEquals(mapOf(other.key to listOf("Notes")), names(HomeSlot.App("Notes", "md.obsidian", "Capture")))
+        assertEquals(mapOf(main.key to listOf("Notes")), names(HomeSlot.App("Notes", "md.obsidian")))
+        assertEquals(mapOf(main.key to listOf("Notes")), names(HomeSlot.App("Notes", "md.obsidian", "Renamed")))
+        assertTrue(names(HomeSlot.App("Obsidian", "md.obsidian"), HomeSlot.App("Gone", "not.installed")).isEmpty())
+    }
     @Test fun noMatch() = assertTrue(AppSearch.rank("zzz", apps).isEmpty())
     @Test fun emptyQueryKeepsOrder() = assertEquals(apps, AppSearch.rank("  ", apps))
 }
