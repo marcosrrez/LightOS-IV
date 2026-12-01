@@ -30,10 +30,16 @@ fun TimeText(
     color: Color = Light.palette.ink,
     airy: Boolean = false,
 ) {
+    // Clear text still casts its shadow, so on Glass that's cleared too. Never Shadow.None:
+    // on part of a text, Android draws it as solid black.
+    val hidden = SpanStyle(
+        color = Color.Transparent,
+        shadow = if (Light.palette.textShadow != null) Shadow(Color.Transparent) else null,
+    )
     Box(modifier) {
-        LText(part(time, airy, colon = false), style, color = color, maxLines = 1)
+        LText(part(time, airy, hidden, colon = false), style, color = color, maxLines = 1)
         LText(
-            part(time, airy, colon = true), style, color = color, maxLines = 1,
+            part(time, airy, hidden, colon = true), style, color = color, maxLines = 1,
             modifier = Modifier
                 // The whole time is already read from the other.
                 .clearAndSetSemantics { }
@@ -42,11 +48,10 @@ fun TimeText(
     }
 }
 
-/** The same layout either way. What isn't wanted is clear, and casts no shadow on Glass. */
-private fun part(time: String, airy: Boolean, colon: Boolean): AnnotatedString = buildAnnotatedString {
+/** The same layout either way. What isn't wanted is [hidden]. */
+private fun part(time: String, airy: Boolean, hidden: SpanStyle, colon: Boolean): AnnotatedString = buildAnnotatedString {
     append(time)
     val at = time.indexOf(':')
-    val hidden = SpanStyle(color = Color.Transparent, shadow = Shadow.None)
     if (at < 0) {
         if (colon) addStyle(hidden, 0, time.length)
         return@buildAnnotatedString

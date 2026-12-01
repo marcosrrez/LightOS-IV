@@ -17,6 +17,9 @@ import android.provider.AlarmClock
 import android.provider.CalendarContract.Instances
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -1050,9 +1053,37 @@ class ScreensTest {
 
     @Test fun aRaisedColonMovesNothing() = open {
         val density = app.resources.displayMetrics.density
-        val time = compose.onAllNodesWithText(":", substring = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val time = homeTime().fetchSemanticsNode().boundsInRoot
         assertEquals("The clock's line", 64f, time.height / density, 1f)
         assertEquals("Its top margin", 24f, time.top / density, 1f)
+    }
+
+    private fun homeTime() = compose.onAllNodes(
+        SemanticsMatcher("is the time") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { TIME.matches(it.text) }
+        },
+    ).onFirst()
+
+    /** What's hidden in [com.lightos.iv.design.TimeText] must leave no mark: it once drew in black. */
+    @Test fun theClockIsDrawnOnlyOnce() = open {
+        // OLED's own ground is black, so there it can only be seen.
+        Surface.entries.filter { it != Surface.Oled }.forEach { surface ->
+            vm.setSurface(surface)
+            compose.waitForIdle()
+            Thread.sleep(300)
+            compose.waitForIdle()
+            val file = java.io.File("${System.getProperty("screens.dir")}/clock-${surface.key}.png")
+            compose.onRoot().captureRoboImage(file.path)
+            val box = homeTime().fetchSemanticsNode().boundsInRoot
+            val image = android.graphics.BitmapFactory.decodeFile(file.path)
+            assertTrue("No picture at ${file.path}", image != null)
+            // Every ground, every ink and Glass's soft shadows are lighter than this.
+            var dark = 0
+            for (y in 0 until box.bottom.toInt()) for (x in box.left.toInt() until box.right.toInt()) {
+                if ((image.getPixel(x, y) and 0xFF) < 0x0C) dark++
+            }
+            assertEquals("${surface.label}: black in the clock", 0, dark)
+        }
     }
 
     @Test fun ringsSitBesideTheirNames() = open(fontScale = 2f, rituals = sampleRituals().takeLast(1)) {
@@ -1197,6 +1228,8 @@ class ScreensTest {
     }
 
     companion object {
+        private val TIME = Regex("\\d{1,2}:\\d{2}")
+
         val APPS = listOf(
             "Calculator", "Calendar", "Camera", "Chrome", "Clock", "Contacts", "Drive", "Files", "Gmail", "Maps",
             "Messages", "Music", "Obsidian", "Phone", "Photos", "Settings", "Translate", "Weather", "YouTube",
