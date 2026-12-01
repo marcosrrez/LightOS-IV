@@ -70,6 +70,9 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "3g"
+                // Always really run: a remembered result would leave no screens to look at.
+                it.outputs.upToDateWhen { false }
+                it.outputs.cacheIf { false }
                 // Says what was expected and what was found, not only where it failed.
                 it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
                 it.systemProperty("roborazzi.test.record", "true")

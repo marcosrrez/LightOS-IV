@@ -204,7 +204,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
                     Missing(missing, AgentConfig.Part.Model)
                     Field(
                         apiKey, { apiKey = it; missing = null; vm.keyDraft = it.takeIf { k -> k != cfg.apiKey } },
-                        "Blank only for a server on this phone",
+                        if (AgentConfig(baseUrl).isClaude) "From Claude Console" else "Blank only for a server on this phone",
                         label = "API key", secret = true,
                         capitalization = KeyboardCapitalization.None, focusRequester = focus.getValue(AgentConfig.Part.Key),
                     )
