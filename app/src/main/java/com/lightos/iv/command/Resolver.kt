@@ -10,8 +10,8 @@ sealed interface Suggestion {
 
     /** [alias] is the owner's own name for the app, when that's what matched. */
     data class OpenApp(val app: AppEntry, val alias: String? = null) : Suggestion {
-        override val title get() = alias ?: app.name
-        override val detail: String? get() = if (alias != null) app.name else null
+        override val title get() = alias ?: app.fullName
+        override val detail: String? get() = if (alias != null) app.fullName else null
     }
 
     data class OpenTool(val tool: ToolId) : Suggestion {

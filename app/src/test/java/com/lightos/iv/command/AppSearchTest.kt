@@ -42,6 +42,20 @@ class AppSearchTest {
         assertEquals(work, HomeSlot.App("Gmail", "gm", "Old", 10).findIn(both))
         assertEquals(mapOf(work.key to listOf("Office")), AppSearch.homeNames(listOf(HomeSlot.App("Office", "gm", "Main", 10)), both))
     }
+    @Test fun aWorkCopyAnswersToBothNames() {
+        val own = AppEntry("Gmail", "gm", "Main", userSerial = 0)
+        val work = AppEntry("Gmail", "gm", "Main", userSerial = 10, profileName = "Work Gmail")
+        val both = listOf(work, own)
+        assertEquals(listOf(own, work), AppSearch.rank("gmail", both))
+        assertEquals(listOf(work), AppSearch.rank("work gmail", both))
+        assertEquals("Work Gmail", HomeSlot.App.of(work).label)
+        assertEquals(listOf("Gmail", "Work Gmail"), AppSearch.rank("gm", both).map { Suggestion.OpenApp(it).title })
+        assertEquals("Work Gmail", Suggestion.OpenApp(work, "Office").detail)
+        // Its own full name isn't a name the owner gave it.
+        assertTrue(AppSearch.homeNames(listOf(HomeSlot.App.of(work)), both).isEmpty())
+        val g = AppIndex.build(both, tools = emptyList()).groups
+        assertEquals(listOf("Gmail", "Work Gmail"), g.getValue('G').map { it.label })
+    }
     @Test fun noMatch() = assertTrue(AppSearch.rank("zzz", apps).isEmpty())
     @Test fun emptyQueryKeepsOrder() = assertEquals(apps, AppSearch.rank("  ", apps))
 }

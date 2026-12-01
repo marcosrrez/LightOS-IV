@@ -9,8 +9,10 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.graphics.Insets
 import android.net.Uri
 import android.os.Looper
+import android.view.WindowInsets
 import android.provider.AlarmClock
 import android.provider.CalendarContract.Instances
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -131,6 +134,7 @@ class ScreensTest {
         rituals: List<Ritual>? = null,
         apps: List<AppEntry> = APPS,
         bold: Boolean = false,
+        bars: Boolean = false,
         body: () -> Unit,
     ) {
         atHour(hour)
@@ -150,6 +154,7 @@ class ScreensTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { vm = ViewModelProvider(it)[LightOsViewModel::class.java] }
             assertSame("The screens belong to another test", app, vm.getApplication<LightOsApp>())
+            if (bars) withBars(scenario)
             if (bold) scenario.onActivity { activity ->
                 // What Android's bold text setting does.
                 val config = Configuration(activity.resources.configuration).apply { fontWeightAdjustment = 300 }
@@ -828,6 +833,126 @@ class ScreensTest {
         shot("ritual-done")
     }
 
+    /** Room Android takes for its bars, which Robolectric leaves out. */
+    private fun withBars(scenario: ActivityScenario<MainActivity>) = scenario.onActivity { activity ->
+        val px = activity.resources.displayMetrics.density
+        val bars = WindowInsets.Builder()
+            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, (24 * px).toInt(), 0, 0))
+            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, (48 * px).toInt()))
+            .build()
+        activity.window.decorView.dispatchApplyWindowInsets(bars)
+    }
+
+    /** Every word on this page can be tapped, and none is under Search. */
+    private fun assertWordsFit(name: String) {
+        compose.waitForIdle()
+        val density = app.resources.displayMetrics.density
+        val bottom = compose.onAllNodesWithContentDescription("Search or ask").onFirst().fetchSemanticsNode().boundsInRoot.top
+        val perPage = vm.wordsPerPage.value
+        vm.slots.value.take(perPage).forEach { word ->
+            val box = compose.onAllNodesWithText(word.label).onFirst().fetchSemanticsNode().boundsInRoot
+            assertTrue("$name: ${word.label} is ${box.height / density}dp tall", box.height >= 44 * density - 1)
+            assertTrue("$name: ${word.label} ends at ${box.bottom}, Search starts at $bottom", box.bottom <= bottom + 1)
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallPhoneWithBarsAndFocus() = open(bars = true) {
+        val before = vm.wordsPerPage.value
+        shot("small-bars")
+        assertWordsFit("bars")
+        vm.startFocus(25)
+        vm.dismissWhisper()
+        shot("small-bars-focus")
+        assertWordsFit("focus")
+        assertEquals("Starting Focus moves no word's page", before, vm.wordsPerPage.value)
+        vm.stopFocus()
+    }
+
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun smallPhoneWithBarsAndLargestText() = open(bars = true, fontScale = 2f) {
+        shot("small-bars-200")
+        assertWordsFit("200%")
+        vm.startFocus(25)
+        vm.dismissWhisper()
+        shot("small-bars-200-focus")
+        assertWordsFit("200% and focus")
+        vm.stopFocus()
+    }
+
+    private val everyLetter = ('A'..'Z').map { AppEntry("$it app", "test.letter$it", "Main") } +
+        AppEntry("2FAS", "test.2fas", "Main")
+
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun edgeLettersFitAtTheLargestText() = open(fontScale = 2f, apps = everyLetter) { edge("small-edge-200") }
+
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun edgeLettersFit() = open(apps = everyLetter) { edge("small-edge") }
+
+    private fun edge(name: String) {
+        // Rest a thumb on the edge, then lift it: the names stay.
+        compose.onNodeWithContentDescription("All apps").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("${System.getProperty("screens.dir")}/$name-held.png")
+        compose.onNodeWithContentDescription("All apps").performTouchInput { up() }
+        shot("$name-open")
+    }
+
+    @Test fun aBrushOfTheEdgeLeavesHomeAlone() = open {
+        val brush = compose.onNodeWithContentDescription("All apps")
+        val before = APPS.sumOf { compose.onAllNodesWithText(it.name).fetchSemanticsNodes().size }
+        brush.performTouchInput { down(center); advanceEventTime(40); up() }
+        compose.waitForIdle()
+        // Home's own words only: the names under a letter would add to these.
+        fun names() = APPS.sumOf { compose.onAllNodesWithText(it.name).fetchSemanticsNodes().size }
+        val resting = names()
+        assertEquals(before, resting)
+        brush.performTouchInput { down(center); moveBy(Offset(-200f, 10f)); up() }
+        shot("edge-brushed")
+        assertEquals(resting, names())
+        // A deliberate touch does bring them up, so this can tell the difference.
+        brush.performTouchInput { down(center); moveBy(Offset(0f, 60f)); up() }
+        compose.waitForIdle()
+        assertTrue(names() > resting)
+    }
+
+    @Test fun drawerLargestText() = open(fontScale = 2f, apps = everyLetter) {
+        compose.onNodeWithContentDescription("All apps").performSemanticsAction(SemanticsActions.OnClick)
+        shot("drawer-200")
+    }
+
+    @Test fun searchDescriptionsAreNeverCut() = open(fontScale = 2f) {
+        search("call 555 013 4000")
+        shot("search-call-200")
+        compose.onNode(hasSetTextAction()).performTextReplacement(
+            "note Ask the library whether the reading room stays open late on the first Thursday of each month"
+        )
+        shot("search-note-200")
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+    }
+
+    @Test fun nothingMatchesWhenAddingAWord() = open {
+        vm.openSheet(Sheet.PickSlot(null))
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("zzqx")
+        shot("sheet-pick-none")
+        compose.onNodeWithText("No app or tool matches “zzqx”. Try the full name.").assertIsDisplayed()
+    }
+
+    @Test fun theDateIsEasyToTap() = open {
+        val density = app.resources.displayMetrics.density
+        val date = compose.onAllNodesWithText(LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.US), substring = true).onFirst()
+        // Just under the words, where there used to be nothing to tap.
+        compose.onRoot().performTouchInput {
+            val box = date.fetchSemanticsNode().boundsInRoot
+            click(Offset(box.center.x, box.bottom - 2 * density))
+        }
+        compose.waitForIdle()
+        assertEquals(Screen.Today, vm.screen.value)
+        assertTrue(date.fetchSemanticsNode().boundsInRoot.height >= 47 * density)
+    }
+
     @Test fun bothCopiesOfAnAppAreToldApart() {
         val work = AppEntry("Gmail", "test.gmail", "Main", userSerial = 10, profileName = "Work Gmail")
         val own = APPS.single { it.name == "Gmail" }
@@ -837,6 +962,10 @@ class ScreensTest {
             compose.onNodeWithText("Add to home").performClick()
             compose.waitForIdle()
             assertEquals(listOf(own.userSerial, 10L), vm.slots.value.map { (it as HomeSlot.App).userSerial })
+            assertEquals(listOf("Gmail", "Work Gmail"), vm.slots.value.map { it.label })
+            shot("home-work")
+            // A word saved before 10.16 keeps its name, and says what it opens.
+            vm.renameSlot(1, "Gmail")
             vm.openSheet(Sheet.Word(1))
             shot("sheet-word-work")
             compose.onNodeWithText("Opens Work Gmail").assertIsDisplayed()
@@ -845,6 +974,10 @@ class ScreensTest {
             compose.onNode(hasSetTextAction()).performTextInput("gmail")
             shot("sheet-pick-work")
             compose.onNodeWithText("Work Gmail").assertIsDisplayed()
+            vm.closeSheet()
+            compose.waitForIdle()
+            search("gmail")
+            shot("search-work")
         }
     }
 

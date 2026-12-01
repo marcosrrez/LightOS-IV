@@ -138,6 +138,9 @@ class IndexState(private val scope: CoroutineScope) {
 /** How far, mostly up or down, before a touch is for the letters. */
 private val START = 8.dp
 
+/** Public Sans capitals, as a share of the text size. */
+private const val CAPITAL_HEIGHT = 0.723f
+
 /** How long a still thumb on home's edge takes to bring them up. */
 private const val REST_MS = 120L
 
@@ -258,6 +261,7 @@ private fun Rail(
     val haptics = rememberHaptics()
     val measurer = rememberTextMeasurer()
     val marks = remember(letters, style, density) { letters.map { measurer.measure(it.toString(), style) } }
+    val capital = with(density) { style.fontSize.toPx() } * CAPITAL_HEIGHT
     val sigma = with(density) { 40.dp.toPx() }
     val shift = with(density) { 64.dp.toPx() }
     val currentOnLetter by rememberUpdatedState(onLetter)
@@ -333,6 +337,8 @@ private fun Rail(
                 val shown = maxOf(currentRest().coerceIn(0f, 1f), lift, index.presence)
                 if (shown <= 0f) return@drawBehind
                 val step = size.height / marks.size
+                // At large text sizes they're only as tall as their space allows.
+                val rest = (step * 0.75f / capital).coerceAtMost(1f)
                 val thumb = index.touchY - topPx
                 val active = if (index.open) index.letter else null
                 marks.forEachIndexed { i, mark ->
@@ -340,7 +346,7 @@ private fun Rail(
                     val d = cy - thumb
                     val wave = lift * exp(-(d * d) / (2f * sigma * sigma))
                     val cx = size.width / 2f + (if (onLeft) shift else -shift) * wave
-                    val zoom = 1f + 0.8f * wave
+                    val zoom = rest * (1f + 0.8f * wave)
                     withTransform({ scale(zoom, zoom, Offset(cx, cy)) }) {
                         drawText(
                             textLayoutResult = mark,

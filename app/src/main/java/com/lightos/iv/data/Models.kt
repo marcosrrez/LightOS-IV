@@ -57,7 +57,7 @@ sealed interface HomeSlot {
         }
 
         companion object {
-            fun of(app: AppEntry) = App(app.name, app.packageName, app.className, app.userSerial)
+            fun of(app: AppEntry) = App(app.fullName, app.packageName, app.className, app.userSerial)
         }
     }
 
@@ -68,6 +68,7 @@ sealed interface HomeSlot {
     }
 }
 
+/** At most. A small screen or large text shows fewer a page, on more pages. */
 const val WORDS_PER_PAGE = 7
 const val MAX_HOME_WORDS = WORDS_PER_PAGE * 3
 

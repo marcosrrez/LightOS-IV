@@ -38,12 +38,15 @@ object AppSearch {
                 compareBy<Match> { it.score }
                     .thenBy { it.alias == null }
                     .thenBy { normalize(it.alias ?: it.app.name) }
+                    // The owner's own copy goes before another profile's.
+                    .thenBy { it.app.profileName != null }
             )
             .take(limit)
     }
 
     private fun match(q: String, app: AppEntry, aliases: List<String>): Match? {
-        val own = score(q, app.name)
+        // "Gmail" and "Work Gmail" both find the work copy.
+        val own = listOfNotNull(score(q, app.name), app.profileName?.let { score(q, it) }).minOrNull()
         val (alias, best) = aliases.mapNotNull { name -> score(q, name)?.let { name to it } }
             .minByOrNull { it.second } ?: return own?.let { Match(app, it) }
         return if (own == null || best < own) Match(app, best, alias) else Match(app, own)
@@ -51,7 +54,7 @@ object AppSearch {
 
     private fun slip(q: String, app: AppEntry, aliases: List<String>): Match? = when {
         q.length < 4 || ' ' in q -> null
-        isSlip(q, normalize(app.name)) -> Match(app, SLIP)
+        isSlip(q, normalize(app.name)) || isSlip(q, normalize(app.fullName)) -> Match(app, SLIP)
         else -> aliases.firstOrNull { isSlip(q, normalize(it)) }?.let { Match(app, SLIP, it) }
     }
 
@@ -80,7 +83,7 @@ object AppSearch {
     /** Names the owner has given apps on home, by app key. Finds each app as home does. */
     fun homeNames(slots: List<HomeSlot>, apps: List<AppEntry>): Map<String, List<String>> =
         slots.filterIsInstance<HomeSlot.App>().mapNotNull { slot ->
-            slot.findIn(apps)?.takeIf { it.name != slot.label }?.let { it.key to slot.label }
+            slot.findIn(apps)?.takeIf { it.name != slot.label && it.fullName != slot.label }?.let { it.key to slot.label }
         }.groupBy({ it.first }, { it.second })
 
     /** Lower is better; null means no match. */

@@ -50,6 +50,7 @@ import com.lightos.iv.data.NoteDraft
 import com.lightos.iv.data.NotesProblem
 import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.ToolId
+import com.lightos.iv.data.WORDS_PER_PAGE
 import com.lightos.iv.design.Surface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -197,6 +198,9 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private var onScreen = false
     /** The finished timer already spoken of, so it's said once. */
     private var finishSaid = focusCtl.state.value.finishedAt
+
+    /** How many words fit on a page of home. Home sets it once it knows its size. */
+    val wordsPerPage = MutableStateFlow(WORDS_PER_PAGE)
 
     /** Bumped when layers are cleared off screen, so nothing is seen closing on return. */
     private val _resets = MutableStateFlow(0)
@@ -516,13 +520,13 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Launches with the system clip-reveal growing out of [bounds] (window coordinates). */
     fun launch(app: AppEntry, view: View?, bounds: android.graphics.Rect?): Boolean {
-        return unlessPaused(app.packageName, { app.name }) { afterPause ->
+        return unlessPaused(app.packageName, { app.fullName }) { afterPause ->
             // After a pause, the word it would grow out of is no longer there.
             val from = bounds.takeIf { !afterPause }
             val opts = if (view != null && from != null) {
                 ActivityOptions.makeClipRevealAnimation(view, from.left, from.top, from.width(), from.height()).toBundle()
             } else null
-            appRepo.launch(app, from, opts).also { if (!it) warn("${app.name} couldn't be opened.") }
+            appRepo.launch(app, from, opts).also { if (!it) warn("${app.fullName} couldn't be opened.") }
         }
     }
 
@@ -554,8 +558,8 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 val shortcuts = withContext(Dispatchers.IO) { appRepo.shortcuts(app, MAX_ACTIONS) }
                 shortcuts.map { s ->
                     WordAction(s.shortLabel?.toString().orEmpty().ifBlank { app.name }, leaves = true) {
-                        unlessPaused(app.packageName, { app.name }) {
-                            appRepo.startShortcut(s).also { if (!it) warn("${app.name} couldn't open that.") }
+                        unlessPaused(app.packageName, { app.fullName }) {
+                            appRepo.startShortcut(s).also { if (!it) warn("${app.fullName} couldn't open that.") }
                         }
                     }
                 }.ifEmpty { listOf(WordAction("App info", leaves = true) { appInfo(app) }, edit) }
@@ -591,7 +595,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         if (appRepo.openAppInfo(app)) feel(Feel.Commit) else warn("App info couldn't be opened.")
 
     fun uninstall(app: AppEntry) =
-        if (appRepo.uninstall(app)) feel(Feel.Commit) else warn("${app.name} can't be uninstalled from here.")
+        if (appRepo.uninstall(app)) feel(Feel.Commit) else warn("${app.fullName} can't be uninstalled from here.")
 
     // ---- Daily report ----------------------------------------------------------------------
     fun setAutoReport(on: Boolean) = settingsRepo.setAutoReport(on)

@@ -1,6 +1,8 @@
 package com.lightos.iv
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -29,6 +31,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        keepUpright(resources.configuration)
 
         setContent {
             val surface by vm.surface.collectAsState()
@@ -43,6 +46,18 @@ class MainActivity : ComponentActivity() {
                 LightOsRoot(vm)
             }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        keepUpright(newConfig)
+    }
+
+    /** Sideways, a phone has no room for home's words. Tablets and open foldables do. */
+    private fun keepUpright(config: Configuration) {
+        requestedOrientation =
+            if (config.smallestScreenWidthDp < 600) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 
     override fun onNewIntent(intent: Intent) {

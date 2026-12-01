@@ -16,6 +16,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
@@ -42,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -49,6 +53,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -62,6 +67,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
@@ -69,7 +76,6 @@ import com.lightos.iv.WordAction
 import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.data.HomeLayoutConfig
 import com.lightos.iv.data.HomeSlot
-import com.lightos.iv.data.WORDS_PER_PAGE
 import com.lightos.iv.drawer.Drawer
 import com.lightos.iv.design.LText
 import com.lightos.iv.design.Light
@@ -255,26 +261,11 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
         HomeAlign.Right -> TransformOrigin(1f, 0.5f)
     }
 
-    val paged = remember(slots) { slots.withIndex().chunked(WORDS_PER_PAGE) }
-    SideEffect { pages.setCount(paged.size) }
-    // Adding a word shows the page it landed on.
-    var known by remember { mutableStateOf(slots.size) }
-    LaunchedEffect(slots.size) {
-        if (known > 0 && slots.size > known) pages.settleTo(pages.last)
-        known = slots.size
-    }
-
-    // Home follows the word being moved to its page.
-    val sheet by vm.sheet.collectAsState()
-    val editing = (sheet as? Sheet.Word)?.index
-    LaunchedEffect(editing) {
-        if (editing != null) pages.settleTo(editing / WORDS_PER_PAGE)
-    }
-
     Column(
         Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            // Not the keyboard: words mustn't change pages behind a sheet being typed in.
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
             .padding(horizontal = Space.gutter),
         horizontalAlignment = horizontalAlign,
     ) {
@@ -293,33 +284,64 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
         }
 
         // The clock and command line stay still; only the words between them turn.
-        Pages(pages, Modifier.weight(1f).fillMaxWidth()) {
-            paged.ifEmpty { listOf(emptyList()) }.forEach { words ->
-                Column(horizontalAlignment = horizontalAlign) {
-                    Spacer(Modifier.weight(layout.placement.topWeight))
-                    words.forEachIndexed { row, (index, slot) ->
-                        // Each word keeps its identity as it's moved, even beside another just like it.
-                        key(slot, words.take(row).count { it.value == slot }) {
-                            Word(
-                                vm = vm,
-                                pages = pages,
-                                index = index,
-                                slot = slot,
-                                boxAlign = boxAlign,
-                                origin = origin,
-                                modifier = Modifier.movesWhen(listOf(index, words.size, layout.placement)),
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val density = LocalDensity.current
+            // Room for the Focus line is always kept, so starting one never moves a word's page.
+            val kept = with(density) {
+                if (!layout.showFocus || focus.running) 0.dp
+                // With nothing above it, the line brings the top margin too.
+                else (if (layout.showClock || layout.showDate) Space.s8 else Space.s24) + t.caption.lineHeight.toDp()
+            }
+            val least = with(density) { maxOf(Space.action, t.word.lineHeight.toDp() + Space.wordGap) }
+            val fit = fitWords(maxHeight - kept, least)
+
+            val paged = remember(slots, fit.perPage) { slots.withIndex().chunked(fit.perPage) }
+            SideEffect {
+                pages.setCount(paged.size)
+                vm.wordsPerPage.value = fit.perPage
+            }
+            // Adding a word shows the page it landed on.
+            var known by remember { mutableStateOf(slots.size) }
+            LaunchedEffect(slots.size) {
+                if (known > 0 && slots.size > known) pages.settleTo(pages.last)
+                known = slots.size
+            }
+            // Home follows the word being moved to its page.
+            val sheet by vm.sheet.collectAsState()
+            val editing = (sheet as? Sheet.Word)?.index
+            LaunchedEffect(editing) {
+                if (editing != null) pages.settleTo(editing / fit.perPage)
+            }
+
+            Pages(pages, Modifier.fillMaxSize()) {
+                paged.ifEmpty { listOf(emptyList()) }.forEach { words ->
+                    Column(horizontalAlignment = horizontalAlign) {
+                        Spacer(Modifier.weight(layout.placement.topWeight))
+                        words.forEachIndexed { row, (index, slot) ->
+                            // Each word keeps its identity as it's moved, even beside another just like it.
+                            key(slot, words.take(row).count { it.value == slot }) {
+                                Word(
+                                    vm = vm,
+                                    pages = pages,
+                                    index = index,
+                                    slot = slot,
+                                    boxAlign = boxAlign,
+                                    origin = origin,
+                                    row = fit.row,
+                                    modifier = Modifier.movesWhen(listOf(index, words.size, layout.placement)),
+                                )
+                            }
+                        }
+                        if (words.isEmpty()) {
+                            LText(
+                                "Choose your first word", t.title,
+                                modifier = Modifier
+                                    .pressable(origin = origin) { vm.openSheet(Sheet.PickSlot(null)) }
+                                    .padding(vertical = Space.s12),
                             )
                         }
+                        Spacer(Modifier.weight(layout.placement.bottomWeight))
                     }
-                    if (words.isEmpty()) {
-                        LText(
-                            "Choose your first word", t.title,
-                            modifier = Modifier
-                                .pressable(origin = origin) { vm.openSheet(Sheet.PickSlot(null)) }
-                                .padding(vertical = Space.s12),
-                        )
-                    }
-                    Spacer(Modifier.weight(layout.placement.bottomWeight))
                 }
             }
         }
@@ -419,6 +441,7 @@ private fun Word(
     slot: HomeSlot,
     boxAlign: Alignment,
     origin: TransformOrigin,
+    row: Dp,
     modifier: Modifier = Modifier,
 ) {
     val swipe = rememberLayerState()
@@ -445,7 +468,7 @@ private fun Word(
     Box(
         modifier
             .fillMaxWidth()
-            .heightIn(min = Space.row)
+            .heightIn(min = row)
             .padding(vertical = Space.wordGap / 2)
             .draggable(
                 orientation = Orientation.Horizontal,
@@ -462,7 +485,7 @@ private fun Word(
         Box(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = Space.row - Space.wordGap)
+                .heightIn(min = row - Space.wordGap)
                 .graphicsLayer {
                     alpha = (1f - swipe.progress * 1.8f).coerceIn(0f, 1f)
                     if (!swipe.reduced) translationX = swipe.progress * slide
@@ -581,7 +604,10 @@ private fun Clock(
                 modifier = Modifier
                     .movesWhen(horizontalAlign)
                     .padding(top = if (layout.showClock) Space.s4 else 0.dp)
-                    .pressable(origin = origin, onClick = onShowToday),
+                    // 48dp with the space below. A running Focus shares that space.
+                    .reach(above = Space.s12, below = if (focusMinutes == null) 20.dp else Space.s4) {
+                        Modifier.pressable(origin = origin, onClick = onShowToday)
+                    },
             )
         }
         if (focusMinutes != null) {
@@ -590,10 +616,26 @@ private fun Clock(
                 modifier = Modifier
                     .movesWhen(horizontalAlign)
                     .padding(top = if (layout.showClock || layout.showDate) Space.s8 else 0.dp)
-                    .pressable(origin = origin, onClick = onShowFocus),
+                    .reach(above = Space.s4, below = 28.dp) {
+                        Modifier.pressable(origin = origin, onClick = onShowFocus)
+                    },
             )
         }
     }
+}
+
+/**
+ * Makes [tap]'s area taller without moving anything. It reaches into empty space: words
+ * come later, so where one is there, the word gets the touch.
+ */
+private fun Modifier.reach(above: Dp, below: Dp, tap: @Composable () -> Modifier): Modifier = composed {
+    layout { measurable, constraints ->
+        val up = above.roundToPx()
+        val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
+        layout(placeable.width, (placeable.height - up - below.roundToPx()).coerceAtLeast(0)) {
+            placeable.place(0, -up)
+        }
+    }.then(tap()).padding(top = above, bottom = below)
 }
 
 /** Pull down on home → the system notification shade (needs EXPAND_STATUS_BAR). */

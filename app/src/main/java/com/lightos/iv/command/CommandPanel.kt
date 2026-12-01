@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -41,6 +42,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -140,6 +144,7 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
     val input = field.text
     val answer by vm.answer.collectAsState()
     val talking = events.isNotEmpty() || thinking
+    val heard = remember { events.size }
     // Once looked up, the lookup itself isn't offered again: what's left is to look further.
     val suggestions = remember(input, apps, names, cfg, answer != null) {
         val all = Resolver.resolve(input, apps, cfg.isReady, names)
@@ -177,6 +182,16 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
             .windowInsetsPadding(WindowInsets.navigationBars)
             .imePadding(),
     ) {
+        // Always here, so screen readers hear it change. Earlier turns aren't read out again.
+        Box(
+            Modifier.fillMaxWidth().height(1.dp).semantics {
+                liveRegion = LiveRegionMode.Polite
+                val said = if (thinking) "Thinking" else events.drop(heard).lastOrNull {
+                    it.kind == AgentEvent.Kind.Answer || it.kind == AgentEvent.Kind.Error
+                }?.text
+                if (said != null) contentDescription = said
+            },
+        )
         val shown = answer
         if (shown != null) {
             AnswerView(shown, Modifier.weight(1f), onSource = { vm.openLink(it) })
@@ -215,22 +230,30 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
             )
         }
 
-        Column(Modifier.onSizeChanged { onFieldHeight(it.height) }) {
-            // Matches stack up from the field: the best is nearest the thumb.
-            if (input.isNotBlank()) {
-                suggestions.indices.reversed().forEach { i ->
-                    SuggestionRow(
-                        title = suggestions[i].title,
-                        detail = suggestions[i].detail,
-                        primary = i == 0,
-                        onBounds = { bounds[i] = it },
-                        onClick = { run(i) },
-                    )
-                }
-            } else if (!talking) {
-                STARTERS.forEach { starter ->
-                    SuggestionRow(title = starter.label, detail = starter.detail, primary = false) {
-                        field = TextFieldValue(starter.fill, TextRange(starter.fill.length))
+        // Read out from the field to the best match, then up to the weakest.
+        Column(Modifier.onSizeChanged { onFieldHeight(it.height) }.semantics { isTraversalGroup = true }) {
+            // Long descriptions never push the field away: matches scroll, from the best.
+            Column(
+                Modifier.weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState(), reverseScrolling = true),
+            ) {
+                // Matches stack up from the field: the best is nearest the thumb.
+                if (input.isNotBlank()) {
+                    suggestions.indices.reversed().forEach { i ->
+                        SuggestionRow(
+                            title = suggestions[i].title,
+                            detail = suggestions[i].detail,
+                            primary = i == 0,
+                            order = 1f + i,
+                            onBounds = { bounds[i] = it },
+                            onClick = { run(i) },
+                        )
+                    }
+                } else if (!talking) {
+                    STARTERS.forEach { starter ->
+                        SuggestionRow(title = starter.label, detail = starter.detail, primary = false) {
+                            field = TextFieldValue(starter.fill, TextRange(starter.fill.length))
+                        }
                     }
                 }
             }
@@ -247,9 +270,11 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
                     onOpen = { run(0) },
                     onSubmit = { run(0) },
                     focusRequester = focusRequester,
-                    modifier = Modifier.weight(1f).padding(end = Space.s12),
+                    modifier = Modifier.weight(1f).padding(end = Space.s12).semantics { traversalIndex = 0f },
                 )
-                if (input.isEmpty()) TextAction("Close", color = p.inkSoft) { state.dismiss() }
+                if (input.isEmpty()) {
+                    TextAction("Close", Modifier.semantics { traversalIndex = 100f }, color = p.inkSoft) { state.dismiss() }
+                }
             }
         }
     }
@@ -379,6 +404,7 @@ private fun SuggestionRow(
     title: String,
     detail: String?,
     primary: Boolean,
+    order: Float = 50f,
     onBounds: (Rect) -> Unit = {},
     onClick: () -> Unit,
 ) {
@@ -388,14 +414,16 @@ private fun SuggestionRow(
         Modifier
             .fillMaxWidth()
             .heightIn(min = Space.row)
+            .semantics { traversalIndex = order }
             .pressable(PressStyle.Overlay, onClick = onClick)
-            .padding(horizontal = Space.gutter)
+            .padding(horizontal = Space.gutter, vertical = Space.s4)
             .onGloballyPositioned { onBounds(it.boundsInWindow()) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             LText(title, t.title, color = if (primary) p.ink else p.inkSoft, maxLines = 1)
-            detail?.let { LText(it, t.caption, color = p.inkFaint, maxLines = 1) }
+            // The end can be what explains it: "You press call."
+            detail?.let { LText(it, t.caption, color = p.inkFaint) }
         }
     }
 }

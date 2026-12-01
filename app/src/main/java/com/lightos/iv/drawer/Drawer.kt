@@ -29,6 +29,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Sheet
@@ -104,7 +106,7 @@ fun Drawer(
                     when (val item = rows.items[i]) {
                         is DrawerItem.Header -> LText(
                             item.letter.toString(), Light.type.caption, color = p.inkFaint,
-                            modifier = Modifier.padding(
+                            modifier = Modifier.semantics { heading() }.padding(
                                 start = if (railOnLeft) 56.dp else Space.gutter,
                                 top = Space.s16, bottom = Space.s4,
                             ),

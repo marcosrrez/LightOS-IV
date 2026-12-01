@@ -64,7 +64,6 @@ import com.lightos.iv.data.MAX_HOME_WORDS
 import com.lightos.iv.data.RenameDraft
 import com.lightos.iv.data.RitualDraft
 import com.lightos.iv.data.ToolId
-import com.lightos.iv.data.WORDS_PER_PAGE
 import com.lightos.iv.design.Field
 import com.lightos.iv.design.GlassSwatch
 import com.lightos.iv.design.LRow
@@ -462,6 +461,7 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
     val slot = slots.getOrNull(index) ?: return
     var renaming by remember(index) { mutableStateOf(false) }
     var moved by remember { mutableStateOf(false) }
+    val perPage by vm.wordsPerPage.collectAsState()
     var name by remember(index) {
         mutableStateOf(vm.forms.rename?.takeIf { it.word == slot }?.name ?: slot.label)
     }
@@ -480,7 +480,7 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
     }
     SheetTitle(slot.label, opens)
     LText(
-        "Word ${index + 1} of ${slots.size} · Page ${index / WORDS_PER_PAGE + 1}",
+        "Word ${index + 1} of ${slots.size} · Page ${index / perPage + 1}",
         Light.type.caption, color = Light.palette.inkSoft,
         modifier = Modifier
             .padding(horizontal = Space.gutterTool)
@@ -560,6 +560,13 @@ private fun PickSlot(vm: LightOsViewModel, index: Int?) {
                 LRow(app.fullName, onClick = {
                     vm.putSlot(index, HomeSlot.App.of(app)); vm.closeSheet()
                 })
+            }
+            if (ranked.isEmpty() && tools.isEmpty() && query.isNotBlank()) item {
+                LText(
+                    "No app or tool matches “${query.trim()}”. Try the full name.",
+                    Light.type.body, color = Light.palette.inkSoft,
+                    modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s16),
+                )
             }
             // Your apps come first.
             if (tools.isNotEmpty()) item { SectionLabel("LightOS tools") }
