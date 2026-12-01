@@ -82,7 +82,7 @@ import com.lightos.iv.design.ToolFrame
 import com.lightos.iv.design.movesWhen
 import com.lightos.iv.design.onAmount
 import com.lightos.iv.design.pressable
-import com.lightos.iv.design.timeText
+import com.lightos.iv.design.TimeText
 import com.lightos.iv.home.OptionPillRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -232,8 +232,8 @@ fun FocusScreen(vm: LightOsViewModel) {
         ) {
             val shown = if (focus.running) focus.remainingMs else minutes * 60_000L
             val totalSec = (shown + 999) / 1000
-            LText(
-                timeText("%d:%02d".format(totalSec / 60, totalSec % 60), airy = false), t.timer, maxLines = 1,
+            TimeText(
+                "%d:%02d".format(totalSec / 60, totalSec % 60), t.timer,
                 color = if (focus.running) p.ink else p.inkSoft,
                 // Figures of one width leave room before the first. Only the drawing moves.
                 modifier = Modifier.graphicsLayer { translationX = t.timer.fontSize.toPx() * -0.09f },
@@ -523,10 +523,11 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDat
         ) { Row(Modifier.fillMaxWidth()) {
             // The ring fills and gains a check when the ritual is done. A dot would read as a choice.
             // It belongs to the name, so it's centered on the name's first line.
-            val density = LocalDensity.current
-            val larger = density.fontScale.coerceIn(1f, 2f) - 1f
-            val line1 = with(density) { Light.type.item.lineHeight.toDp() }
-            Box(Modifier.heightIn(min = line1), contentAlignment = Alignment.Center) { Box(
+            val larger = LocalDensity.current.fontScale.coerceIn(1f, 2f) - 1f
+            Box(contentAlignment = Alignment.Center) {
+                // An unseen character is exactly one line tall, however Android scales the text.
+                LText("\u200B", Light.type.item, modifier = Modifier.clearAndSetSemantics { })
+                Box(
                 Modifier
                     .size(24.dp + 8.dp * larger)
                     .drawBehind {

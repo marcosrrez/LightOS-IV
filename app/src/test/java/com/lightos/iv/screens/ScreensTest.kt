@@ -1048,6 +1048,20 @@ class ScreensTest {
         asking.cancel()
     }
 
+    @Test fun aRaisedColonMovesNothing() = open {
+        val density = app.resources.displayMetrics.density
+        val time = compose.onAllNodesWithText(":", substring = true).onFirst().fetchSemanticsNode().boundsInRoot
+        assertEquals("The clock's line", 64f, time.height / density, 1f)
+        assertEquals("Its top margin", 24f, time.top / density, 1f)
+    }
+
+    @Test fun ringsSitBesideTheirNames() = open(fontScale = 2f, rituals = sampleRituals().takeLast(1)) {
+        vm.open(Screen.Today)
+        compose.waitForIdle()
+        compose.onNodeWithText("Stretch").performScrollTo()
+        shot("ritual-ring-200")
+    }
+
     @Test fun dotsStayBesideTheWords() = open {
         HomePlacement.entries.forEach { place ->
             vm.setHomePlacement(place)

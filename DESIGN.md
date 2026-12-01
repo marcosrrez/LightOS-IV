@@ -93,8 +93,8 @@ Two families, bundled in the APK (never loaded from the network):
   sentence, online answers and Pause first. Never settings or controls.
 
 There is no monospace face. Only the Focus timer and its countdown (`timer`, `captionCount`)
-use tabular figures (`tnum`), so digits don't jitter. A time's colon is raised 0.115em to sit
-midway, with 0.02em more room beside it on home. The timer is drawn 0.09em to the left, so it
+use tabular figures (`tnum`), so digits don't jitter. A time's colon is drawn 0.115em higher to sit
+midway, without changing its line (`TimeText`), with 0.02em more room beside it on home. The timer is drawn 0.09em to the left, so it
 lines up with its label. The home clock changes once a
 minute, so it uses natural figures, which are better spaced; `timer` is its tabular twin.
 

@@ -86,7 +86,7 @@ import com.lightos.iv.design.TextAction
 import com.lightos.iv.design.rememberLayerState
 import com.lightos.iv.design.movesWhen
 import com.lightos.iv.design.pressable
-import com.lightos.iv.design.timeText
+import com.lightos.iv.design.TimeText
 import com.lightos.iv.design.rememberHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -614,8 +614,8 @@ private fun Clock(
 
     Column(Modifier.movesWhen(horizontalAlign), horizontalAlignment = horizontalAlign) {
         if (layout.showClock) {
-            LText(
-                timeText(time, airy = true), t.clock, maxLines = 1,
+            TimeText(
+                time, t.clock, airy = true,
                 modifier = Modifier.movesWhen(horizontalAlign).pressable(origin = origin, onClick = onShowAlarms),
             )
         }

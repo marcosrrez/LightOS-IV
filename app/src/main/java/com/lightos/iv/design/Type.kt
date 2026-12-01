@@ -2,11 +2,7 @@ package com.lightos.iv.design
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -124,19 +120,3 @@ val DefaultType = LightType(
         fontSize = 18.sp, lineHeight = 28.sp, letterSpacing = 0.em, lineHeightStyle = Rhythm,
     ),
 )
-
-/** How far up a colon goes to sit midway between the figures: 0.115em, as a share of ascent. */
-private const val COLON_RISE = 0.1211f
-
-/**
- * A time whose colon sits level with its figures. Public Sans has no raised one of its own.
- * [airy] also gives it a little more room, for the home clock.
- */
-fun timeText(time: String, airy: Boolean): AnnotatedString = buildAnnotatedString {
-    append(time)
-    val colon = time.indexOf(':')
-    if (colon < 0) return@buildAnnotatedString
-    addStyle(SpanStyle(baselineShift = BaselineShift(COLON_RISE)), colon, colon + 1)
-    // The clock's own spacing is -0.035em. Beside the colon it's 0.02em looser.
-    if (airy) addStyle(SpanStyle(letterSpacing = (-0.015).em), (colon - 1).coerceAtLeast(0), colon + 1)
-}
