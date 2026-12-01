@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -214,7 +215,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
                     }
                     if (cfg.isReady) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextAction("Turn off assistant") { vm.turnOffAssistant() }
+                            TextAction("Turn off assistant", Modifier.offset(x = Space.s12)) { vm.turnOffAssistant() }
                         }
                     }
                 }

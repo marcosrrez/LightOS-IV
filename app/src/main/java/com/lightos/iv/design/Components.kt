@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -102,8 +103,19 @@ fun LText(
     color: Color = Light.palette.ink,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Ellipsis,
+) = LText(AnnotatedString(text), style, modifier, color, maxLines, overflow)
+
+@Composable
+fun LText(
+    text: AnnotatedString,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Light.palette.ink,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {
-    val shadow = Light.palette.textShadow
+    val density = LocalDensity.current.density
+    val shadow = Light.palette.textShadow?.let { it.copy(offset = it.offset * density, blurRadius = it.blurRadius * density) }
     BasicText(
         text = text,
         modifier = modifier,
@@ -328,7 +340,7 @@ fun PrimaryAction(text: String, modifier: Modifier = Modifier, color: Color = Li
             .padding(horizontal = Space.s24),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(text, style = Light.type.label.merge(TextStyle(color = if (p.isLight) p.raised else Color.Black)), maxLines = 1)
+        BasicText(text, style = Light.type.label.merge(TextStyle(color = p.onInk)), maxLines = 1)
     }
 }
 
@@ -405,13 +417,18 @@ fun <T : Any> SheetHost(
     onDismiss: () -> Unit,
     /** False when what's behind is what's being changed. */
     dims: (T) -> Boolean = { true },
+    /** Given how far this covers what's behind, 0 to 1, to read while drawing. */
+    onCover: (() -> Float) -> Unit = {},
     content: @Composable ColumnScope.(T) -> Unit,
 ) {
     var last by remember { mutableStateOf(item) }
     if (item != null) last = item
     val current by rememberUpdatedState(item)
     val state = rememberLayerState()
+    val covering by rememberUpdatedState(last?.let(dims) == true)
+    val cover = remember(state) { { if (covering) state.progress.coerceIn(0f, 1f) else 0f } }
     SideEffect {
+        onCover(cover)
         state.commitOnRelease = true
         state.onDismiss = onDismiss
         state.canReopen = { current != null }

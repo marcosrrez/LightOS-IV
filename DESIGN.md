@@ -17,7 +17,8 @@ them is a bug.
    in the same frame. The assistant handles only what needs reasoning, and says when it is
    thinking.
 4. **One thumb.** Everything you touch often lives in the lower 60% of the screen. The top
-   is for reading (time, date, status), not for tapping.
+   is for reading (time, date, status). Tapping the time or date is only a shortcut: Today
+   always has a lower way in.
 5. **Physically honest.** Anything you drag follows your finger 1:1 and settles with a
    spring that keeps your release velocity. Nothing teleports. Every gesture can be
    abandoned halfway.
@@ -55,7 +56,9 @@ A surface is a complete palette. Components never use literal colors; they read 
 | `press` | Overlay while a control is held. |
 | `scrim` | Behind sheets. |
 | `signal` | The single accent. Only for *live* state: a running timer, the assistant working, a listening microphone. Never decorative. |
-| `danger` | The button that confirms a delete, and errors. |
+| `danger` | Only the button that confirms a delete. First steps, warnings and errors are `ink`. |
+| `onInk` | Text and marks on anything filled with `ink` or `danger`: `ground`, or `raised` on Glass. |
+| `drawer` | Behind the app list: `ground`, or black at 62% on Glass. |
 
 ### The five surfaces
 
@@ -69,7 +72,7 @@ A surface is a complete palette. Components never use literal colors; they read 
 
 `rule` is `ink` at 12%; `press` is `ink` at 8%; `scrim` is ground-tinted at 60% (black at
 60% on dark surfaces, `#2A2416` at 35% on Paper and Amber), so a sheet never drops a black
-curtain over cream.
+curtain over cream. On Paper and Amber what's behind also fades to 60% with the sheet.
 
 All pairs are verified: `ink` ≥ 13:1, `inkSoft` ≥ 7:1, `inkFaint` ≥ 4.5:1 and `signal` ≥ 5:1 on
 `ground` in every solid surface. `inkSoft` and `inkFaint` hold on `raised` too. Glass is checked
@@ -86,10 +89,13 @@ behind a sheet or the command panel shows through its text.
 Two families, bundled in the APK (never loaded from the network):
 
 - **Public Sans** (variable, 100–900): everything in the interface.
-- **Newsreader** (variable, optical size): reading only, in notes and the Today greeting.
+- **Newsreader** (variable, optical size): reading and key moments: notes, Today's greeting and
+  sentence, online answers and Pause first. Never settings or controls.
 
-There is no monospace face. Numbers that change in place (clock, timer, counts) use Public
-Sans with tabular figures (`tnum`) so digits don't jitter. The home clock changes once a
+There is no monospace face. Only the Focus timer and its countdown (`timer`, `captionCount`)
+use tabular figures (`tnum`), so digits don't jitter. A time's colon is raised 0.115em to sit
+midway, with 0.02em more room beside it on home. The timer is drawn 0.09em to the left, so it
+lines up with its label. The home clock changes once a
 minute, so it uses natural figures, which are better spaced; `timer` is its tabular twin.
 
 ### Scale
@@ -102,7 +108,7 @@ minute, so it uses natural figures, which are better spaced; `timer` is its tabu
 | `item` | Sans 400 | 19 / 26 | −0.01em | Drawer rows, list rows. |
 | `body` | Sans 400 | 16 / 24 | −0.005em | Running text, assistant replies. |
 | `label` | Sans 500 | 14 / 20 | 0 | Actions, field text, metadata. |
-| `caption` | Sans 400, tnum | 12.5 / 16 | +0.01em | Dates, timestamps, hints. |
+| `caption` (`captionCount`: tnum) | Sans 400 | 12.5 / 16 | +0.01em | Dates, timestamps, hints. |
 | `display` | Newsreader 400, opsz 48 | 36 / 42 | −0.01em | Today greeting. |
 | `reading` | Newsreader 400, opsz 16 | 18 / 28 | 0 | Note bodies. |
 
@@ -128,7 +134,7 @@ Rules:
 | `gutter` | 28dp | Side margin on home and drawer. |
 | `gutterTool` | 24dp | Side margin on tool screens. |
 | `rowHeight` | 56dp | Minimum tap row (home words, drawer rows, actions). |
-| `wordGap` | 4dp | Extra space between home words (on top of the 56dp row). |
+| `wordGap` | 4dp | Space between home words, inside the 56dp row. |
 
 **Shape:** only two radii.
 - `sheet`: 28dp, top corners of bottom sheets.
@@ -290,6 +296,8 @@ rituals, and their latest note.
   the event ends it has its own action beside the event: **Join** for a meeting, **Open**
   for anything else.
 - The greeting is the title; there is no "Today" above it.
+- A ritual's ring is centered on the first line of its name. From 100% to 200% text it grows
+  from 24dp to 32dp, and its dots from 8dp to 12dp.
 - Rituals are only ever the owner's own, up to seven. Each is one small thing, about two
   minutes, and can name what it follows ("After I pour my coffee") and who it's helping
   the owner become ("a reader"). Tap fills the ring and adds a check, which clear
@@ -305,11 +313,11 @@ rituals, and their latest note.
 
 | Component | Spec |
 |---|---|
-| **Word** | `word` type, 56dp row spanning the full width, left-aligned text. Press per §5. Long-press = Hold haptic + sheet. |
+| **Word** | `word` type, 56dp row spanning the full width, aligned left, center or right. Press per §5. Long-press = Hold haptic + sheet. |
 | **Row** | `item` type, optional `caption` secondary line, 56dp min. Titles wrap to two lines and captions are never cut. Full-width press overlay (`press`), no ripple. Every title that can be used is `ink`, switched off or not; only an unavailable row is `inkFaint`, says why, and is announced as disabled. Trailing text goes on its own line when it would leave the words under 60% of the width. It is `ink` when it's a separate thing to do ("Allow"), `inkSoft` when it's a state ("Allowed") or only says what the row does ("Show"). |
 | **Action** | Text action: `label` (`body` in a word's actions), `ink`. Primary action: `label` on a `pill` filled with `ink`, text `ground`, 48dp tall. One primary per sheet at most. |
 | **Field** | No box. `label` text on a single `rule` underline that becomes `ink` while focused. Placeholder in `inkFaint`. In a form, a `caption` label above always shows. |
-| **Sheet** | `raised`, `sheet` radius, drag to dismiss, `scrim` behind, closes on back. Content padding 24dp, 16dp between rows. |
+| **Sheet** | `raised`, `sheet` radius, drag to dismiss, `scrim` behind, closes on back. Content padding 24dp, 4dp between rows. Cancel is `inkSoft`, 8dp before the main action and centered with it. |
 | **Whisper** | What just happened ("Saved") or went wrong. `caption`, `inkSoft`, on a plain strip of the surface it's over (`raised` over tools, so it isn't read as part of them, and always on Glass) with 12dp padding and no shadow. It sits above the command line, the keyboard, or Search's field and matches. With a sheet, a confirmation or Pause first open it moves to the top, so it never covers what's being decided. Success stays 2.4s, everything else at least 5s, and both last longer if Android is set to allow more time to read. A failed save or export stays until it's over or **Dismiss** is tapped. Screen readers announce each one. |
 | **Confirm** | A sheet: title says the action ("Call 555 0134?"), body shows any message verbatim and says when LightOS can't check whose number it is. Grouping a number never changes the one used. Titles are never cut, primary action names the verb ("Call"), secondary is "Cancel". Deleting a note or ritual shows it in full, says what else goes, and fills the verb with `danger`. Only one is open at a time, and the next waits 0.6s, so a second tap never answers another. |
 | **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. At rest a capital is never taller than 75% of its letter's space. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything. Nothing shows, ticks or is consumed until 8dp of mostly vertical movement or, on home, a thumb resting for 120ms. In the drawer a tap works too. Android's back gesture always wins. |
@@ -355,6 +363,9 @@ index, search, pickers, Pause first, messages and new words. It's listed beside 
 copy, under its plain name, and both names find it. A name the owner chose is never changed.
 
 ### Home always fits
+
+Page dots sit beside the middle of a full page of words, even when the page is short. Until
+the first words are known, home shows none, and doesn't ask for one.
 
 Home keeps room for the system bars, the clock and, always, the Focus line. Rows shrink
 together from 56dp to no less than 48dp (more if the text needs it). Then a page holds fewer

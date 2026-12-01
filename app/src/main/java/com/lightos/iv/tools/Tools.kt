@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -81,6 +82,7 @@ import com.lightos.iv.design.ToolFrame
 import com.lightos.iv.design.movesWhen
 import com.lightos.iv.design.onAmount
 import com.lightos.iv.design.pressable
+import com.lightos.iv.design.timeText
 import com.lightos.iv.home.OptionPillRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -131,7 +133,7 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
     ToolFrame("Notes") {
         problem?.let {
             LText(
-                it.message, t.body, color = p.danger,
+                it.message, t.body,
                 modifier = Modifier.padding(horizontal = Space.gutterTool).padding(bottom = Space.s16),
             )
         }
@@ -153,7 +155,7 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (editing != null) {
-                        TextAction("Delete") { vm.askToDeleteNote(draft) { keep(NoteDraft()) } }
+                        TextAction("Delete", Modifier.offset(x = -Space.s12)) { vm.askToDeleteNote(draft) { keep(NoteDraft()) } }
                         Spacer(Modifier.weight(1f))
                     }
                     TextAction("Cancel", color = p.inkSoft) { keep(NoteDraft()) }
@@ -231,8 +233,10 @@ fun FocusScreen(vm: LightOsViewModel) {
             val shown = if (focus.running) focus.remainingMs else minutes * 60_000L
             val totalSec = (shown + 999) / 1000
             LText(
-                "%d:%02d".format(totalSec / 60, totalSec % 60), t.timer, maxLines = 1,
+                timeText("%d:%02d".format(totalSec / 60, totalSec % 60), airy = false), t.timer, maxLines = 1,
                 color = if (focus.running) p.ink else p.inkSoft,
+                // Figures of one width leave room before the first. Only the drawing moves.
+                modifier = Modifier.graphicsLayer { translationX = t.timer.fontSize.toPx() * -0.09f },
             )
             LText(
                 when {
@@ -366,7 +370,7 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
 
                     if (focus.running) {
                         LText(
-                            "Focus · ${focus.remainingMinutes} min left", t.caption, color = p.signal,
+                            "Focus · ${focus.remainingMinutes} min left", t.captionCount, color = p.signal,
                             modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
                         )
                     }
@@ -516,11 +520,15 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDat
                 }
                 .padding(horizontal = Space.gutterTool, vertical = Space.s8),
             verticalAlignment = Alignment.CenterVertically,
-        ) {
+        ) { Row(Modifier.fillMaxWidth()) {
             // The ring fills and gains a check when the ritual is done. A dot would read as a choice.
-            Box(
+            // It belongs to the name, so it's centered on the name's first line.
+            val density = LocalDensity.current
+            val larger = density.fontScale.coerceIn(1f, 2f) - 1f
+            val line1 = with(density) { Light.type.item.lineHeight.toDp() }
+            Box(Modifier.heightIn(min = line1), contentAlignment = Alignment.Center) { Box(
                 Modifier
-                    .size(24.dp)
+                    .size(24.dp + 8.dp * larger)
                     .drawBehind {
                         val line = 1.5.dp.toPx()
                         // It fills from the center, then the check is drawn.
@@ -543,12 +551,12 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDat
                                 getSegment(0f, length * drawn, check, true)
                             }
                             drawPath(
-                                check, if (p.isLight) p.raised else Color.Black,
+                                check, p.onInk,
                                 style = Stroke(line * 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                             )
                         }
                     },
-            )
+            ) }
             Spacer(Modifier.size(Space.s16))
             Column(Modifier.weight(1f)) {
                 LText(ritual.title, Light.type.item, color = if (done) p.inkSoft else p.ink, maxLines = 2)
@@ -564,7 +572,7 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDat
                 if (ritual.canPickUp(today)) LText("Pick it back up today", Light.type.caption)
                 WeekDots(ritual.week(today))
             }
-        }
+        } }
     } }
 
     if (rituals.size < MAX_RITUALS) {
@@ -576,6 +584,7 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDat
 @Composable
 private fun WeekDots(week: List<Pair<LocalDate, Boolean>>) {
     if (week.none { it.second }) return
+    val dot = 8.dp + 4.dp * (LocalDensity.current.fontScale.coerceIn(1f, 2f) - 1f)
     val p = Light.palette
     val spoken = week.filter { it.second }.joinToString(", ") { (date, _) ->
         date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
@@ -588,7 +597,7 @@ private fun WeekDots(week: List<Pair<LocalDate, Boolean>>) {
     ) {
         week.forEach { (_, done) ->
             Box(
-                Modifier.size(Space.s8).drawBehind {
+                Modifier.size(dot).drawBehind {
                     val line = 1.25.dp.toPx()
                     if (done) drawCircle(p.inkSoft)
                     else drawCircle(p.inkFaint, radius = (size.minDimension - line) / 2f, style = Stroke(line))

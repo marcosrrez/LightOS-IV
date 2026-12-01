@@ -1048,6 +1048,74 @@ class ScreensTest {
         asking.cancel()
     }
 
+    @Test fun dotsStayBesideTheWords() = open {
+        HomePlacement.entries.forEach { place ->
+            vm.setHomePlacement(place)
+            compose.waitForIdle()
+            val words = vm.slots.value.take(7).map {
+                compose.onAllNodesWithText(it.label).onFirst().fetchSemanticsNode().boundsInRoot
+            }
+            val middle = (words.first().top + words.last().bottom) / 2
+            val dots = compose.onNodeWithContentDescription("Page 1 of 2").fetchSemanticsNode().boundsInRoot
+            assertEquals(place.label, middle, dots.center.y, 2f * app.resources.displayMetrics.density)
+            shot("home-${place.key}")
+        }
+    }
+
+    @Test fun everyAlignment() = open {
+        HomeAlign.entries.forEach {
+            vm.setHomeAlign(it)
+            vm.startFocus(25)
+            vm.dismissWhisper()
+            shot("home-align-${it.key}")
+        }
+        vm.stopFocus()
+    }
+
+    @Test fun homeNeverAsksForAWordTooSoon() = open(words = emptyList()) {
+        compose.onNodeWithText("Choose your first word").assertIsDisplayed()
+        @Suppress("UNCHECKED_CAST")
+        val slots = app.settingsRepo.javaClass.getDeclaredField("_slots").apply { isAccessible = true }
+            .get(app.settingsRepo) as MutableStateFlow<List<HomeSlot>?>
+        slots.value = null
+        shot("home-not-known-yet")
+        compose.onAllNodesWithText("Choose your first word").assertCountEquals(0)
+    }
+
+    @Test fun todayOpensByItself() = open {
+        vm.setAutoReport(true)
+        vm.onShown()
+        vm.onReady()
+        shot("today-by-itself")
+        compose.onNodeWithText("Continue").assertIsDisplayed()
+    }
+
+    @Test fun everyFocusLength() = open {
+        vm.open(Screen.Focus)
+        compose.waitForIdle()
+        listOf("15", "45", "60").forEach {
+            compose.onNodeWithText(it).performClick()
+            shot("focus-$it")
+        }
+    }
+
+    @Test fun sheetsOnEverySurface() = open {
+        Surface.entries.forEach {
+            vm.setSurface(it)
+            vm.openSheet(Sheet.HomeMenu)
+            shot("sheet-home-${it.key}")
+        }
+    }
+
+    @Test fun drawerAndSettingsOnGlass() = open(surface = Surface.Glass) {
+        vm.open(Screen.Settings)
+        shot("settings-glass")
+        vm.goHome(instant = true)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("All apps").performSemanticsAction(SemanticsActions.OnClick)
+        shot("drawer-glass")
+    }
+
     @Test fun bothCopiesOfAnAppAreToldApart() {
         val work = AppEntry("Gmail", "test.gmail", "Main", userSerial = 10, profileName = "Work Gmail")
         val own = APPS.single { it.name == "Gmail" }

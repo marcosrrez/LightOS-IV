@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -66,6 +67,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
@@ -84,6 +86,7 @@ import com.lightos.iv.design.TextAction
 import com.lightos.iv.design.rememberLayerState
 import com.lightos.iv.design.movesWhen
 import com.lightos.iv.design.pressable
+import com.lightos.iv.design.timeText
 import com.lightos.iv.design.rememberHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -205,7 +208,6 @@ fun HomeLayer(
             },
     ) {
         key(resets) { HomeContent(vm, pages) }
-        if (pages.last > 0) PageDots(pages, pages.last + 1, Modifier.align(Alignment.CenterEnd))
     }
 
     LayerBack(drawer)
@@ -295,6 +297,7 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
             val least = with(density) { maxOf(Space.action, t.word.lineHeight.toDp() + Space.wordGap) }
             val fit = fitWords(maxHeight - kept, least)
 
+            val wordsKnown by vm.wordsKnown.collectAsState()
             val paged = remember(slots, fit.perPage) { slots.withIndex().chunked(fit.perPage) }
             SideEffect {
                 pages.setCount(paged.size)
@@ -311,6 +314,22 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
             val editing = (sheet as? Sheet.Word)?.index
             LaunchedEffect(editing) {
                 if (editing != null) pages.settleTo(editing / fit.perPage)
+            }
+
+            if (pages.last > 0) {
+                // Beside the middle of a full page, so they don't move when a page is short.
+                val block = fit.row * fit.perPage
+                val above = (maxHeight - block).coerceAtLeast(0.dp) *
+                    layout.placement.run { topWeight / (topWeight + bottomWeight) }
+                val count = pages.last + 1
+                PageDots(
+                    pages, count,
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        // Out past home's margin, to the edge of the screen.
+                        .offset(x = Space.gutter, y = above + block / 2 - DOT_STEP * count / 2)
+                        .movesWhen(layout.placement),
+                )
             }
 
             Pages(pages, Modifier.fillMaxSize()) {
@@ -332,7 +351,7 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
                                 )
                             }
                         }
-                        if (words.isEmpty()) {
+                        if (words.isEmpty() && wordsKnown) {
                             LText(
                                 "Choose your first word", t.title,
                                 modifier = Modifier
@@ -403,6 +422,8 @@ private fun Pages(pages: HomePages, modifier: Modifier, content: @Composable () 
     }
 }
 
+private val DOT_STEP = 18.dp
+
 /** Light Phone-style dots on the right edge: one per page, filled for the page you're on. */
 @Composable
 private fun PageDots(pages: HomePages, count: Int, modifier: Modifier) {
@@ -410,7 +431,7 @@ private fun PageDots(pages: HomePages, count: Int, modifier: Modifier) {
     Box(
         modifier
             .padding(end = 12.dp)
-            .size(width = 8.dp, height = 18.dp * count)
+            .size(width = 8.dp, height = DOT_STEP * count)
             .semantics {
                 contentDescription = "Page ${pages.anchor + 1} of $count"
                 customActions = listOf(
@@ -594,7 +615,7 @@ private fun Clock(
     Column(Modifier.movesWhen(horizontalAlign), horizontalAlignment = horizontalAlign) {
         if (layout.showClock) {
             LText(
-                time, t.clock, maxLines = 1,
+                timeText(time, airy = true), t.clock, maxLines = 1,
                 modifier = Modifier.movesWhen(horizontalAlign).pressable(origin = origin, onClick = onShowAlarms),
             )
         }
@@ -612,7 +633,7 @@ private fun Clock(
         }
         if (focusMinutes != null) {
             LText(
-                "Focus · $focusMinutes min left", t.caption, color = p.signal, maxLines = 1,
+                "Focus · $focusMinutes min left", t.captionCount, color = p.signal, maxLines = 1,
                 modifier = Modifier
                     .movesWhen(horizontalAlign)
                     .padding(top = if (layout.showClock || layout.showDate) Space.s8 else 0.dp)

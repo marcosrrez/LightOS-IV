@@ -82,7 +82,7 @@ import com.lightos.iv.design.paletteFor
 import com.lightos.iv.design.pressable
 
 @Composable
-fun SheetLayer(vm: LightOsViewModel) {
+fun SheetLayer(vm: LightOsViewModel, onCover: (() -> Float) -> Unit) {
     val sheet by vm.sheet.collectAsState()
     val resets by vm.resets.collectAsState()
 
@@ -92,6 +92,7 @@ fun SheetLayer(vm: LightOsViewModel) {
         onDismiss = vm::closeSheet,
         // The words being arranged stay bright.
         dims = { it != Sheet.ArrangeWords },
+        onCover = onCover,
     ) { s ->
         when (s) {
             Sheet.HomeMenu -> SheetScroll { HomeMenu(vm) }
@@ -130,7 +131,7 @@ fun SheetLayer(vm: LightOsViewModel) {
                 }
                 PauseRow(vm, s.app.packageName)
                 LRow("App info", onClick = { vm.closeSheet(); vm.appInfo(s.app) })
-                LRow("Uninstall", titleColor = Light.palette.danger, onClick = { vm.closeSheet(); vm.uninstall(s.app) })
+                LRow("Uninstall", onClick = { vm.closeSheet(); vm.uninstall(s.app) })
             }
         }
     } }
@@ -516,12 +517,17 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
                 style = Light.type.item, focusRequester = fr,
                 onSubmit = ::rename,
             )
-            Row(Modifier.fillMaxWidth().padding(top = Space.s12), horizontalArrangement = Arrangement.End) {
-                TextAction("Cancel") {
+            Row(
+                Modifier.fillMaxWidth().padding(top = Space.s12),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextAction("Cancel", color = Light.palette.inkSoft) {
                     vm.forms = vm.forms.copy(rename = null)
                     name = slot.label
                     renaming = false
                 }
+                Spacer(Modifier.size(Space.s8))
                 PrimaryAction("Save") { rename() }
             }
         }
@@ -537,7 +543,7 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
         // Both always keep their place, so a second tap never undoes the first.
         LRow("Move up", enabled = index > 0, onClick = { move(-1) })
         LRow("Move down", enabled = index < slots.lastIndex, onClick = { move(1) })
-        LRow("Remove from home", titleColor = Light.palette.danger, onClick = { vm.removeSlot(index); vm.closeSheet() })
+        LRow("Remove from home", onClick = { vm.removeSlot(index); vm.closeSheet() })
     }
 }
 
@@ -583,9 +589,9 @@ private fun PickSlot(vm: LightOsViewModel, index: Int?) {
 
 /** Calls, texts and other irreversible actions: everything shown verbatim, verb on the button. */
 @Composable
-fun ConfirmSheet(vm: LightOsViewModel) {
+fun ConfirmSheet(vm: LightOsViewModel, onCover: (() -> Float) -> Unit) {
     val req by vm.confirm.collectAsState()
-    SheetHost(item = req, onDismiss = { vm.respondConfirmation(false) }) { r ->
+    SheetHost(item = req, onDismiss = { vm.respondConfirmation(false) }, onCover = onCover) { r ->
         SheetTitle(r.title)
         LText(
             r.body, Light.type.body,
@@ -606,7 +612,7 @@ fun ConfirmSheet(vm: LightOsViewModel) {
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextAction("Cancel") { vm.respondConfirmation(false) }
+            TextAction("Cancel", color = Light.palette.inkSoft) { vm.respondConfirmation(false) }
             Spacer(Modifier.size(Space.s8))
             PrimaryAction(r.verb, color = if (r.danger) Light.palette.danger else Light.palette.ink) { vm.respondConfirmation(true) }
         }

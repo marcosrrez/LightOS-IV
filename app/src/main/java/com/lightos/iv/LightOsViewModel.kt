@@ -150,6 +150,11 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         .map { it.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, settingsRepo.slots.value.orEmpty())
 
+    /** False until the saved or first words are known, so home never asks for one too soon. */
+    val wordsKnown: StateFlow<Boolean> = settingsRepo.slots
+        .map { it != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, settingsRepo.slots.value != null)
+
     // ---- Layers ----------------------------------------------------------------------
     private val stack = MutableStateFlow(listOf(Screen.Home))
     private val _screen = MutableStateFlow(Screen.Home)

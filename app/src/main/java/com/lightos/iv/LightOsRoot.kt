@@ -17,10 +17,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +70,8 @@ fun LightOsRoot(vm: LightOsViewModel) {
     val sheet by vm.sheet.collectAsState()
     val confirm by vm.confirm.collectAsState()
     val above = sheet != null || confirm != null || pauseRequest != null
+    var sheetCover by remember { mutableStateOf({ 0f }) }
+    var confirmCover by remember { mutableStateOf({ 0f }) }
     var searchHeight by remember { mutableIntStateOf(0) }
     val whisperLift = when {
         commandOpen -> with(density) { searchHeight.toDp() }
@@ -118,27 +122,35 @@ fun LightOsRoot(vm: LightOsViewModel) {
     // The window shows the wallpaper. Every surface paints its ground over it: solid ones
     // cover it completely, and Glass dims it.
     Box(Modifier.fillMaxSize().background(Light.palette.ground)) {
-        HomeLayer(vm, drawer, index, pages, cover = { maxOf(tool.progress, command.progress, pause.progress) })
+        // A light scrim leaves dark words nearly as strong as the sheet's, so they fade too.
+        val fades = Light.palette.isLight
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = if (fades) 1f - 0.4f * maxOf(sheetCover(), confirmCover()) else 1f
+            },
+        ) {
+            HomeLayer(vm, drawer, index, pages, cover = { maxOf(tool.progress, command.progress, pause.progress) })
 
-        LayerHost(
-            item = screen.takeIf { it != Screen.Home },
-            state = tool,
-            color = Light.palette.ground,
-            onDismiss = vm::popScreen,
-            instant = vm::takeOpenInstantly,
-        ) { shown ->
-            when (shown) {
-                Screen.Notes -> NotesScreen(vm, tool)
-                Screen.Focus -> FocusScreen(vm)
-                Screen.Today -> TodayScreen(vm, tool)
-                Screen.Settings -> SettingsScreen(vm)
-                Screen.Home -> Unit
+            LayerHost(
+                item = screen.takeIf { it != Screen.Home },
+                state = tool,
+                color = Light.palette.ground,
+                onDismiss = vm::popScreen,
+                instant = vm::takeOpenInstantly,
+            ) { shown ->
+                when (shown) {
+                    Screen.Notes -> NotesScreen(vm, tool)
+                    Screen.Focus -> FocusScreen(vm)
+                    Screen.Today -> TodayScreen(vm, tool)
+                    Screen.Settings -> SettingsScreen(vm)
+                    Screen.Home -> Unit
+                }
             }
-        }
 
-        CommandPanel(vm, command, onFieldHeight = { searchHeight = it })
-        SheetLayer(vm)
-        ConfirmSheet(vm)
+            CommandPanel(vm, command, onFieldHeight = { searchHeight = it })
+        }
+        SheetLayer(vm, onCover = { sheetCover = it })
+        ConfirmSheet(vm, onCover = { confirmCover = it })
 
         // Raised is solid on every surface, so nothing behind shows through, even on Glass.
         LayerHost(item = pauseRequest, state = pause, color = Light.palette.raised, onDismiss = vm::dismissPause) { request ->

@@ -35,10 +35,17 @@ data class Palette(
     val danger: Color,
     val scrim: Color,
     val isLight: Boolean,
+    /** In dp, so it's the same size on every phone. [LText] scales it. */
     val textShadow: Shadow? = null,
 ) {
     val rule: Color get() = ink.copy(alpha = 0.12f)
     val press: Color get() = ink.copy(alpha = 0.08f)
+
+    /** On anything filled with ink. Glass's ground is clear, so there it's raised. */
+    val onInk: Color get() = if (surface == Surface.Glass) raised else ground
+
+    /** Behind the app list. On Glass it dims home's own ground a little further. */
+    val drawer: Color get() = if (surface == Surface.Glass) Color.Black.copy(alpha = 0.62f) else ground
 }
 
 /** Glass has no ground of its own to show, so its swatch suggests a dimmed wallpaper. */
@@ -73,7 +80,7 @@ fun paletteFor(surface: Surface): Palette = when (surface) {
         danger = Color(0xFFFFCFC9),
         scrim = DarkScrim,
         isLight = false,
-        textShadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 6f),
+        textShadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 3f),
     )
     Surface.Paper -> Palette(
         surface = surface,

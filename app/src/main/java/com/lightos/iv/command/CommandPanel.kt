@@ -388,10 +388,11 @@ private fun AnswerView(state: AnswerState, modifier: Modifier, onSource: (String
         modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = Space.gutter, vertical = Space.s24),
+            // Close brings its own padding, so it ends level with Ask again.
+            .padding(start = Space.gutter, end = Space.s12, top = Space.s24, bottom = Space.s24),
         verticalArrangement = Arrangement.Bottom,
     ) {
-        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        Column(Modifier.padding(end = Space.gutter - Space.s12).semantics { liveRegion = LiveRegionMode.Polite }) {
             if (answer == null) {
                 Thinking("Looking it up")
             } else {
