@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
@@ -267,7 +268,10 @@ private fun CommandField(
                         // Read aloud from its row above, not twice.
                         modifier = Modifier
                             .clearAndSetSemantics { }
-                            .drawWithContent { if (fits) drawContent() },
+                            .drawWithContent {
+                                // Starts just past the cursor, which would otherwise cover its first letter.
+                                if (fits) translate(left = 2.dp.toPx()) { this@drawWithContent.drawContent() }
+                            },
                     )
                 }
                 inner()

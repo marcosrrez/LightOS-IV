@@ -33,9 +33,13 @@ private fun serif(weight: Int, opticalSize: Float) = Font(
     ),
 )
 
-val PublicSans = FontFamily(sans(300), sans(400), sans(500))
-val NewsreaderDisplay = FontFamily(serif(400, 48f))
-val NewsreaderText = FontFamily(serif(400, 16f), serif(500, 16f))
+/**
+ * Styles only ask for 300, 400 and 500. Android's bold text setting adds 300 to each, and
+ * without a real 600, 700 and 800 here it would smear a lighter weight to fake them.
+ */
+val PublicSans = FontFamily(sans(300), sans(400), sans(500), sans(600), sans(700), sans(800))
+val NewsreaderDisplay = FontFamily(serif(400, 48f), serif(700, 48f))
+val NewsreaderText = FontFamily(serif(400, 16f), serif(500, 16f), serif(700, 16f), serif(800, 16f))
 
 private const val TABULAR = "tnum"
 

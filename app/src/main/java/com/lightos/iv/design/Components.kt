@@ -173,13 +173,19 @@ fun LRow(
     }
 }
 
-/** Text action: a verb in `label`, ink. */
+/** Text action: a verb in ink, `label` unless it stands in for a larger word. */
 @Composable
-fun TextAction(text: String, modifier: Modifier = Modifier, color: Color = Light.palette.ink, onClick: () -> Unit) {
+fun TextAction(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Light.palette.ink,
+    style: TextStyle = Light.type.label,
+    onClick: () -> Unit,
+) {
     Box(
         modifier.heightIn(min = Space.action).pressable(onClick = onClick).padding(horizontal = Space.s12),
         contentAlignment = Alignment.Center,
-    ) { LText(text, Light.type.label, color = color, maxLines = 1) }
+    ) { LText(text, style, color = color, maxLines = 1) }
 }
 
 /** The one filled action per sheet: ink pill, ground text. */

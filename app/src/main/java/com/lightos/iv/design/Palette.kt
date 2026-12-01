@@ -2,6 +2,7 @@ package com.lightos.iv.design
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 
@@ -40,6 +41,9 @@ data class Palette(
     val press: Color get() = ink.copy(alpha = 0.08f)
 }
 
+/** Glass has no ground of its own to show, so its swatch suggests a dimmed wallpaper. */
+val GlassSwatch = Brush.linearGradient(listOf(Color(0xFF6B6B69), Color(0xFF2A2A28)))
+
 private val DarkScrim = Color.Black.copy(alpha = 0.60f)
 private val LightScrim = Color(0xFF2A2416).copy(alpha = 0.35f)
 
@@ -59,7 +63,8 @@ fun paletteFor(surface: Surface): Palette = when (surface) {
     Surface.Glass -> Palette(
         surface = surface,
         ground = Color.Black.copy(alpha = 0.40f),
-        raised = Color(0xFF141413).copy(alpha = 0.88f),
+        // Solid: home's words must never show through a sheet's own.
+        raised = Color(0xFF141413),
         ink = Color.White,
         inkSoft = Color.White.copy(alpha = 0.82f),
         inkFaint = Color.White.copy(alpha = 0.66f),

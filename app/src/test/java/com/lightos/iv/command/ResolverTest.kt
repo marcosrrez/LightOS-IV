@@ -19,6 +19,11 @@ class ResolverTest {
     @Test fun math() = assertEquals(Suggestion.Calculate("45 * 12", "540"), first("45 * 12"))
     @Test fun appPrefix() = assertEquals("Spotify", (first("spo") as Suggestion.OpenApp).app.name)
     @Test fun toolBeforeWeakApp() = assertEquals(Suggestion.OpenTool(ToolId.Notes), first("notes"))
+    @Test fun phoneSettingsComeFirst() {
+        val all = Resolver.resolve("Sett", apps + AppEntry("Settings", "com.android.settings"), true)
+        assertEquals(listOf("Settings", "LightOS settings"), all.take(2).map { it.title })
+        assertTrue(all[0] is Suggestion.OpenApp)
+    }
     @Test fun askIsAlwaysLast() {
         val all = Resolver.resolve("what's the weather", apps, true)
         assertEquals(Suggestion.Ask("what's the weather", true), all.last())

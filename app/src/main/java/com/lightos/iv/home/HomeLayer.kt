@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -469,7 +468,7 @@ private fun Word(
             )
         }
         if (swipe.visible) {
-            Row(
+            ActionRow(
                 // Clear of the edge index, whose touch strip reaches past the gutter.
                 Modifier
                     .padding(horizontal = Space.s12)
@@ -479,13 +478,32 @@ private fun Word(
                     },
             ) {
                 actions.forEach { action ->
-                    TextAction(action.label, Modifier.weight(1f, fill = false)) {
+                    TextAction(action.label, style = Light.type.body) {
                         if (open) {
                             if (action.leaves) haptics.commit() else pages.openWord = null
                             action.run()
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** A word's actions in one line. Each takes the width it needs; only the longest give way. */
+@Composable
+private fun ActionRow(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val wanted = measurables.map { it.maxIntrinsicWidth(constraints.maxHeight) }
+        val placeables = measurables.zip(shareWidth(wanted, constraints.maxWidth)) { action, width ->
+            action.measure(constraints.copy(minWidth = 0, maxWidth = width, minHeight = 0))
+        }
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(placeables.sumOf { it.width }, height) {
+            var x = 0
+            placeables.forEach {
+                it.placeRelative(x, (height - it.height) / 2)
+                x += it.width
             }
         }
     }

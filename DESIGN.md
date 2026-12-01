@@ -52,7 +52,7 @@ A surface is a complete palette. Components never use literal colors; they read 
 | Surface | ground | raised | ink | inkSoft | inkFaint | signal |
 |---|---|---|---|---|---|---|
 | **OLED** | `#000000` | `#121211` | `#F2EFE8` | `#B8B5AE` | `#858279` | `#FFB547` |
-| **Glass** | wallpaper + 40% black scrim | `#141413` @ 88% | `#FFFFFF` | `#FFFFFF` @ 82% | `#FFFFFF` @ 66% | `#FFC266` |
+| **Glass** | wallpaper + 40% black scrim | `#141413` | `#FFFFFF` | `#FFFFFF` @ 82% | `#FFFFFF` @ 66% | `#FFC266` |
 | **Paper** | `#F2F0EB` | `#FBFAF7` | `#141413` | `#4C4A46` | `#6A6761` | `#A34A07` |
 | **Amber** (night reading) | `#EFE0C0` | `#F6EAD0` | `#1F1810` | `#54452F` | `#69593F` | `#9A3E0A` |
 | **Matte** (default) | `#161615` | `#20201E` | `#E6E2D8` | `#B5B1A7` | `#8D8980` | `#E8A33D` |
@@ -66,7 +66,8 @@ All pairs are verified: `ink` ≥ 13:1, `inkSoft` ≥ 7:1, `inkFaint` ≥ 4.5:1 
 scrim (the worst common case).
 
 Glass text gets a soft shadow (`0, 1dp, 3dp, black @ 35%`) so it stays legible on any
-wallpaper. No other surface uses shadows.
+wallpaper. No other surface uses shadows. `raised` is solid on every surface, Glass included: nothing
+behind a sheet or the command panel shows through its text.
 
 ---
 
@@ -97,7 +98,8 @@ Sans with tabular figures (`tnum`) so digits don't jitter.
 Rules:
 - Sentence case everywhere. No ALL CAPS, no letter-spaced labels.
 - At most two sizes visible in any one region.
-- Weight contrast comes from 300/400/500 only; 600+ is not used.
+- Weight contrast comes from 300/400/500 only. 600–800 are bundled solely for Android's
+  bold text setting, which adds 300 to every weight; bold is always drawn, never faked.
 - Respect the system font scale; layouts must survive 1.3× without clipping.
 
 ---
@@ -196,7 +198,8 @@ Gestures on home:
   a swipe that turned a page never opens the drawer.
 - **Swipe a word right**: it slides away with the finger and up to three actions take its
   place: the app's own Android shortcuts, or what a LightOS tool can do right away. An app
-  with no shortcuts offers App info and Edit. Swipe back, tap elsewhere or go back to
+  with no shortcuts offers App info and Edit. They're set in `body`, each takes the width
+  it needs, and only the longest is shortened when they don't all fit. Swipe back, tap elsewhere or go back to
   return. Only one word shows its actions at a time.
 - **Touch the side edge** (right, or left when words are right-aligned): home recedes and
   the names under each letter appear beside the thumb. Let go to keep them, tap one to
@@ -205,7 +208,7 @@ Gestures on home:
 - **Tap "Search or ask" (or the bottom bar zone)**: the command panel opens with the keyboard.
 - **Tap the date**: Today, the daily report. **Tap the time**: your alarms.
 - **Long-press a word**: its sheet (change, rename, reorder, remove).
-- **Long-press empty space**: the home sheet (surface, customize layout & elements, add word, settings).
+- **Long-press empty space**: the home sheet (surface, layout, add a word, Today, settings).
 - **Home button**: closes everything and returns to the first page. So does coming back
   from an app.
 
@@ -236,13 +239,13 @@ rituals, and their latest note.
 |---|---|
 | **Word** | `word` type, 56dp row spanning the full width, left-aligned text. Press per §5. Long-press = Hold haptic + sheet. |
 | **Row** | `item` type, optional `caption` secondary line, 56dp min. Full-width press overlay (`press`), no ripple. |
-| **Action** | Text action: `label`, `ink`. Primary action: `label` on a `pill` filled with `ink`, text `ground`, 48dp tall. One primary per sheet at most. |
+| **Action** | Text action: `label` (`body` in a word's actions), `ink`. Primary action: `label` on a `pill` filled with `ink`, text `ground`, 48dp tall. One primary per sheet at most. |
 | **Field** | No box. `label` text on a single `rule` underline that becomes `ink` while focused. Placeholder in `inkFaint`. |
 | **Sheet** | `raised`, `sheet` radius, drag to dismiss, `scrim` behind, closes on back. Content padding 24dp, 16dp between rows. |
 | **Whisper** | Feedback after an action ("Note saved"). `caption`, `inkSoft`, sits above the command line for 1.6s then fades out. No box, no button. |
 | **Confirm** | A sheet: title says the action ("Call Mom?"), body shows the resolved number and any message verbatim, primary action names the verb ("Call"), secondary is "Cancel". |
 | **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything, and a brush of the hidden edge under 180ms is ignored. |
-| **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint` when it fits; Enter runs the best match. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. While empty, three starters fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
+| **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint`, 2dp clear of the cursor, when it fits; Enter runs the best match. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. While empty, three starters fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
 | **Search line** | "Search or ask" is the only search. In the drawer it sits where it does on home. |
 
 ---
@@ -250,6 +253,8 @@ rituals, and their latest note.
 ## 9. Voice
 
 - Plain names: "Notes", "Focus", "Today", "Maps". No brand names, no internal jargon.
+- The one exception: in search and lists, LightOS's own settings are "LightOS settings", so
+  "Settings" always means the phone's.
 - Buttons are verbs that say what happens: "Call", "Save", "Start focus".
 - Whispers confirm in past tense: "Saved", "Timer set for 25 minutes".
 - Errors say what happened and what to do: "No app matches 'spotfy'. Try the full name."

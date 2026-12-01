@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Screen
@@ -35,6 +37,7 @@ import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.MAX_HOME_WORDS
 import com.lightos.iv.data.ToolId
 import com.lightos.iv.design.Field
+import com.lightos.iv.design.GlassSwatch
 import com.lightos.iv.design.LRow
 import com.lightos.iv.design.LText
 import com.lightos.iv.design.Light
@@ -102,7 +105,7 @@ private fun HomeMenu(vm: LightOsViewModel) {
     SurfacePicker(current = surface, onPick = vm::setSurface)
     Spacer(Modifier.size(Space.s8))
     LRow(
-        "Customize layout & elements",
+        "Layout",
         detail = "${layout.align.label} · ${layout.placement.label} · ${visibleElementsSummary(layout)}",
         onClick = { vm.openSheet(Sheet.HomeCustomize) },
     )
@@ -117,13 +120,13 @@ fun visibleElementsSummary(layout: HomeLayoutConfig): String {
         if (layout.showDate) add("Date")
         if (layout.showSearch) add("Search")
     }
-    return if (parts.isEmpty()) "Pure words only" else parts.joinToString(", ")
+    return if (parts.isEmpty()) "Words only" else parts.joinToString(", ")
 }
 
 @Composable
 private fun HomeCustomizeSheet(vm: LightOsViewModel) {
     val layout by vm.homeLayout.collectAsState()
-    SheetTitle("Customize home", "Choose placement and what appears on the resting screen")
+    SheetTitle("Layout")
     HomeLayoutControls(vm, layout)
 }
 
@@ -131,45 +134,45 @@ private fun HomeCustomizeSheet(vm: LightOsViewModel) {
 fun HomeLayoutControls(vm: LightOsViewModel, layout: HomeLayoutConfig) {
     val p = Light.palette
 
-    SectionLabel("Horizontal alignment")
+    SectionLabel("Alignment")
     OptionPillRow(
         options = HomeAlign.entries.map { it to it.label },
         selected = layout.align,
         onSelect = vm::setHomeAlign,
     )
 
-    SectionLabel("Vertical placement")
+    SectionLabel("Position")
     OptionPillRow(
         options = HomePlacement.entries.map { it to it.label },
         selected = layout.placement,
         onSelect = vm::setHomePlacement,
     )
 
-    SectionLabel("Resting screen elements")
+    SectionLabel("On the home screen")
     LRow(
-        "Clock (Time)",
-        detail = "Top time display (tap to open alarms)",
+        "Time",
+        detail = "Tap it for your alarms",
         trailing = if (layout.showClock) "Shown" else "Hidden",
         titleColor = if (layout.showClock) p.ink else p.inkSoft,
         onClick = { vm.setShowClock(!layout.showClock) },
     )
     LRow(
         "Date",
-        detail = "Day and date line (tap to open Today)",
+        detail = "Tap it for Today",
         trailing = if (layout.showDate) "Shown" else "Hidden",
         titleColor = if (layout.showDate) p.ink else p.inkSoft,
         onClick = { vm.setShowDate(!layout.showDate) },
     )
     LRow(
-        "Live focus countdown",
-        detail = "Shows remaining minutes while a focus timer runs",
+        "Focus countdown",
+        detail = "Minutes left, only while a timer runs",
         trailing = if (layout.showFocus) "Shown" else "Hidden",
         titleColor = if (layout.showFocus) p.ink else p.inkSoft,
         onClick = { vm.setShowFocus(!layout.showFocus) },
     )
     LRow(
-        "“Search or ask” label",
-        detail = "Bottom prompt (bottom area stays tappable even when hidden)",
+        "Search or ask",
+        detail = "When hidden, tapping the bottom still opens it",
         trailing = if (layout.showSearch) "Shown" else "Hidden",
         titleColor = if (layout.showSearch) p.ink else p.inkSoft,
         onClick = { vm.setShowSearch(!layout.showSearch) },
@@ -231,10 +234,14 @@ fun SurfacePicker(current: Surface, onPick: (Surface) -> Unit) {
                         .size(44.dp)
                         .border(if (selected) 2.dp else 1.dp, if (selected) p.ink else p.rule, Shapes.pill)
                         .padding(4.dp)
-                        .background(if (s == Surface.Glass) sp.raised else sp.ground, Shapes.pill),
+                        .then(
+                            if (s == Surface.Glass) Modifier.background(GlassSwatch, Shapes.pill)
+                            else Modifier.background(sp.ground, Shapes.pill)
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LText("Aa", Light.type.caption, color = sp.ink)
+                    // Not LText: the current surface's shadow doesn't belong on another's swatch.
+                    BasicText("Aa", style = Light.type.caption.merge(TextStyle(color = sp.ink)))
                 }
                 LText(
                     s.label, Light.type.caption,
@@ -282,7 +289,7 @@ private fun PickSlot(vm: LightOsViewModel, index: Int?) {
     val apps by vm.apps.collectAsState()
     var query by remember { mutableStateOf("") }
     val tools = remember(query) {
-        ToolId.entries.filter { query.isBlank() || AppSearch.score(AppSearch.normalize(query), it.label) != null }
+        ToolId.entries.filter { query.isBlank() || AppSearch.score(AppSearch.normalize(query), it.listName) != null }
     }
     val ranked = remember(apps, query) { AppSearch.rank(query, apps) }
 
@@ -294,7 +301,7 @@ private fun PickSlot(vm: LightOsViewModel, index: Int?) {
         LazyColumn(Modifier.weight(1f)) {
             items(tools.size) { i ->
                 val tool = tools[i]
-                LRow(tool.label, detail = "LightOS tool", onClick = {
+                LRow(tool.listName, detail = "LightOS tool", onClick = {
                     vm.putSlot(index, HomeSlot.Tool(tool)); vm.closeSheet()
                 })
             }

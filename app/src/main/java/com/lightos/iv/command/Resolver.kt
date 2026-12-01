@@ -14,8 +14,8 @@ sealed interface Suggestion {
     }
 
     data class OpenTool(val tool: ToolId) : Suggestion {
-        override val title get() = tool.label
-        override val detail get() = "LightOS"
+        override val title get() = tool.listName
+        override val detail get() = if (tool.listName == tool.label) "LightOS" else null
     }
 
     data class StartFocus(val minutes: Int) : Suggestion {
@@ -72,7 +72,7 @@ object Resolver {
         }
 
         val q = AppSearch.normalize(raw)
-        val tools = ToolId.entries.mapNotNull { t -> AppSearch.score(q, t.label)?.let { it to t } }
+        val tools = ToolId.entries.mapNotNull { t -> AppSearch.score(q, t.listName)?.let { it to t } }
         val ranked = AppSearch.rank(raw, apps, maxApps)
         // Tools that match as well as the best app go first; weaker tool matches go after apps.
         val bestApp = ranked.firstOrNull()?.let { AppSearch.score(q, it.name) } ?: Int.MAX_VALUE

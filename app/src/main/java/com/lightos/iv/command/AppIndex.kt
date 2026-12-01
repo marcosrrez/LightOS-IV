@@ -14,7 +14,7 @@ sealed interface IndexEntry {
     }
 
     data class Tool(val tool: ToolId) : IndexEntry {
-        override val label get() = tool.label
+        override val label get() = tool.listName
         override val key get() = "tool:${tool.name}"
     }
 }

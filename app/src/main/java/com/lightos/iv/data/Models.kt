@@ -18,12 +18,16 @@ data class AppEntry(
 
 /** Built-in tools that can sit on the home screen next to apps. */
 @Serializable
-enum class ToolId(val label: String) {
+enum class ToolId(
+    val label: String,
+    /** Its name in search and lists, where an app can share the plain one. */
+    val listName: String = label,
+) {
     Notes("Notes"),
     Focus("Focus"),
     Today("Today"),
     Assistant("Assistant"),
-    Settings("Settings"),
+    Settings("Settings", listName = "LightOS settings"),
 }
 
 /** One of the home-screen words: an app or a built-in tool, with an optional custom label. */
@@ -65,7 +69,7 @@ enum class HomeAlign(val key: String, val label: String) {
 @Serializable
 enum class HomePlacement(val key: String, val label: String, val topWeight: Float, val bottomWeight: Float) {
     Top("top", "Top", 0.25f, 1.35f),
-    Center("center", "Center", 0.85f, 0.85f),
+    Center("center", "Middle", 0.85f, 0.85f),
     Lower("lower", "Lower", 1.15f, 0.42f);
 
     companion object {
