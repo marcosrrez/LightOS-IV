@@ -181,6 +181,13 @@ class ScreensTest {
         done()
     }
 
+    /** Somewhere on screen, whatever closed layers also hold it. */
+    private fun assertShown(text: String) {
+        val all = compose.onAllNodesWithText(text)
+        val shown = all.fetchSemanticsNodes().indices.any { i -> runCatching { all[i].assertIsDisplayed() }.isSuccess }
+        assertTrue("“$text” isn't on screen", shown)
+    }
+
     /** Opening LightOS itself may be on the list. */
     private fun forgetStarted() {
         while (shadowOf(app).nextStartedActivity != null) Unit
@@ -975,7 +982,7 @@ class ScreensTest {
             compose.onNode(hasSetTextAction()).performTextInput("gmail")
             shot("sheet-pick-work")
             // The closed app list names it too.
-            compose.onAllNodesWithText("Work Gmail").onLast().assertIsDisplayed()
+            assertShown("Work Gmail")
             vm.closeSheet()
             compose.waitForIdle()
             search("gmail")
