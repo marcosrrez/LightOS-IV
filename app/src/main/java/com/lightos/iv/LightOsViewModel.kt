@@ -38,6 +38,7 @@ import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.MAX_HOME_WORDS
 import com.lightos.iv.data.MAX_RITUALS
 import com.lightos.iv.data.Note
+import com.lightos.iv.data.NoteDraft
 import com.lightos.iv.data.NotesProblem
 import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.ToolId
@@ -203,6 +204,8 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         openInstantly = false
         _reporting.value = false
         if (_screen.value == screen) return
+        // A note that was only opened, not changed, isn't waiting to be finished.
+        if (screen == Screen.Notes && !notesRepo.draft.changed) notesRepo.draft = NoteDraft()
         stack.value = if (screen == Screen.Home) listOf(Screen.Home) else listOf(Screen.Home, screen)
         _screen.value = screen
     }
@@ -404,9 +407,12 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         when (slot) {
             is HomeSlot.Tool -> openTool(slot.tool)
             is HomeSlot.App -> {
-                val app = appRepo.find(slot.packageName, slot.className)
+                val app = appRepo.find(slot)
                 if (app != null) launch(app, view, bounds)
-                else {
+                else if (!appRepo.isOwn(slot.userSerial)) {
+                    // Its profile may only be turned off, so don't say it's gone.
+                    whisper("${slot.label} isn't available right now.")
+                } else {
                     val intent = appRepo.launchIntentFor(slot.packageName)
                     if (intent != null) runCatching { start(intent) }
                     else whisper("${slot.label} isn't installed anymore. Long-press to change it.")
@@ -421,7 +427,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         return when (slot) {
             is HomeSlot.Tool -> toolActions(slot.tool)
             is HomeSlot.App -> {
-                val app = appRepo.find(slot.packageName, slot.className) ?: return listOf(edit)
+                val app = appRepo.find(slot) ?: return listOf(edit)
                 val shortcuts = withContext(Dispatchers.IO) { appRepo.shortcuts(app, MAX_ACTIONS) }
                 shortcuts.map { s ->
                     WordAction(s.shortLabel?.toString().orEmpty().ifBlank { app.name }, leaves = true) {
@@ -526,6 +532,9 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             whisper(if (ok) "Notes exported" else "The export didn't finish. Don't rely on that file.")
         }
     }
+
+    /** What's being written in Notes, kept until it's saved or canceled. */
+    var noteDraft: NoteDraft by notesRepo::draft
 
     fun updateNote(id: Long, title: String, body: String) = notesRepo.update(id, title, body)
     fun deleteNote(id: Long) = notesRepo.delete(id)

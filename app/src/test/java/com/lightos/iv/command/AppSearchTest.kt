@@ -30,6 +30,18 @@ class AppSearchTest {
         assertEquals(mapOf(main.key to listOf("Notes")), names(HomeSlot.App("Notes", "md.obsidian", "Renamed")))
         assertTrue(names(HomeSlot.App("Obsidian", "md.obsidian"), HomeSlot.App("Gone", "not.installed")).isEmpty())
     }
+    @Test fun aWordOnlyOpensItsOwnProfile() {
+        val own = AppEntry("Gmail", "gm", "Main", userSerial = 0)
+        val work = AppEntry("Gmail", "gm", "Main", userSerial = 10, profileName = "Work Gmail")
+        val both = listOf(own, work)
+        both.forEach { assertEquals(it, HomeSlot.App.of(it).findIn(both)) }
+        assertEquals(null, HomeSlot.App.of(work).findIn(listOf(own)))
+        // Words saved before profiles were kept still open what they did.
+        assertEquals(own, HomeSlot.App("Gmail", "gm", "Main").findIn(both))
+        // An update that renames its screen doesn't send a word to the other profile.
+        assertEquals(work, HomeSlot.App("Gmail", "gm", "Old", 10).findIn(both))
+        assertEquals(mapOf(work.key to listOf("Office")), AppSearch.homeNames(listOf(HomeSlot.App("Office", "gm", "Main", 10)), both))
+    }
     @Test fun noMatch() = assertTrue(AppSearch.rank("zzz", apps).isEmpty())
     @Test fun emptyQueryKeepsOrder() = assertEquals(apps, AppSearch.rank("  ", apps))
 }

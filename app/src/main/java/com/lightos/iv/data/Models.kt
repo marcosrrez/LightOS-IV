@@ -14,7 +14,11 @@ data class AppEntry(
     val userSerial: Long = 0L,
     /** Where this app takes a search from others, if it does. */
     val searchActivity: String? = null,
+    /** Its name as Android says it for another profile ("Work Gmail"), or null in the owner's own. */
+    val profileName: String? = null,
 ) {
+    /** For choosing between copies that share a name. */
+    val fullName: String get() = profileName ?: name
     val key: String get() = "$packageName/$className/$userSerial"
 }
 
@@ -43,7 +47,19 @@ sealed interface HomeSlot {
         override val label: String,
         val packageName: String,
         val className: String? = null,
-    ) : HomeSlot
+        /** The profile it was chosen from. Null on words saved before 10.12. */
+        val userSerial: Long? = null,
+    ) : HomeSlot {
+        /** The app this word opens. A word with a profile never opens another profile's copy. */
+        fun findIn(apps: List<AppEntry>): AppEntry? {
+            val same = apps.filter { it.packageName == packageName && (userSerial == null || it.userSerial == userSerial) }
+            return same.firstOrNull { className == null || it.className == className } ?: same.firstOrNull()
+        }
+
+        companion object {
+            fun of(app: AppEntry) = App(app.name, app.packageName, app.className, app.userSerial)
+        }
+    }
 
     @Serializable
     @SerialName("tool")

@@ -54,7 +54,7 @@ import com.lightos.iv.data.CalEvent
 import com.lightos.iv.data.DailyReport
 import com.lightos.iv.data.Edition
 import com.lightos.iv.data.MAX_RITUALS
-import com.lightos.iv.data.Note
+import com.lightos.iv.data.NoteDraft
 import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.Schedule
 import com.lightos.iv.design.Field
@@ -91,8 +91,10 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
     val t = Light.type
     val notes by vm.notes.collectAsState()
     val problem by vm.notesProblem.collectAsState()
-    var draft by remember { mutableStateOf("") }
-    var editing by remember { mutableStateOf<Note?>(null) }
+    // The field keeps its own copy, so typing never waits on storage.
+    var draft by remember { mutableStateOf(vm.noteDraft) }
+    val editing = draft.noteId
+    fun keep(d: NoteDraft) { draft = d; vm.noteDraft = d }
     val write by vm.writeNote.collectAsState()
     val field = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -107,13 +109,13 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
     }
 
     fun save() {
-        val text = draft.trim()
+        val text = draft.text.trim()
         if (text.isEmpty()) return
-        val e = editing
-        if (e != null) vm.updateNote(e.id, text.lineSequence().first().take(48), text)
+        val id = draft.noteId
+        // If the note has since been deleted, what was written becomes a new one.
+        if (id != null && notes.any { it.id == id }) vm.updateNote(id, text.lineSequence().first().take(48), text)
         else if (!vm.addNote("", text)) return
-        draft = ""
-        editing = null
+        keep(NoteDraft())
     }
 
     ToolFrame("Notes") {
@@ -125,8 +127,8 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
         }
         Column(Modifier.padding(horizontal = Space.gutterTool)) {
             Field(
-                value = draft,
-                onValueChange = { draft = it },
+                value = draft.text,
+                onValueChange = { keep(draft.copy(text = it)) },
                 placeholder = if (editing != null) "Edit note" else "Write something",
                 style = t.reading,
                 singleLine = false,
@@ -134,17 +136,17 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
                 imeAction = ImeAction.Default,
                 focusRequester = field,
             )
-            if (draft.isNotBlank() || editing != null) {
+            if (draft.text.isNotBlank() || editing != null) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = Space.s8),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    editing?.let { e ->
-                        TextAction("Delete", color = p.danger) { vm.deleteNote(e.id); editing = null; draft = "" }
+                    editing?.let { id ->
+                        TextAction("Delete", color = p.danger) { vm.deleteNote(id); keep(NoteDraft()) }
                         Spacer(Modifier.weight(1f))
                     }
-                    TextAction("Cancel", color = p.inkSoft) { draft = ""; editing = null }
+                    TextAction("Cancel", color = p.inkSoft) { keep(NoteDraft()) }
                     Spacer(Modifier.size(Space.s8))
                     PrimaryAction(if (editing != null) "Update" else "Save") { save() }
                 }
@@ -164,7 +166,10 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .pressable(PressStyle.Overlay) { editing = n; draft = n.body }
+                            .pressable(PressStyle.Overlay) {
+                                if (draft.changed) vm.whisper("Save or cancel what you're writing first.")
+                                else keep(NoteDraft(n.body, n.id, n.body))
+                            }
                             .padding(horizontal = Space.gutterTool, vertical = Space.s12),
                     ) {
                         LText(relativeDay(n.createdAt), t.caption, color = p.inkFaint)

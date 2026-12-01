@@ -94,11 +94,16 @@ fun SheetLayer(vm: LightOsViewModel) {
                 })
             }
             is Sheet.AppMenu -> SheetScroll {
-                SheetTitle(s.app.name)
+                SheetTitle(s.app.fullName)
                 val slots by vm.slots.collectAsState()
-                if (slots.size < MAX_HOME_WORDS && slots.none { it is HomeSlot.App && it.packageName == s.app.packageName }) {
+                val apps by vm.apps.collectAsState()
+                val onHome = slots.any { word ->
+                    val app = (word as? HomeSlot.App)?.findIn(apps)
+                    app?.packageName == s.app.packageName && app?.userSerial == s.app.userSerial
+                }
+                if (slots.size < MAX_HOME_WORDS && !onHome) {
                     LRow("Add to home", onClick = {
-                        vm.putSlot(null, HomeSlot.App(s.app.name, s.app.packageName, s.app.className))
+                        vm.putSlot(null, HomeSlot.App.of(s.app))
                         vm.closeSheet()
                         vm.whisper("Added ${s.app.name} to home")
                     })
@@ -382,8 +387,8 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
     // A word can be called anything, so say what it opens.
     val opens = when (slot) {
         is HomeSlot.Tool -> "LightOS tool"
-        is HomeSlot.App -> apps.firstOrNull { it.packageName == slot.packageName && (slot.className == null || it.className == slot.className) }
-            ?.name?.takeIf { it != slot.label }?.let { "Opens $it" }
+        is HomeSlot.App -> slot.findIn(apps)
+            ?.fullName?.takeIf { it != slot.label }?.let { "Opens $it" }
     }
     SheetTitle(slot.label, opens)
     if (renaming) {
@@ -427,8 +432,8 @@ private fun PickSlot(vm: LightOsViewModel, index: Int?) {
         LazyColumn(Modifier.weight(1f)) {
             items(ranked.size, key = { ranked[it].key }) { i ->
                 val app = ranked[i]
-                LRow(app.name, onClick = {
-                    vm.putSlot(index, HomeSlot.App(app.name, app.packageName, app.className)); vm.closeSheet()
+                LRow(app.fullName, onClick = {
+                    vm.putSlot(index, HomeSlot.App.of(app)); vm.closeSheet()
                 })
             }
             // Your apps come first.

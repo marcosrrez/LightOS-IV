@@ -80,9 +80,7 @@ object AppSearch {
     /** Names the owner has given apps on home, by app key. Finds each app as home does. */
     fun homeNames(slots: List<HomeSlot>, apps: List<AppEntry>): Map<String, List<String>> =
         slots.filterIsInstance<HomeSlot.App>().mapNotNull { slot ->
-            val same = apps.filter { it.packageName == slot.packageName }
-            val app = same.firstOrNull { slot.className == null || it.className == slot.className } ?: same.firstOrNull()
-            app?.takeIf { it.name != slot.label }?.let { it.key to slot.label }
+            slot.findIn(apps)?.takeIf { it.name != slot.label }?.let { it.key to slot.label }
         }.groupBy({ it.first }, { it.second })
 
     /** Lower is better; null means no match. */

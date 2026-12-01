@@ -28,6 +28,7 @@ import java.util.concurrent.Executors
 class AppRepository(private val context: Context) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val userManager = context.getSystemService(UserManager::class.java)
+    private val owner = userManager.getSerialNumberForUser(android.os.Process.myUserHandle())
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "lightos-apps").apply { priority = Thread.NORM_PRIORITY - 1 } }
     private val main = Handler(Looper.getMainLooper())
 
@@ -55,16 +56,18 @@ class AppRepository(private val context: Context) {
             val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
             val list = try {
                 val searchable = searchActivities()
-                val owner = userManager.getSerialNumberForUser(android.os.Process.myUserHandle())
                 userManager.userProfiles.flatMap { user ->
                     val serial = userManager.getSerialNumberForUser(user)
                     launcherApps.getActivityList(null, user).map { info ->
+                        val name = info.label.toString().trim()
                         AppEntry(
-                            name = info.label.toString().trim(),
+                            name = name,
                             packageName = info.componentName.packageName,
                             className = info.componentName.className,
                             userSerial = serial,
                             searchActivity = if (serial == owner) searchable[info.componentName.packageName] else null,
+                            profileName = if (serial == owner) null
+                            else context.packageManager.getUserBadgedLabel(name, user).toString(),
                         )
                     }
                 }
@@ -87,17 +90,21 @@ class AppRepository(private val context: Context) {
             .associate { it.packageName to it.name }
     }.getOrDefault(emptyMap())
 
-    fun find(packageName: String, className: String? = null): AppEntry? =
-        _apps.value.firstOrNull { it.packageName == packageName && (className == null || it.className == className) }
-            ?: _apps.value.firstOrNull { it.packageName == packageName }
+    fun find(packageName: String): AppEntry? = _apps.value.firstOrNull { it.packageName == packageName }
+
+    fun find(slot: HomeSlot.App): AppEntry? = slot.findIn(_apps.value)
+
+    /** Whether opening by package alone, which always means the owner's profile, opens the right copy. */
+    fun isOwn(userSerial: Long?): Boolean = userSerial == null || userSerial == owner
 
     /** Launches with the system's clip-reveal from [sourceBounds] when given. */
     fun launch(app: AppEntry, sourceBounds: Rect? = null, options: Bundle? = null): Boolean = try {
-        val user = userManager.getUserForSerialNumber(app.userSerial) ?: android.os.Process.myUserHandle()
+        val user = checkNotNull(userManager.getUserForSerialNumber(app.userSerial))
         launcherApps.startMainActivity(ComponentName(app.packageName, app.className), user, sourceBounds, options)
         true
     } catch (_: Exception) {
-        launchIntentFor(app.packageName)?.let { runCatching { context.startActivity(it) }.isSuccess } ?: false
+        isOwn(app.userSerial) &&
+            launchIntentFor(app.packageName)?.let { runCatching { context.startActivity(it) }.isSuccess } ?: false
     }
 
     /**
@@ -131,15 +138,19 @@ class AppRepository(private val context: Context) {
 
     fun openAppInfo(app: AppEntry) {
         runCatching {
-            val user = userManager.getUserForSerialNumber(app.userSerial) ?: android.os.Process.myUserHandle()
+            val user = checkNotNull(userManager.getUserForSerialNumber(app.userSerial))
             launcherApps.startAppDetailsActivity(ComponentName(app.packageName, app.className), user, null, null)
         }
     }
 
     fun uninstall(app: AppEntry) {
         runCatching {
+            // Without the profile, Android would offer to remove the owner's copy.
+            val user = checkNotNull(userManager.getUserForSerialNumber(app.userSerial))
             context.startActivity(
-                Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}"))
+                    .putExtra(Intent.EXTRA_USER, user)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }
     }
@@ -153,15 +164,17 @@ class AppRepository(private val context: Context) {
         fun resolve(intent: Intent): String? =
             pm.resolveActivity(intent, 0)?.activityInfo?.packageName?.takeIf { it != "android" }
 
+        fun word(label: String, packageName: String) = HomeSlot.App(label, packageName, userSerial = owner)
+
         val out = mutableListOf<HomeSlot>()
         runCatching { context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }
-            .getOrNull()?.let { out += HomeSlot.App("Phone", it) }
+            .getOrNull()?.let { out += word("Phone", it) }
         runCatching { Telephony.Sms.getDefaultSmsPackage(context) }
-            .getOrNull()?.let { out += HomeSlot.App("Messages", it) }
+            .getOrNull()?.let { out += word("Messages", it) }
         out += HomeSlot.Tool(ToolId.Notes)
         out += HomeSlot.Tool(ToolId.Focus)
-        resolve(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")))?.let { out += HomeSlot.App("Maps", it) }
-        resolve(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))?.let { out += HomeSlot.App("Camera", it) }
+        resolve(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")))?.let { out += word("Maps", it) }
+        resolve(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))?.let { out += word("Camera", it) }
         if (out.size < 6) out += HomeSlot.Tool(ToolId.Today)
         return out.distinctBy { if (it is HomeSlot.App) it.packageName else it.label }.take(6)
     }

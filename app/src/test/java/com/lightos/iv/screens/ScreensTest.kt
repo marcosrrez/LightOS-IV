@@ -429,6 +429,72 @@ class ScreensTest {
         shot("notes-empty")
     }
 
+    @Test fun aNoteDraftWaitsUntilItsFinished() = open {
+        vm.addNote("", "Water the plants")
+        vm.open(Screen.Notes)
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("Call the library")
+        // Kept in storage, so it outlasts LightOS being closed by Android.
+        val file = app.filesDir.resolve("datastore/lightos_note_draft.preferences_pb")
+        compose.waitUntil(5_000) { file.exists() && "Call the library" in file.readText() }
+
+        vm.goHome(instant = true)
+        compose.waitForIdle()
+        vm.open(Screen.Notes)
+        shot("notes-draft")
+        compose.onNodeWithText("Call the library").assertIsDisplayed()
+
+        // Another note can't take its place.
+        compose.onNodeWithText("Water the plants").performClick()
+        compose.onNodeWithText("Call the library").assertIsDisplayed()
+        assertEquals("Call the library", vm.noteDraft.text)
+
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Water the plants").performClick()
+        assertEquals("Water the plants", vm.noteDraft.text)
+
+        // Only opened, not changed, so it isn't waiting next time.
+        vm.goHome(instant = true)
+        compose.waitForIdle()
+        vm.open(Screen.Notes)
+        compose.waitForIdle()
+        assertEquals("", vm.noteDraft.text)
+    }
+
+    @Test fun editingANoteDeletedMeanwhileKeepsTheWriting() = open {
+        vm.addNote("", "Old plan")
+        vm.open(Screen.Notes)
+        compose.waitForIdle()
+        compose.onNodeWithText("Old plan").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextReplacement("New plan")
+        vm.deleteNote(vm.notes.value.single().id)
+        compose.waitForIdle()
+        compose.onNodeWithText("Update").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("New plan"), vm.notes.value.map { it.body })
+    }
+
+    @Test fun bothCopiesOfAnAppAreToldApart() {
+        val work = AppEntry("Gmail", "test.gmail", "Main", userSerial = 10, profileName = "Work Gmail")
+        val own = APPS.single { it.name == "Gmail" }
+        open(apps = APPS + work, words = listOf(HomeSlot.App.of(own))) {
+            vm.openSheet(Sheet.AppMenu(work))
+            compose.waitForIdle()
+            compose.onNodeWithText("Add to home").performClick()
+            compose.waitForIdle()
+            assertEquals(listOf(own.userSerial, 10L), vm.slots.value.map { (it as HomeSlot.App).userSerial })
+            vm.openSheet(Sheet.Word(1))
+            shot("sheet-word-work")
+            compose.onNodeWithText("Opens Work Gmail").assertIsDisplayed()
+            vm.openSheet(Sheet.PickSlot(null))
+            compose.waitForIdle()
+            compose.onNode(hasSetTextAction()).performTextInput("gmail")
+            shot("sheet-pick-work")
+            compose.onNodeWithText("Work Gmail").assertIsDisplayed()
+        }
+    }
+
     @Test fun settings() = open {
         vm.open(Screen.Settings)
         shot("settings-1")

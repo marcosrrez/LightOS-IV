@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -22,6 +23,13 @@ import java.time.format.DateTimeFormatter
 
 @Serializable
 data class Note(val id: Long, val title: String, val body: String, val createdAt: Long = id)
+
+/** Unsaved writing: a new note, or changes to [noteId], whose saved text is [original]. */
+@Serializable
+data class NoteDraft(val text: String = "", val noteId: Long? = null, val original: String = "") {
+    /** Whether replacing this would lose something. */
+    val changed: Boolean get() = if (noteId == null) text.isNotBlank() else text != original
+}
 
 enum class NotesProblem(val message: String) {
     /** Some notes were unreadable. A copy was kept before anything new was saved. */
@@ -81,7 +89,35 @@ class NotesRepository(context: Context) {
     private val _unreadable = MutableStateFlow<List<String>>(emptyList())
     val unreadable: StateFlow<List<String>> = _unreadable.asStateFlow()
 
+    // Its own small file, so typing never rewrites the notes themselves.
+    private val draftStore = safePreferences(app, DRAFT_FILE, mustKeepCopy = false)
+
+    // Read in the background at startup. Anything that needs it sooner waits for that read,
+    // so an empty field can't replace what was kept.
+    private val _draft by lazy {
+        val saved = runBlocking {
+            runCatching {
+                draftStore.data.first()[DRAFT]?.let { json.decodeFromString(NoteDraft.serializer(), it) }
+            }.getOrNull()
+        }
+        MutableStateFlow(saved ?: NoteDraft())
+    }
+
+    var draft: NoteDraft
+        get() = _draft.value
+        set(value) { _draft.value = value }
+
     init {
+        scope.launch {
+            var written = _draft.value
+            // While one write is under way, newer text replaces older text waiting its turn.
+            _draft.collect { d ->
+                if (d == written) return@collect
+                runCatching {
+                    draftStore.edit { it[DRAFT] = json.encodeToString(NoteDraft.serializer(), d) }
+                }.onSuccess { written = d }
+            }
+        }
         scope.launch {
             val ok = runCatching { load() }.isSuccess
             if (!ok) _problem.value = NotesProblem.Unreadable
@@ -151,6 +187,8 @@ class NotesRepository(context: Context) {
 
     private companion object {
         const val FILE = "lightos_notes"
+        const val DRAFT_FILE = "lightos_note_draft"
+        val DRAFT = stringPreferencesKey("draft_v1")
         const val UNREADABLE = "notes_unreadable_"
         val KEY = stringPreferencesKey("notes_json_v2")
     }

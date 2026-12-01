@@ -18,6 +18,26 @@ class SafeStoreTest {
         assertTrue(read.complete)
     }
 
+    @Test fun wordsKeepTheirProfileAndOldOnesStillRead() {
+        val word = HomeSlot.App("Mail", "gm", "Main", userSerial = 0)
+        val saved = json.encodeToString(HomeSlot.serializer(), word)
+        assertEquals(word, json.decodeFromString(HomeSlot.serializer(), saved))
+        val old = """[{"type":"app","label":"Mail","packageName":"gm","className":"Main"}]"""
+        assertEquals(listOf(word.copy(userSerial = null)), json.decodeEach(HomeSlot.serializer(), old).items)
+    }
+
+    @Test fun draftsKnowWhenTheyHoldSomethingUnsaved() {
+        assertFalse(NoteDraft().changed)
+        assertFalse(NoteDraft(" \n").changed)
+        assertTrue(NoteDraft("Milk").changed)
+        assertFalse(NoteDraft("Milk", 1, "Milk").changed)
+        assertTrue(NoteDraft("Milk and eggs", 1, "Milk").changed)
+        assertTrue(NoteDraft("", 1, "Milk").changed)
+        val draft = NoteDraft("Milk and eggs", 1, "Milk")
+        val saved = json.encodeToString(NoteDraft.serializer(), draft)
+        assertEquals(draft, json.decodeFromString(NoteDraft.serializer(), saved))
+    }
+
     @Test fun aRemovedToolLeavesTheOtherWords() {
         val saved = json.encodeToString(ListSerializer(HomeSlot.serializer()), slots).replace("\"Focus\"", "\"Gone\"")
         val read = json.decodeEach(HomeSlot.serializer(), saved)
