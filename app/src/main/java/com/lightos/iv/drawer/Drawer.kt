@@ -1,5 +1,10 @@
 package com.lightos.iv.drawer
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.contentDescription
+import com.lightos.iv.data.SearchStyle
+import com.lightos.iv.home.SearchFace
+import com.lightos.iv.home.StillSearchIcon
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,8 +73,8 @@ class DrawerItems(index: AppIndex) {
 }
 
 /**
- * Every app and tool. Search is the same "Search or ask" line as on home, in the same
- * place. [contentAlpha] lets the edge index clear the list while the thumb is on it.
+ * Every app and tool. Search looks the same as on home, in the same place. Hidden there,
+ * it's still shown here, as text. [contentAlpha] lets the edge index clear the list while the thumb is on it.
  */
 @Composable
 fun Drawer(
@@ -82,6 +87,8 @@ fun Drawer(
     contentAlpha: () -> Float,
 ) {
     val p = Light.palette
+    val layout by vm.homeLayout.collectAsState()
+    val style = if (layout.showSearch) layout.searchStyle else SearchStyle.Text
 
     LayerSurface(state, p.drawer, contentAlpha) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -123,10 +130,17 @@ fun Drawer(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = Space.row)
+                    .then(
+                        if (style == SearchStyle.Icon) Modifier.semantics { contentDescription = "Search or ask" }
+                        else Modifier
+                    )
                     .pressable { vm.openCommand() }
                     .padding(horizontal = Space.gutter),
                 contentAlignment = searchAlignment,
-            ) { LText("Search or ask", Light.type.body, color = p.inkFaint, maxLines = 1) }
+            ) {
+                if (style == SearchStyle.Icon) StillSearchIcon(layout.searchSpot, railOnLeft)
+                else SearchFace(style, searchAlignment)
+            }
             Spacer(Modifier.height(Space.s8))
         }
     }

@@ -98,6 +98,7 @@ fun SheetLayer(vm: LightOsViewModel, onCover: (() -> Float) -> Unit) {
         when (s) {
             Sheet.HomeMenu -> SheetScroll { HomeMenu(vm) }
             Sheet.ArrangeWords -> SheetScroll { ArrangeWords(vm) }
+            Sheet.SearchLook -> SheetScroll { SearchLook(vm) }
             Sheet.Gestures -> SheetScroll { Gestures() }
             Sheet.PausedApps -> SheetScroll { PausedApps(vm) }
             is Sheet.WeatherPlace -> SheetScroll { WeatherPlace(vm, s.ask) }

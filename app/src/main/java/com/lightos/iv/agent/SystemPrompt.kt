@@ -65,7 +65,7 @@ Tools you can call:
 - toggle_torch(on): turns the flashlight on/off.
 - get_device_status(): returns battery / charging / DND.
 - set_surface(surface): one of "oled", "glass", "paper", "amber", "matte".
-- customize_home(align?, placement?, showClock?, showDate?, showFocus?, showSearch?): customize home screen alignment ("left", "center", "right"), vertical placement ("top", "center", "lower"), and toggle visibility of clock, date, live focus line, or bottom search prompt.
+- customize_home(align?, placement?, showClock?, showDate?, showFocus?, showSearch?, searchStyle?): customize home screen alignment ("left", "center", "right"), vertical placement ("top", "center", "lower"), and toggle visibility of clock, date, live focus line, or bottom search, and choose how search looks ("text", "bar", "left-bar", "small-bar", "icon").
 - read_aloud(text): speaks text with the system TTS.
 
 Rules:

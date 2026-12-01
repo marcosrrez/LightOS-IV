@@ -216,7 +216,7 @@ Taps that only navigate inside LightOS get no haptic. Silence is the default.
 │            Maps              │
 │            Music             │
 │                              │
-│        Search or ask         │  command line (optional label; bottom zone always tappable)
+│        Search or ask         │  search, as the owner likes it; the bottom row is always tappable
 └──────────────────────────────┘
 ```
 
@@ -237,7 +237,10 @@ Gestures on home:
   the names under each letter appear beside the thumb. Let go to keep them, tap one to
   open it, tap or swipe elsewhere to return. It works the same way in the drawer.
 - **Swipe down**: the previous page. On the first page, the system notification shade.
-- **Tap "Search or ask" (or the bottom bar zone)**: the command panel opens with the keyboard.
+- **Tap search (or the bottom row)**: the command panel opens with the keyboard.
+- **Hold the search icon, then drag**: it lifts with the Hold haptic, follows the finger and
+  stays where it's let go. Until it's held, a swipe that starts on it is home's. Letting go
+  after a hold never searches.
 - **Tap the date**: Today, the daily report. **Tap the time**: your alarms.
 - **Long-press a word**: its sheet (change, rename, reorder, remove).
 - **Long-press empty space**: the home sheet (surface, layout, add a word, Today, settings).
@@ -336,7 +339,8 @@ rituals, and their latest note.
 | **Moving a word** | "Word 4 of 9 · Page 1" under its name. **Move up** and **Move down** never change place; at an end one is unavailable. After a move the word shows between its neighbors, and home turns to its page. |
 | **Focus ending** | The chime plays within a minute of the end or not at all. Home says "Focus finished" once, if it just ended. Focus says when, until that visit ends. No history. |
 | **Arrange words** | Alignment and Position only, over home with no scrim, at most 290dp tall at normal text. Opened from Settings, home shows first. Where it would hide the words, seven lines in a small picture move instead. |
-| **Search line** | "Search or ask" is the only search. In the drawer it sits where it does on home. |
+| **Search look** | Text by default; or a full bar with its text centered or on the left, a small bar, an icon, or hidden. Never an underline. Bars are a `pill` of `ink` at 8% with a 1dp edge at 20% and `inkSoft` text, with no icon or buttons: 56dp tall, or 48dp for the small one, which follows home's alignment. All share the bottom row, so words never move. Chosen in Settings from small pictures. In the drawer it looks the same and sits in the same place, but hidden is text there, and the icon stays in the bottom row and can't be moved. |
+| **Search icon** | A 22dp magnifier in `inkSoft`, with a 48dp target. It goes anywhere from the bottom row up to the lowest word on any page, within the bottom third of the space for words. It stays clear of the edge index, and lines up with the margin on the other side. The sides, the middle (with a Tick) and the bottom row pull it in from 8dp. Less room only moves where it's drawn, not where it was put. **Left**, **Center** and **Right** in its sheet place it without dragging. |
 
 ---
 

@@ -96,6 +96,23 @@ enum class HomePlacement(val key: String, val label: String, val topWeight: Floa
     }
 }
 
+/** How search looks at the bottom of home. Words never move when it changes. */
+@Serializable
+enum class SearchStyle(val key: String, val label: String) {
+    Text("text", "Text"),
+    Bar("bar", "Bar"),
+    LeftBar("left-bar", "Left bar"),
+    SmallBar("small-bar", "Small bar"),
+    Icon("icon", "Icon"),
+}
+
+/**
+ * Where the owner left the search icon: [x] across home from 0 to 1, and [up] in dp above the
+ * bottom row. Kept as chosen; when there's less room, it's only drawn nearer.
+ */
+@Serializable
+data class SearchSpot(val x: Float = 0.5f, val up: Float = 0f)
+
 /** Complete customizable layout & element visibility for the resting home screen. */
 @Serializable
 data class HomeLayoutConfig(
@@ -105,4 +122,6 @@ data class HomeLayoutConfig(
     val showDate: Boolean = true,
     val showFocus: Boolean = true,
     val showSearch: Boolean = true,
+    val searchStyle: SearchStyle = SearchStyle.Text,
+    val searchSpot: SearchSpot = SearchSpot(),
 )

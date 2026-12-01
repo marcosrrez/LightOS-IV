@@ -15,6 +15,7 @@ import com.lightos.iv.design.Surface
 import com.lightos.iv.command.AppSearch
 import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.data.HomePlacement
+import com.lightos.iv.data.SearchStyle
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -244,7 +245,8 @@ class CustomizeHomeTool : Tool {
             put("showClock", buildJsonObject { put("type", "boolean"); put("description", "true to show clock, false to hide time") })
             put("showDate", buildJsonObject { put("type", "boolean"); put("description", "true to show date, false to hide date") })
             put("showFocus", buildJsonObject { put("type", "boolean"); put("description", "true to show live focus countdown on home") })
-            put("showSearch", buildJsonObject { put("type", "boolean"); put("description", "true to show 'Search or ask' label at the bottom") })
+            put("showSearch", buildJsonObject { put("type", "boolean"); put("description", "true to show search at the bottom, false to hide it") })
+            put("searchStyle", buildJsonObject { put("type", "string"); put("description", "how search looks, which also shows it: text | bar | left-bar | small-bar | icon") })
         }
         putJsonArray("required") { }
     }
@@ -255,7 +257,9 @@ class CustomizeHomeTool : Tool {
         val showClock = args.bool("showClock")
         val showDate = args.bool("showDate")
         val showFocus = args.bool("showFocus")
-        val showSearch = args.bool("showSearch")
+        val searchArg = args.str("searchStyle")?.trim()?.lowercase()
+        val searchStyle = SearchStyle.entries.firstOrNull { it.key == searchArg }
+        val showSearch = args.bool("showSearch") ?: if (searchStyle != null) true else null
 
         var updatedSummary = ""
         host.updateHomeLayout { cur ->
@@ -266,8 +270,9 @@ class CustomizeHomeTool : Tool {
                 showDate = showDate ?: cur.showDate,
                 showFocus = showFocus ?: cur.showFocus,
                 showSearch = showSearch ?: cur.showSearch,
+                searchStyle = searchStyle ?: cur.searchStyle,
             )
-            updatedSummary = "align=${next.align.label}, placement=${next.placement.label}, clock=${next.showClock}, date=${next.showDate}, focus=${next.showFocus}, search=${next.showSearch}"
+            updatedSummary = "align=${next.align.label}, placement=${next.placement.label}, clock=${next.showClock}, date=${next.showDate}, focus=${next.showFocus}, search=${if (next.showSearch) next.searchStyle.key else "hidden"}"
             next
         }
         return ToolResult.ok("Home screen updated ($updatedSummary).")

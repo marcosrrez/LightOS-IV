@@ -47,6 +47,8 @@ import com.lightos.iv.data.DailyReport
 import com.lightos.iv.data.FormDrafts
 import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.data.HomeLayoutConfig
+import com.lightos.iv.data.SearchSpot
+import com.lightos.iv.data.SearchStyle
 import com.lightos.iv.data.HomePlacement
 import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.MAX_HOME_WORDS
@@ -90,6 +92,7 @@ enum class Screen { Home, Notes, Focus, Today, Settings }
 sealed interface Sheet {
     data object HomeMenu : Sheet
     data object ArrangeWords : Sheet
+    data object SearchLook : Sheet
     data object Gestures : Sheet
     data object PausedApps : Sheet
     /** [ask] when it was opened by asking for the weather, which then goes ahead. */
@@ -440,7 +443,11 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     fun setShowClock(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showClock = show) }
     fun setShowDate(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showDate = show) }
     fun setShowFocus(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showFocus = show) }
-    fun setShowSearch(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showSearch = show) }
+    /** Null hides it. */
+    fun setSearchStyle(style: SearchStyle?) = settingsRepo.updateHomeLayout {
+        if (style == null) it.copy(showSearch = false) else it.copy(showSearch = true, searchStyle = style)
+    }
+    fun setSearchSpot(spot: SearchSpot) = settingsRepo.updateHomeLayout { it.copy(searchSpot = spot) }
     fun updateHomeLayout(transform: (HomeLayoutConfig) -> HomeLayoutConfig) = settingsRepo.updateHomeLayout(transform)
 
     fun moveSlot(index: Int, delta: Int) {

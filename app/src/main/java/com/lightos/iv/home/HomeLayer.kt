@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
@@ -78,6 +80,7 @@ import com.lightos.iv.WordAction
 import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.data.HomeLayoutConfig
 import com.lightos.iv.data.HomeSlot
+import com.lightos.iv.data.SearchStyle
 import com.lightos.iv.drawer.Drawer
 import com.lightos.iv.design.LText
 import com.lightos.iv.design.Light
@@ -263,14 +266,18 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
         HomeAlign.Right -> TransformOrigin(1f, 0.5f)
     }
 
-    Column(
+    val look = layout.searchStyle.takeIf { layout.showSearch }
+    // Empty space under the lowest word on any page, for the search icon.
+    var searchRoom by remember { mutableStateOf(0.dp) }
+
+    Box(
         Modifier
             .fillMaxSize()
             // Not the keyboard: words mustn't change pages behind a sheet being typed in.
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
             .padding(horizontal = Space.gutter),
-        horizontalAlignment = horizontalAlign,
     ) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = horizontalAlign) {
         val hasHeader = layout.showClock || layout.showDate || (layout.showFocus && focus.running)
         if (hasHeader) {
             Spacer(Modifier.height(Space.s24))
@@ -302,6 +309,13 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
             SideEffect {
                 pages.setCount(paged.size)
                 vm.wordsPerPage.value = fit.perPage
+                // The fullest page reaches lowest. Never past the bottom third, where a thumb can reach.
+                val fullest = paged.maxOfOrNull { it.size }
+                searchRoom = if (fullest == null) 0.dp else {
+                    val free = (maxHeight - fit.row * fullest).coerceAtLeast(0.dp)
+                    val under = free * layout.placement.run { bottomWeight / (topWeight + bottomWeight) }
+                    under.coerceAtMost(maxHeight / 3)
+                }
             }
             // Adding a word shows the page it landed on.
             var known by remember { mutableStateOf(slots.size) }
@@ -371,23 +385,40 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
                 .fillMaxWidth()
                 .heightIn(min = Space.row)
                 // Named even when its label is hidden. Long-press isn't the only way to these.
-                .semantics {
-                    contentDescription = "Search or ask"
-                    customActions = listOf(
-                        CustomAccessibilityAction("Home options") { vm.openSheet(Sheet.HomeMenu); true },
-                    )
-                }
-                .pressable(origin = origin) {
+                .then(
+                    // The icon says all this itself.
+                    if (look == SearchStyle.Icon) Modifier.clearAndSetSemantics { }
+                    else Modifier.semantics {
+                        contentDescription = "Search or ask"
+                        customActions = listOf(
+                            CustomAccessibilityAction("Home options") { vm.openSheet(Sheet.HomeMenu); true },
+                        )
+                    }
+                )
+                .pressable(
+                    origin = if (look == SearchStyle.Bar || look == SearchStyle.LeftBar) TransformOrigin.Center else origin,
+                ) {
                     pages.openWord = null
                     vm.openCommand()
                 },
             contentAlignment = boxAlign,
         ) {
-            if (layout.showSearch) {
-                LText("Search or ask", t.body, color = p.inkFaint, maxLines = 1, modifier = Modifier.movesWhen(boxAlign))
-            }
+            if (look != null) SearchFace(look, boxAlign)
         }
         Spacer(Modifier.height(Space.s8))
+    }
+    if (look == SearchStyle.Icon) {
+        MovableSearchIcon(
+            spot = layout.searchSpot,
+            room = searchRoom,
+            railOnLeft = layout.align == HomeAlign.Right,
+            onMove = vm::setSearchSpot,
+            onHomeOptions = { vm.openSheet(Sheet.HomeMenu) },
+        ) {
+            pages.openWord = null
+            vm.openCommand()
+        }
+    }
     }
 }
 

@@ -118,7 +118,12 @@ fun SettingsScreen(vm: LightOsViewModel) {
             ShownRow("Time", "Tap it for your alarms", layout.showClock, vm::setShowClock)
             ShownRow("Date", "Tap it for Today", layout.showDate, vm::setShowDate)
             ShownRow("Focus countdown", "Minutes left, only while a timer runs", layout.showFocus, vm::setShowFocus)
-            ShownRow("Search or ask", "When hidden, tapping the bottom still opens it", layout.showSearch, vm::setShowSearch)
+            LRow(
+                "Search or ask",
+                detail = "How it looks at the bottom of home",
+                trailing = if (layout.showSearch) layout.searchStyle.label else "Hidden",
+                onClick = { vm.openSheet(Sheet.SearchLook) },
+            )
             AddWordRow(
                 vm,
                 detail = "${slots.size} of $MAX_HOME_WORDS words. Long-press one on home to change it.",

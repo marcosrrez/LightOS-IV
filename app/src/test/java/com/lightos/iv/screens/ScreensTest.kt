@@ -1,5 +1,7 @@
 package com.lightos.iv.screens
 
+import com.lightos.iv.data.SearchStyle
+import com.lightos.iv.data.SearchSpot
 import android.Manifest
 import android.content.ComponentName
 import android.content.ContentProvider
@@ -1213,6 +1215,144 @@ class ScreensTest {
         compose.onNodeWithText("Clear").performClick()
         compose.waitForIdle()
         assertNull(vm.weatherPlace.value)
+    }
+
+    /** Home's own search icon, not the drawer's. */
+    private fun icon() = compose.onAllNodesWithContentDescription("Search or ask").onFirst()
+
+    @Test fun everySearchLook() = open {
+        fun places() = vm.slots.value.take(7).map { word ->
+            compose.onAllNodesWithText(word.label).onFirst().fetchSemanticsNode().boundsInRoot
+        }
+        compose.waitForIdle()
+        val before = places()
+        (SearchStyle.entries.toList<SearchStyle?>() + listOf(null)).forEach {
+            vm.setSearchStyle(it)
+            shot("look-${it?.key ?: "hidden"}")
+            assertEquals("Words never move: $it", before, places())
+        }
+        vm.setSearchStyle(SearchStyle.SmallBar)
+        vm.setHomeAlign(HomeAlign.Left)
+        shot("look-small-bar-left")
+    }
+
+    @Test fun searchBarOnEverySurface() = open {
+        vm.setSearchStyle(SearchStyle.Bar)
+        Surface.entries.forEach {
+            vm.setSurface(it)
+            shot("look-bar-${it.key}")
+        }
+        vm.setSearchStyle(SearchStyle.Icon)
+        vm.setSurface(Surface.Paper)
+        shot("look-icon-paper")
+    }
+
+    @Test fun searchBarAtTheLargestText() = open(fontScale = 2f) {
+        vm.setSearchStyle(SearchStyle.Bar)
+        shot("look-bar-200")
+        assertWordsFit("bar at 200%")
+        vm.setSearchStyle(SearchStyle.SmallBar)
+        shot("look-small-bar-200")
+        assertWordsFit("small bar at 200%")
+        vm.openSheet(Sheet.SearchLook)
+        shot("sheet-search-200")
+    }
+
+    @Test fun searchLooksTheSameInTheDrawer() = open {
+        vm.setSearchStyle(SearchStyle.Bar)
+        compose.onNodeWithContentDescription("All apps").performSemanticsAction(SemanticsActions.OnClick)
+        shot("drawer-bar")
+        vm.setSearchStyle(SearchStyle.Icon)
+        vm.setSearchSpot(SearchSpot(x = 0f, up = 40f))
+        shot("drawer-icon")
+    }
+
+    @Test fun choosingHowSearchLooks() = open {
+        vm.open(Screen.Settings)
+        compose.waitForIdle()
+        compose.onNodeWithText("How it looks at the bottom of home").performScrollTo().performClick()
+        shot("sheet-search")
+        compose.onNodeWithText("Text").assertIsSelected()
+        compose.onNodeWithText("Icon").performClick()
+        compose.waitForIdle()
+        assertEquals(SearchStyle.Icon, vm.homeLayout.value.searchStyle)
+        compose.onNodeWithText("Center").assertIsSelected()
+        shot("sheet-search-icon")
+        compose.onNodeWithText("Right").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(SearchSpot(x = 1f), vm.homeLayout.value.searchSpot)
+        compose.onNodeWithText("Hidden").performScrollTo().performClick()
+        shot("sheet-search-hidden")
+        assertEquals(false, vm.homeLayout.value.showSearch)
+    }
+
+    @Test fun theSearchIconMovesOnlyOnceHeld() = open {
+        vm.setSearchStyle(SearchStyle.Icon)
+        compose.waitForIdle()
+        val start = icon().fetchSemanticsNode().boundsInRoot
+        val lowest = compose.onAllNodesWithText(vm.slots.value[6].label).onFirst().fetchSemanticsNode().boundsInRoot
+
+        icon().performTouchInput { down(center); advanceEventTime(800); up() }
+        compose.waitForIdle()
+        assertEquals("A hold alone doesn't search", false, vm.commandOpen.value)
+        assertEquals(SearchSpot(), vm.homeLayout.value.searchSpot)
+
+        icon().performTouchInput {
+            down(center)
+            advanceEventTime(800)
+            repeat(5) { moveBy(Offset(-50f, -20f)) }
+            up()
+        }
+        compose.waitForIdle()
+        val moved = icon().fetchSemanticsNode().boundsInRoot
+        assertEquals("It stays with the finger", -250f, moved.left - start.left, 12f)
+        assertEquals(-100f, moved.top - start.top, 12f)
+        assertEquals(false, vm.commandOpen.value)
+        shot("look-icon-moved")
+
+        icon().performTouchInput {
+            down(center)
+            advanceEventTime(800)
+            repeat(10) { moveBy(Offset(0f, -150f)) }
+            up()
+        }
+        compose.waitForIdle()
+        val high = icon().fetchSemanticsNode().boundsInRoot
+        assertTrue("Below the words: ${high.top}, ${lowest.bottom}", high.top >= lowest.bottom - 1)
+        shot("look-icon-highest")
+
+        val left = vm.homeLayout.value.searchSpot
+        vm.setSearchSpot(SearchSpot())
+        compose.waitForIdle()
+        assertTrue(left != vm.homeLayout.value.searchSpot)
+        icon().performTouchInput { swipeUp(startY = centerY, endY = centerY - 500f, durationMillis = 150) }
+        compose.waitForIdle()
+        assertEquals("A swipe is home's", SearchSpot(), vm.homeLayout.value.searchSpot)
+        assertEquals(false, vm.commandOpen.value)
+        shot("look-icon-after-swipe")
+
+        icon().performClick()
+        compose.waitForIdle()
+        assertEquals("A tap searches", true, vm.commandOpen.value)
+    }
+
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun theSearchIconOnASmallPhone() = open(bars = true) {
+        vm.setSearchStyle(SearchStyle.Icon)
+        vm.setSearchSpot(SearchSpot(x = 1f, up = 300f))
+        shot("small-look-icon")
+        fun clear() {
+            compose.waitForIdle()
+            val word = vm.slots.value[vm.wordsPerPage.value - 1]
+            val bottom = compose.onAllNodesWithText(word.label).onFirst().fetchSemanticsNode().boundsInRoot.bottom
+            assertTrue("Below the words", icon().fetchSemanticsNode().boundsInRoot.top >= bottom - 1)
+        }
+        clear()
+        vm.startFocus(25)
+        vm.dismissWhisper()
+        clear()
+        assertEquals("Kept as it was put", 300f, vm.homeLayout.value.searchSpot.up)
+        vm.stopFocus()
     }
 
     @Test fun searchingTheWebGoesStraightToTheResults() = open {
