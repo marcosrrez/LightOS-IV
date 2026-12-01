@@ -91,7 +91,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
                 )
             }
 
-            SectionLabel("Daily report")
+            SectionLabel("Tools")
             LRow(
                 "Open Today automatically",
                 detail = "Once each morning and once each evening",
@@ -101,7 +101,6 @@ fun SettingsScreen(vm: LightOsViewModel) {
                 onClick = { vm.setAutoReport(!autoReport) },
             )
 
-            SectionLabel("Notes")
             val noteCount = notes.size
             val canExport = notesProblem != NotesProblem.Unreadable && (noteCount > 0 || unreadable.isNotEmpty())
             LRow(
@@ -120,7 +119,6 @@ fun SettingsScreen(vm: LightOsViewModel) {
                 }) else null,
             )
 
-            SectionLabel("Assistant")
             LRow(
                 "Assistant",
                 detail = if (cfg.isReady) "Uses ${cfg.model}" else "Optional. Search works without it.",
@@ -136,7 +134,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
                     )
                     Field(baseUrl, { baseUrl = it }, "https://", label = "Service address", capitalization = KeyboardCapitalization.None)
                     Field(model, { model = it }, "Model name", label = "Model", capitalization = KeyboardCapitalization.None)
-                    Field(apiKey, { apiKey = it }, "Not needed on this phone", label = "API key", secret = true, capitalization = KeyboardCapitalization.None)
+                    Field(apiKey, { apiKey = it }, "Blank only for a server on this phone", label = "API key", secret = true, capitalization = KeyboardCapitalization.None)
                     Row(Modifier.fillMaxWidth().padding(top = Space.s8), horizontalArrangement = Arrangement.End) {
                         PrimaryAction("Save assistant") {
                             vm.setAgentConfig(AgentConfig(baseUrl.trim(), model.trim(), apiKey.trim()))

@@ -83,7 +83,7 @@ internal class Starter(val label: String, val detail: String, val fill: String =
 /** Each teaches one thing the command line does. Tapping one only fills the field. */
 internal val STARTERS = listOf(
     Starter("Focus 25", "Start a 25-minute timer"),
-    Starter("84 / 4", "Work out a sum"),
+    Starter("84 / 4", "Do the math"),
 )
 
 private const val MAX_ROWS = 5

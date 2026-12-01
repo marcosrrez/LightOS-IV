@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -231,55 +230,60 @@ fun <T> OptionPillRow(
     }
 }
 
-/** Five swatches, each drawn in its own surface's ground and ink. */
+/** Five swatches, each drawn in its own surface's ground and ink. Large text gets two rows. */
 @Composable
 fun SurfacePicker(current: Surface, onPick: (Surface) -> Unit) {
-    val p = Light.palette
-    val density = LocalDensity.current
-    // At large text sizes five names can't share the width, so they scroll sideways instead.
-    val large = density.fontScale > 1.3f
-    val sample = with(density) { 12.5.dp.toSp() }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(if (large) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
-            .padding(horizontal = Space.gutterTool, vertical = Space.s8),
-        horizontalArrangement = if (large) Arrangement.spacedBy(Space.s24) else Arrangement.SpaceBetween,
+    val large = LocalDensity.current.fontScale > 1.3f
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Space.gutterTool, vertical = Space.s8),
+        verticalArrangement = Arrangement.spacedBy(Space.s16),
     ) {
-        Surface.entries.forEach { s ->
-            val sp = paletteFor(s)
-            val selected = s == current
-            Column(
-                Modifier
-                    .semantics { this.selected = selected }
-                    .pressable(role = Role.RadioButton) { onPick(s) },
-                horizontalAlignment = Alignment.CenterHorizontally,
+        Surface.entries.chunked(if (large) 3 else Surface.entries.size).forEach { row ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = if (large) Arrangement.spacedBy(Space.s24) else Arrangement.SpaceBetween,
             ) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .border(if (selected) 2.dp else 1.dp, if (selected) p.ink else p.rule, Shapes.pill)
-                        .padding(4.dp)
-                        .then(
-                            if (s == Surface.Glass) Modifier.background(GlassSwatch, Shapes.pill)
-                            else Modifier.background(sp.ground, Shapes.pill)
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Not LText: the current surface's shadow doesn't belong on another's swatch.
-                    BasicText(
-                        "Aa",
-                        style = Light.type.caption.merge(TextStyle(color = sp.ink, fontSize = sample)),
-                        modifier = Modifier.clearAndSetSemantics { },
-                    )
-                }
-                LText(
-                    s.label, Light.type.caption,
-                    color = if (selected) p.ink else p.inkSoft,
-                    modifier = Modifier.padding(top = Space.s4),
-                )
+                row.forEach { s -> Swatch(s, selected = s == current) { onPick(s) } }
             }
         }
+    }
+}
+
+@Composable
+private fun Swatch(s: Surface, selected: Boolean, onPick: () -> Unit) {
+    val p = Light.palette
+    val sp = paletteFor(s)
+    // The sample is a picture of the surface, so it fits its circle at every text size.
+    val sample = with(LocalDensity.current) { 12.5.dp.toSp() }
+    Column(
+        Modifier
+            .semantics { this.selected = selected }
+            .pressable(role = Role.RadioButton, onClick = onPick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .border(if (selected) 2.dp else 1.dp, if (selected) p.ink else p.rule, Shapes.pill)
+                .padding(4.dp)
+                .then(
+                    if (s == Surface.Glass) Modifier.background(GlassSwatch, Shapes.pill)
+                    else Modifier.background(sp.ground, Shapes.pill)
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Not LText: the current surface's shadow doesn't belong on another's swatch.
+            BasicText(
+                "Aa",
+                style = Light.type.caption.merge(TextStyle(color = sp.ink, fontSize = sample)),
+                modifier = Modifier.clearAndSetSemantics { },
+            )
+        }
+        LText(
+            s.label, Light.type.caption,
+            color = if (selected) p.ink else p.inkSoft,
+            modifier = Modifier.padding(top = Space.s4),
+        )
     }
 }
 

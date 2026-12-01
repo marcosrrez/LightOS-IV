@@ -161,7 +161,7 @@ fun LRow(
     detail: String? = null,
     trailing: String? = null,
     trailingColor: Color = Light.palette.inkSoft,
-    titleLines: Int = 1,
+    titleLines: Int = 2,
     checked: Boolean? = null,
     titleColor: Color = Light.palette.ink,
     horizontalPadding: androidx.compose.ui.unit.Dp = Space.gutterTool,

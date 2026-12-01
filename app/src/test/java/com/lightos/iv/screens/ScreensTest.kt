@@ -42,6 +42,7 @@ import com.lightos.iv.data.ToolId
 import com.lightos.iv.design.Surface
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Rule
@@ -287,8 +288,15 @@ class ScreensTest {
     @Test fun focus() = open {
         vm.open(Screen.Focus)
         shot("focus")
+        // The line under the time moves with it, and only one of its two texts shows at once.
+        fun timeTop() = (
+            compose.onAllNodesWithText("Ready when you are").fetchSemanticsNodes() +
+                compose.onAllNodesWithText("Ends at", substring = true).fetchSemanticsNodes()
+            ).single().boundsInRoot.top
+        val ready = timeTop()
         vm.startFocus(25)
         shot("focus-running")
+        assertEquals("Starting mustn't move the time", ready, timeTop(), 0.5f)
         vm.stopFocus()
     }
 

@@ -43,7 +43,7 @@ A surface is a complete palette. Components never use literal colors; they read 
 | `ground` | Window background. |
 | `raised` | Sheets and the command panel, one level above ground. |
 | `ink` | Primary text and the clock. |
-| `inkSoft` | Secondary text: dates, metadata, inactive words. ≥ 7:1 on ground and raised (Glass ≥ 6:1). |
+| `inkSoft` | Secondary text: dates, metadata, inactive words. ≥ 7:1 on ground and raised (Glass ground ≥ 4.5:1). |
 | `inkFaint` | Hints and placeholders. ≥ 4.5:1 on ground and raised. |
 | `rule` | Hairlines and dividers. |
 | `press` | Overlay while a control is held. |
@@ -56,7 +56,7 @@ A surface is a complete palette. Components never use literal colors; they read 
 | Surface | ground | raised | ink | inkSoft | inkFaint | signal |
 |---|---|---|---|---|---|---|
 | **OLED** | `#000000` | `#121211` | `#F2EFE8` | `#B8B5AE` | `#858279` | `#FFB547` |
-| **Glass** | wallpaper + 40% black scrim | `#141413` | `#FFFFFF` | `#FFFFFF` @ 82% | `#FFFFFF` @ 66% | `#FFC266` |
+| **Glass** | wallpaper + 64% black scrim | `#141413` | `#FFFFFF` | `#FFFFFF` @ 88% | `#FFFFFF` @ 78% | `#FFD08A` |
 | **Paper** | `#F2F0EB` | `#FBFAF7` | `#141413` | `#4C4A46` | `#6A6761` | `#A34A07` |
 | **Amber** (night reading) | `#EFE0C0` | `#F6EAD0` | `#1F1810` | `#54452F` | `#69593F` | `#9A3E0A` |
 | **Matte** (default) | `#161615` | `#20201E` | `#E6E2D8` | `#B5B1A7` | `#8D8980` | `#E8A33D` |
@@ -66,8 +66,8 @@ A surface is a complete palette. Components never use literal colors; they read 
 curtain over cream.
 
 All pairs are verified: `ink` ≥ 13:1, `inkSoft` ≥ 7:1, `inkFaint` ≥ 4.5:1 and `signal` ≥ 5:1 on
-`ground` in every solid surface. `inkSoft` and `inkFaint` hold on `raised` too. Glass is checked against a mid-grey wallpaper under its
-scrim (the worst common case).
+`ground` in every solid surface. `inkSoft` and `inkFaint` hold on `raised` too. Glass is checked
+against a pure white wallpaper, where every text role still passes 4.5:1.
 
 Glass text gets a soft shadow (`0, 1dp, 3dp, black @ 35%`) so it stays legible on any
 wallpaper. No other surface uses shadows. `raised` is solid on every surface, Glass included: nothing
@@ -83,13 +83,14 @@ Two families, bundled in the APK (never loaded from the network):
 - **Newsreader** (variable, optical size): reading only, in notes and the Today greeting.
 
 There is no monospace face. Numbers that change in place (clock, timer, counts) use Public
-Sans with tabular figures (`tnum`) so digits don't jitter.
+Sans with tabular figures (`tnum`) so digits don't jitter. The home clock changes once a
+minute, so it uses natural figures, which are better spaced; `timer` is its tabular twin.
 
 ### Scale
 
 | Token | Family / weight | Size / line | Tracking | Use |
 |---|---|---|---|---|
-| `clock` | Sans 300, tnum | 60 / 64 | −0.035em | Home clock. |
+| `clock` / `timer` | Sans 300 (`timer`: tnum) | 60 / 64 | −0.035em | Home clock. |
 | `word` | Sans 400 | 32 / 40 | −0.022em | Home words. |
 | `title` | Sans 500 | 24 / 30 | −0.015em | Screen titles. |
 | `item` | Sans 400 | 19 / 26 | −0.01em | Drawer rows, list rows. |
@@ -104,7 +105,7 @@ Rules:
 - At most two sizes visible in any one region.
 - Weight contrast comes from 300/400/500 only. 600–800 are bundled solely for Android's
   bold text setting, which adds 300 to every weight; bold is always drawn, never faked.
-  With it on, `body`, `label` and `caption` get the full weight. Larger text is drawn
+  With it on, `body`, `label` and `caption` get up to a full bold (700), never more. Larger text is drawn
   lighter so the hierarchy holds: 450 for the clock, 550 for `word`, `item` and `reading`,
   600 for `title` and `display`.
 - Respect the system font scale; layouts must survive 1.3× without clipping.
@@ -239,7 +240,7 @@ rituals, and their latest note.
   the event ends it has its own action beside the event: **Join** for a meeting, **Open**
   for anything else.
 - The greeting is the title; there is no "Today" above it.
-- Rituals are only ever the owner's own, up to seven. Tap fills the ring for today;
+- Rituals are only ever the owner's own, up to seven. Tap fills the ring and adds a check for today;
   long-press removes. They clear overnight.
 
 ---
@@ -249,15 +250,26 @@ rituals, and their latest note.
 | Component | Spec |
 |---|---|
 | **Word** | `word` type, 56dp row spanning the full width, left-aligned text. Press per §5. Long-press = Hold haptic + sheet. |
-| **Row** | `item` type, optional `caption` secondary line, 56dp min. Full-width press overlay (`press`), no ripple. |
+| **Row** | `item` type, optional `caption` secondary line, 56dp min. Titles wrap to two lines and captions are never cut. Full-width press overlay (`press`), no ripple. Trailing text is `ink` when it's a separate thing to do ("Allow"), `inkSoft` when it's a state ("Allowed") or only says what the row does ("Show"). |
 | **Action** | Text action: `label` (`body` in a word's actions), `ink`. Primary action: `label` on a `pill` filled with `ink`, text `ground`, 48dp tall. One primary per sheet at most. |
-| **Field** | No box. `label` text on a single `rule` underline that becomes `ink` while focused. Placeholder in `inkFaint`. |
+| **Field** | No box. `label` text on a single `rule` underline that becomes `ink` while focused. Placeholder in `inkFaint`. In a form, a `caption` label above always shows. |
 | **Sheet** | `raised`, `sheet` radius, drag to dismiss, `scrim` behind, closes on back. Content padding 24dp, 16dp between rows. |
 | **Whisper** | Feedback after an action ("Note saved"). `caption`, `inkSoft`, sits above the command line for 1.6s then fades out. No box, no button. |
 | **Confirm** | A sheet: title says the action ("Call Mom?"), body shows the resolved number and any message verbatim, primary action names the verb ("Call"), secondary is "Cancel". |
 | **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything, and a brush of the hidden edge under 180ms is ignored. |
 | **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint`, 2dp clear of the cursor, when it fits; Enter runs the best match. An app answers to its own name and to what the owner calls it on home; matched by the owner's name, it shows that with its real name beneath, and goes before a LightOS tool of the same name. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. While empty, two starters, each saying what it does, fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
 | **Search line** | "Search or ask" is the only search. In the drawer it sits where it does on home. |
+
+---
+
+### Reachable by everyone
+
+- Every choice and switch tells screen readers whether it's on; every title is a heading.
+- Nothing needs a swipe or a scrub: to a screen reader the edge index is an **All apps**
+  button, and the command line offers **Home options**.
+- Screens hold up at 200% text and on a 360 × 640dp phone. Sheets scroll when they must.
+- `ScreensTest` draws all of this on every build. Look at the pictures before shipping:
+  passing only means they could be drawn.
 
 ---
 

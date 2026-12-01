@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -220,12 +222,13 @@ fun FocusScreen(vm: LightOsViewModel) {
                 modifier = Modifier.padding(top = Space.s8),
             )
         }
-        if (!focus.running) {
+        // While it runs the choices are gone, but their space stays, so the time doesn't move.
+        Column(if (focus.running) Modifier.alpha(0f).clearAndSetSemantics { } else Modifier) {
             SectionLabel("Minutes")
             OptionPillRow(
                 options = listOf(15, 25, 45, 60).map { it to "$it" },
                 selected = minutes,
-                onSelect = { minutes = it },
+                onSelect = { if (!focus.running) minutes = it },
             )
         }
         Box(
@@ -349,7 +352,6 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                             LRow(
                                 "Done today · ${evening.done.size}",
                                 trailing = if (showDone) "Hide" else "Show",
-                                trailingColor = p.ink,
                                 titleColor = p.inkSoft,
                                 onClick = { showDone = !showDone },
                             )
@@ -405,7 +407,6 @@ private fun EventRow(vm: LightOsViewModel, event: CalEvent, now: Long, underAllD
     val link = place.link?.takeIf { !over }
     LRow(
         event.title,
-        titleLines = 2,
         detail = listOfNotNull(time, place.text, place.link?.name).joinToString(" · ").ifEmpty { null },
         trailing = link?.let { if (it.isMeeting) "Join" else "Open" },
         titleColor = if (over) p.inkSoft else p.ink,
