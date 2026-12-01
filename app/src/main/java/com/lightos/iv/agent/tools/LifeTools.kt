@@ -99,7 +99,7 @@ class GetScheduleTodayTool : Tool {
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val events = when (val day = host.calendar.today()) {
             CalendarDay.NotAllowed ->
-                return ToolResult.err("Calendar permission not granted. The owner can grant it in Settings → Permissions.")
+                return ToolResult.err("Calendar permission not granted. The owner can grant it in LightOS settings.")
             CalendarDay.Unreadable ->
                 return ToolResult.err("The calendar couldn't be read, so today's schedule is unknown. Don't say it's empty.")
             is CalendarDay.Events -> day.list
@@ -153,7 +153,7 @@ class MakeDirectCallTool : Tool {
         if (number.isBlank()) return ToolResult.err("number is required")
         val granted = ContextCompat.checkSelfPermission(host.context, Manifest.permission.CALL_PHONE) ==
             PackageManager.PERMISSION_GRANTED
-        if (!granted) return ToolResult.err("Call permission not granted. The owner can grant it in Settings → Permissions.")
+        if (!granted) return ToolResult.err("Call permission not granted. The owner can grant it in LightOS settings.")
         return try {
             host.context.startActivity(
                 Intent(Intent.ACTION_CALL, Uri.parse("tel:${Uri.encode(number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -190,7 +190,7 @@ class SendSmsTool : Tool {
         if (number.isBlank() || body.isBlank()) return ToolResult.err("number and body are required")
         val granted = ContextCompat.checkSelfPermission(host.context, Manifest.permission.SEND_SMS) ==
             PackageManager.PERMISSION_GRANTED
-        if (!granted) return ToolResult.err("SMS permission not granted. The owner can grant it in Settings → Permissions.")
+        if (!granted) return ToolResult.err("SMS permission not granted. The owner can grant it in LightOS settings.")
         return try {
             // A long text goes out in parts; as a single one it would fail without saying so.
             val sms = SmsManager.getDefault()

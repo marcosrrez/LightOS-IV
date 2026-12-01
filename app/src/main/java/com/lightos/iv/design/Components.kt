@@ -59,10 +59,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -77,6 +79,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 // ---------------------------------------------------------------------------------------
@@ -161,7 +165,8 @@ fun Rule(modifier: Modifier = Modifier) {
 /**
  * A list row: `item` title, optional caption, optional trailing text. 56dp minimum. With
  * [onTrailing], the trailing text is its own action, apart from the row's. With [checked],
- * the row is a switch, and screen readers say whether it's on.
+ * the row is a switch, and screen readers say whether it's on. Off is never drawn like
+ * unavailable: only a row that isn't [enabled] is faint.
  */
 @Composable
 fun LRow(
@@ -172,6 +177,7 @@ fun LRow(
     trailingColor: Color = Light.palette.inkSoft,
     titleLines: Int = 2,
     checked: Boolean? = null,
+    enabled: Boolean = true,
     titleColor: Color = Light.palette.ink,
     horizontalPadding: androidx.compose.ui.unit.Dp = Space.gutterTool,
     onLongPress: (() -> Unit)? = null,
@@ -181,7 +187,7 @@ fun LRow(
 ) {
     val p = Light.palette
     val t = Light.type
-    val clickMod = if (onClick != null) {
+    val clickMod = if (!enabled) Modifier.semantics(mergeDescendants = true) { disabled() } else if (onClick != null) {
         Modifier
             .then(if (checked != null) Modifier.semantics { toggleableState = ToggleableState(checked) } else Modifier)
             .pressable(
@@ -205,16 +211,59 @@ fun LRow(
             .padding(vertical = Space.s8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            LText(title, t.item, color = titleColor, maxLines = titleLines)
-            // Never cut short: at large text sizes the end is often the part that matters.
-            if (detail != null) LText(detail, t.caption, color = p.inkSoft)
+        val words = @Composable {
+            Column {
+                LText(title, t.item, color = if (enabled) titleColor else p.inkFaint, maxLines = titleLines)
+                // Never cut short: at large text sizes the end is often the part that matters.
+                if (detail != null) LText(detail, t.caption, color = p.inkSoft)
+            }
         }
-        if (trailing != null && onTrailing != null) {
-            TextAction(trailing, onClick = onTrailing)
-        } else if (trailing != null) {
-            Spacer(Modifier.padding(start = Space.s16))
-            LText(trailing, t.label, color = trailingColor, maxLines = 1)
+        when {
+            trailing == null -> Box(Modifier.weight(1f)) { words() }
+            onTrailing != null -> BesideOrBelow(Modifier.weight(1f), gap = 0.dp, inset = Space.s12, words) {
+                TextAction(trailing, onClick = onTrailing)
+            }
+            else -> BesideOrBelow(Modifier.weight(1f), gap = Space.s16, inset = 0.dp, words) {
+                LText(trailing, t.label, color = trailingColor, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * [state] sits beside [words], or on its own line when that would leave them under 60% of
+ * the width. [inset] is padding inside [state], so below, its text still lines up.
+ */
+@Composable
+private fun BesideOrBelow(
+    modifier: Modifier,
+    gap: Dp,
+    inset: Dp,
+    words: @Composable () -> Unit,
+    state: @Composable () -> Unit,
+) {
+    Layout(
+        content = {
+            Box { words() }
+            Box { state() }
+        },
+        modifier = modifier,
+    ) { (wordsPart, statePart), constraints ->
+        val width = constraints.maxWidth
+        val end = statePart.measure(Constraints(maxWidth = width))
+        val left = width - end.width - gap.roundToPx()
+        val below = left < width * 0.6f
+        val start = wordsPart.measure(Constraints(maxWidth = if (below) width else left))
+        val between = Space.s4.roundToPx()
+        val height = if (below) start.height + between + end.height else maxOf(start.height, end.height)
+        layout(width, height) {
+            if (below) {
+                start.placeRelative(0, 0)
+                end.placeRelative(-inset.roundToPx(), start.height + between)
+            } else {
+                start.placeRelative(0, (height - start.height) / 2)
+                end.placeRelative(width - end.width, (height - end.height) / 2)
+            }
         }
     }
 }
@@ -273,7 +322,7 @@ fun Field(
 ) {
     val p = Light.palette
     var focused by remember { mutableStateOf(false) }
-    val ruleColor = if (focused) p.ink else p.rule
+    val ruleColor = if (focused) p.ink else p.inkFaint
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -320,6 +369,8 @@ fun Field(
 fun <T : Any> SheetHost(
     item: T?,
     onDismiss: () -> Unit,
+    /** False when what's behind is what's being changed. */
+    dims: (T) -> Boolean = { true },
     content: @Composable ColumnScope.(T) -> Unit,
 ) {
     var last by remember { mutableStateOf(item) }
@@ -343,7 +394,7 @@ fun <T : Any> SheetHost(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) }
-                .background(p.scrim)
+                .then(if (dims(shown)) Modifier.background(p.scrim) else Modifier)
                 .pointerInput(state) { detectTapOnly { state.dismiss() } },
         )
         Column(
@@ -372,7 +423,7 @@ fun <T : Any> SheetHost(
         ) {
             // Grabber
             Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = Space.s8)) {
-                Box(Modifier.height(4.dp).fillMaxWidth(0.1f).background(p.rule, Shapes.pill))
+                Box(Modifier.height(4.dp).fillMaxWidth(0.1f).background(p.inkFaint, Shapes.pill))
             }
             content(shown)
         }
@@ -447,13 +498,13 @@ fun Whisper(
 
 /** Section label inside tool screens and sheets. */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+fun SectionLabel(text: String, modifier: Modifier = Modifier, top: Dp = Space.s24, bottom: Dp = Space.s4) {
     LText(
-        text, Light.type.caption, color = Light.palette.inkSoft,
+        text, Light.type.label,
         modifier = modifier
             .semantics { heading() }
             .padding(horizontal = Space.gutterTool)
-            .padding(top = Space.s24, bottom = Space.s4),
+            .padding(top = top, bottom = bottom),
     )
 }
 

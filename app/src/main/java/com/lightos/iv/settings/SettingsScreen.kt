@@ -1,9 +1,7 @@
 package com.lightos.iv.settings
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +23,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.core.content.ContextCompat
@@ -46,7 +49,8 @@ import com.lightos.iv.design.Space
 import com.lightos.iv.design.TextAction
 import com.lightos.iv.design.ToolFrame
 import com.lightos.iv.home.SurfacePicker
-import com.lightos.iv.home.visibleElementsSummary
+import com.lightos.iv.home.AddWordRow
+import com.lightos.iv.home.arrangement
 import java.time.LocalDate
 
 @Composable
@@ -60,7 +64,11 @@ fun SettingsScreen(vm: LightOsViewModel) {
     val autoReport by vm.autoReport.collectAsState()
     val cfg by vm.agentConfig.collectAsState()
 
+    val paused by vm.paused.collectAsState()
+
     var editing by remember { mutableStateOf(false) }
+    var missing by remember { mutableStateOf<Pair<AgentConfig.Part, String>?>(null) }
+    val focus = remember { AgentConfig.Part.entries.associateWith { FocusRequester() } }
     var baseUrl by remember(cfg) { mutableStateOf(vm.forms.assistant?.baseUrl ?: cfg.baseUrl) }
     var model by remember(cfg) { mutableStateOf(vm.forms.assistant?.model ?: cfg.model) }
     var apiKey by remember(cfg) { mutableStateOf(vm.keyDraft ?: cfg.apiKey) }
@@ -90,53 +98,63 @@ fun SettingsScreen(vm: LightOsViewModel) {
     // Access can also change in Android's settings, so look again on every return.
     val arrivals by vm.arrivals.collectAsState()
 
+    val look = refresh + arrivals
+    @Composable
+    fun Access(title: String, detail: String, permission: String) {
+        val allowed = remember(look) { granted(permission) }
+        PermissionRow(vm, title, detail, permission, allowed) { ask.launch(arrayOf(permission)) }
+    }
+
     ToolFrame("Settings") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            SectionLabel("Surface")
+            Heading("Surface", first = true)
             SurfacePicker(current = surface, onPick = vm::setSurface)
 
-            SectionLabel("Home")
-            LRow(
-                "Layout",
-                detail = "${layout.align.label} · ${layout.placement.label} · ${visibleElementsSummary(layout)}",
-                onClick = { vm.openSheet(Sheet.HomeCustomize) },
+            Heading("Home")
+            LRow("Arrange words", detail = arrangement(layout), trailing = "Open", onClick = vm::arrangeWords)
+            ShownRow("Time", "Tap it for your alarms", layout.showClock, vm::setShowClock)
+            ShownRow("Date", "Tap it for Today", layout.showDate, vm::setShowDate)
+            ShownRow("Focus countdown", "Minutes left, only while a timer runs", layout.showFocus, vm::setShowFocus)
+            ShownRow("Search or ask", "When hidden, tapping the bottom still opens it", layout.showSearch, vm::setShowSearch)
+            AddWordRow(
+                vm,
+                detail = "${slots.size} of $MAX_HOME_WORDS words. Long-press one on home to change it.",
+                trailing = "Open",
             )
-            if (slots.size < MAX_HOME_WORDS) {
-                LRow(
-                    "Add a word",
-                    detail = "To change or remove a word, long-press it on your home screen",
-                    onClick = { vm.openSheet(Sheet.PickSlot(null)) },
-                )
-            }
-
-            SectionLabel("Tools")
             LRow(
-                "Open Today automatically",
-                detail = "Once each morning and once each evening",
+                "Gestures",
+                detail = "See how to move around LightOS",
+                trailing = "Open",
+                onClick = { vm.openSheet(Sheet.Gestures) },
+            )
+
+            Heading("Today")
+            LRow(
+                "Open automatically",
+                detail = "The first time you see home each morning and evening",
                 trailing = if (autoReport) "On" else "Off",
                 checked = autoReport,
-                titleColor = if (autoReport) p.ink else p.inkSoft,
                 onClick = { vm.setAutoReport(!autoReport) },
             )
-
-            val noteCount = notes.size
-            val canExport = notesProblem != NotesProblem.Unreadable && (noteCount > 0 || unreadable.isNotEmpty())
-            LRow(
-                "Export notes",
-                detail = when {
-                    notesProblem != null -> notesProblem?.message
-                    canExport -> "Saves them all as one Markdown file. They also stay here."
-                    else -> "There are no notes to export"
-                },
-                trailing = if (noteCount > 0) "$noteCount" else null,
-                titleColor = if (canExport) p.ink else p.inkSoft,
-                onClick = if (canExport) ({
-                    runCatching { exportTo.launch("LightOS notes ${LocalDate.now()}.md") }
-                        .onFailure { vm.warn("No app can save the file.") }
-                    Unit
-                }) else null,
+            Access(
+                "Calendar access",
+                "Shows your events in Today. The assistant can use them if you set it up.",
+                Manifest.permission.READ_CALENDAR,
             )
 
+            Heading("Apps")
+            LRow(
+                "Pause first",
+                detail = "Apps that ask before LightOS opens them",
+                trailing = when (paused.size) {
+                    0 -> "None"
+                    1 -> "1 app"
+                    else -> "${paused.size} apps"
+                },
+                onClick = { vm.openSheet(Sheet.PausedApps) },
+            )
+
+            Heading("Assistant")
             LRow(
                 "Assistant",
                 detail = if (cfg.isReady) "Uses ${cfg.model}" else "Optional. Search works without it.",
@@ -150,9 +168,25 @@ fun SettingsScreen(vm: LightOsViewModel) {
                         "Works with any OpenAI-compatible service. What you ask is sent there, along with basic phone details and your next event. If your request needs them, so are your app list, today's schedule or recent notes.",
                         t.caption, color = p.inkSoft,
                     )
-                    Field(baseUrl, { baseUrl = it; keepAssistant() }, "https://", label = "Service address", imeAction = ImeAction.Next, capitalization = KeyboardCapitalization.None)
-                    Field(model, { model = it; keepAssistant() }, "Model name", label = "Model", imeAction = ImeAction.Next, capitalization = KeyboardCapitalization.None)
-                    Field(apiKey, { apiKey = it; vm.keyDraft = it.takeIf { k -> k != cfg.apiKey } }, "Blank only for a server on this phone", label = "API key", secret = true, capitalization = KeyboardCapitalization.None)
+                    Field(
+                        baseUrl, { baseUrl = it; missing = null; keepAssistant() }, "https://",
+                        label = "Service address", imeAction = ImeAction.Next,
+                        capitalization = KeyboardCapitalization.None, focusRequester = focus.getValue(AgentConfig.Part.Address),
+                    )
+                    Missing(missing, AgentConfig.Part.Address)
+                    Field(
+                        model, { model = it; missing = null; keepAssistant() }, "Model name",
+                        label = "Model", imeAction = ImeAction.Next,
+                        capitalization = KeyboardCapitalization.None, focusRequester = focus.getValue(AgentConfig.Part.Model),
+                    )
+                    Missing(missing, AgentConfig.Part.Model)
+                    Field(
+                        apiKey, { apiKey = it; missing = null; vm.keyDraft = it.takeIf { k -> k != cfg.apiKey } },
+                        "Blank only for a server on this phone",
+                        label = "API key", secret = true,
+                        capitalization = KeyboardCapitalization.None, focusRequester = focus.getValue(AgentConfig.Part.Key),
+                    )
+                    Missing(missing, AgentConfig.Part.Key)
                     Row(Modifier.fillMaxWidth().padding(top = Space.s8), horizontalArrangement = Arrangement.End) {
                         if (baseUrl != cfg.baseUrl || model != cfg.model || apiKey != cfg.apiKey) {
                             TextAction("Cancel", color = p.inkSoft) {
@@ -160,42 +194,101 @@ fun SettingsScreen(vm: LightOsViewModel) {
                                 baseUrl = cfg.baseUrl
                                 model = cfg.model
                                 apiKey = cfg.apiKey
+                                missing = null
                                 editing = false
                             }
                             Spacer(Modifier.size(Space.s8))
                         }
                         PrimaryAction("Save assistant") {
-                            forgetAssistant()
-                            vm.setAgentConfig(AgentConfig(baseUrl.trim(), model.trim(), apiKey.trim()))
-                            editing = false
+                            val new = AgentConfig(baseUrl.trim(), model.trim(), apiKey.trim())
+                            missing = new.missing()
+                            val part = missing?.first
+                            if (part != null) focus.getValue(part).requestFocus()
+                            else {
+                                forgetAssistant()
+                                vm.setAgentConfig(new)
+                                editing = false
+                            }
+                        }
+                    }
+                    if (cfg.isReady) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextAction("Turn off assistant") { vm.turnOffAssistant() }
                         }
                     }
                 }
             }
-
-            SectionLabel("Permissions")
-            key(refresh + arrivals) {
-                listOf(
-                    Triple("Calendar", "For Today and the assistant", Manifest.permission.READ_CALENDAR),
-                    Triple("Phone calls", "The assistant can call after you confirm", Manifest.permission.CALL_PHONE),
-                    Triple("Text messages", "The assistant can text after you confirm", Manifest.permission.SEND_SMS),
-                ).forEach { (title, detail, permission) ->
-                    PermissionRow(vm, title, detail, permission, granted(permission)) { ask.launch(arrayOf(permission)) }
-                }
+            // Only once there's an assistant to use them, or something allowed to take back.
+            if (cfg.isReady || remember(look) { granted(Manifest.permission.CALL_PHONE) }) {
+                Access("Phone calls", "Only after you confirm each call", Manifest.permission.CALL_PHONE)
+            }
+            if (cfg.isReady || remember(look) { granted(Manifest.permission.SEND_SMS) }) {
+                Access("Text messages", "Only after you confirm each text", Manifest.permission.SEND_SMS)
             }
 
-            SectionLabel("System")
-            LRow("Default home app", detail = "Choose LightOS as your home screen", onClick = {
-                runCatching { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            })
-            LRow("About", detail = "LightOS ${BuildConfig.VERSION_NAME}. Fonts: Public Sans and Newsreader (SIL Open Font License).")
+            Heading("Notes")
+            val canExport = notesProblem != NotesProblem.Unreadable && (notes.isNotEmpty() || unreadable.isNotEmpty())
+            LRow(
+                "Export notes",
+                detail = when {
+                    notesProblem != null -> notesProblem?.message
+                    canExport -> "Saves them all as one Markdown file. They also stay here."
+                    else -> "There are no notes to export"
+                },
+                trailing = when (notes.size) {
+                    0 -> null
+                    1 -> "1 note"
+                    else -> "${notes.size} notes"
+                },
+                enabled = canExport,
+                onClick = {
+                    runCatching { exportTo.launch("LightOS notes ${LocalDate.now()}.md") }
+                        .onFailure { vm.warn("No app can save the file.") }
+                },
+            )
+
+            Heading("About LightOS")
+            LRow(
+                "Home app",
+                detail = "Change in phone settings",
+                trailing = when (remember(look) { vm.isHomeApp() }) {
+                    true -> "LightOS"
+                    false -> "Not LightOS"
+                    null -> "Open"
+                },
+                onClick = vm::openHomeAppSettings,
+            )
+            LRow(
+                "Version",
+                detail = "Fonts: Public Sans and Newsreader, under the SIL Open Font License.",
+                trailing = BuildConfig.VERSION_NAME,
+            )
             Spacer(Modifier.size(Space.s48))
         }
     }
 }
 
 @Composable
-private fun key(k: Int, content: @Composable () -> Unit) = androidx.compose.runtime.key(k) { content() }
+private fun Heading(text: String, first: Boolean = false) =
+    SectionLabel(text, top = if (first) 0.dp else Space.s32, bottom = Space.s8)
+
+@Composable
+private fun ShownRow(title: String, detail: String, shown: Boolean, onChange: (Boolean) -> Unit) = LRow(
+    title,
+    detail = detail,
+    trailing = if (shown) "Shown" else "Hidden",
+    checked = shown,
+    onClick = { onChange(!shown) },
+)
+
+/** What the field above still needs. */
+@Composable
+private fun Missing(missing: Pair<AgentConfig.Part, String>?, part: AgentConfig.Part) {
+    if (missing != null && missing.first == part) LText(
+        missing.second, Light.type.caption,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
 
 /** Once turned down, Android may not ask again, so the way on is its settings. */
 @Composable

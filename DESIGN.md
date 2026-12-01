@@ -49,8 +49,8 @@ A surface is a complete palette. Components never use literal colors; they read 
 | `raised` | Sheets and the command panel, one level above ground. |
 | `ink` | Primary text and the clock. |
 | `inkSoft` | Secondary text: dates, metadata, inactive words. ≥ 7:1 on ground and raised (Glass ground ≥ 4.5:1). |
-| `inkFaint` | Hints and placeholders. ≥ 4.5:1 on ground and raised. |
-| `rule` | Hairlines and dividers. |
+| `inkFaint` | Hints, placeholders, unavailable rows, and the outlines of controls: choices, swatches, fields at rest, sheet handles. ≥ 4.5:1 on ground and raised. |
+| `rule` | Dividers only. Too faint to outline a control. |
 | `press` | Overlay while a control is held. |
 | `scrim` | Behind sheets. |
 | `signal` | The single accent. Only for *live* state: a running timer, the assistant working, a listening microphone. Never decorative. |
@@ -107,7 +107,8 @@ minute, so it uses natural figures, which are better spaced; `timer` is its tabu
 
 Rules:
 - Sentence case everywhere. No ALL CAPS, no letter-spaced labels.
-- At most two sizes visible in any one region.
+- At most two sizes visible in any one region, or three in a row with a description and a
+  state.
 - Weight contrast comes from 300/400/500 only. 600–800 are bundled solely for Android's
   bold text setting, which adds 300 to every weight; bold is always drawn, never faked.
   With it on, `body`, `label` and `caption` get up to a full bold (700), never more. Larger text is drawn
@@ -289,17 +290,30 @@ rituals, and their latest note.
 | Component | Spec |
 |---|---|
 | **Word** | `word` type, 56dp row spanning the full width, left-aligned text. Press per §5. Long-press = Hold haptic + sheet. |
-| **Row** | `item` type, optional `caption` secondary line, 56dp min. Titles wrap to two lines and captions are never cut. Full-width press overlay (`press`), no ripple. Trailing text is `ink` when it's a separate thing to do ("Allow"), `inkSoft` when it's a state ("Allowed") or only says what the row does ("Show"). |
+| **Row** | `item` type, optional `caption` secondary line, 56dp min. Titles wrap to two lines and captions are never cut. Full-width press overlay (`press`), no ripple. Every title that can be used is `ink`, switched off or not; only an unavailable row is `inkFaint`, says why, and is announced as disabled. Trailing text goes on its own line when it would leave the words under 60% of the width. It is `ink` when it's a separate thing to do ("Allow"), `inkSoft` when it's a state ("Allowed") or only says what the row does ("Show"). |
 | **Action** | Text action: `label` (`body` in a word's actions), `ink`. Primary action: `label` on a `pill` filled with `ink`, text `ground`, 48dp tall. One primary per sheet at most. |
 | **Field** | No box. `label` text on a single `rule` underline that becomes `ink` while focused. Placeholder in `inkFaint`. In a form, a `caption` label above always shows. |
 | **Sheet** | `raised`, `sheet` radius, drag to dismiss, `scrim` behind, closes on back. Content padding 24dp, 16dp between rows. |
-| **Whisper** | What just happened ("Saved") or went wrong. `caption`, `inkSoft`, on a plain strip of the surface it's over (`raised` on Glass) with 12dp padding and no shadow. It sits above the command line, the keyboard, or Search's field and matches. With a sheet, a confirmation or Pause first open it moves to the top, so it never covers what's being decided. Success stays 2.4s, everything else at least 5s, and both last longer if Android is set to allow more time to read. A failed save or export stays until it's over or **Dismiss** is tapped. Screen readers announce each one. |
+| **Whisper** | What just happened ("Saved") or went wrong. `caption`, `inkSoft`, on a plain strip of the surface it's over (`raised` over tools, so it isn't read as part of them, and always on Glass) with 12dp padding and no shadow. It sits above the command line, the keyboard, or Search's field and matches. With a sheet, a confirmation or Pause first open it moves to the top, so it never covers what's being decided. Success stays 2.4s, everything else at least 5s, and both last longer if Android is set to allow more time to read. A failed save or export stays until it's over or **Dismiss** is tapped. Screen readers announce each one. |
 | **Confirm** | A sheet: title says the action ("Call Mom?"), body shows the resolved number and any message verbatim, primary action names the verb ("Call"), secondary is "Cancel". Deleting a note or ritual shows it in full, says what else goes, and fills the verb with `danger`. Only one is open at a time, and the next waits 0.6s, so a second tap never answers another. |
 | **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything, and a brush of the hidden edge under 180ms is ignored. |
 | **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint`, 2dp clear of the cursor, when it fits; Enter runs the best match. An app answers to its own name and to what the owner calls it on home; matched by the owner's name, it shows that with its real name beneath, and goes before a LightOS tool of the same name. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. Tapping the word opens it (§7). While empty, two starters, each saying what it does, fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
+| **Section heading** | `label` in `ink`, so it never looks like a description. 24dp above and 4dp below; in Settings 32dp and 8dp. |
+| **Arrange words** | Alignment and Position only, over home with no scrim, at most 290dp tall at normal text. Opened from Settings, home shows first. Where it would hide the words, seven lines in a small picture move instead. |
 | **Search line** | "Search or ask" is the only search. In the drawer it sits where it does on home. |
 
 ---
+
+### Settings
+
+- In order: Surface, Home, Today, Apps, Assistant, Notes, About LightOS. Access sits with
+  what uses it. Calls and texts appear once the assistant is ready, or if already allowed.
+- What home shows is switched here and nowhere else. A row that opens something says **Open**.
+- **Gestures** explains how to move around. It only opens from here; home never hints.
+- **Pause first** lists the apps the owner paused, with a switch each, and never any use.
+- The assistant's form says what's missing under its field. **Turn off assistant** asks,
+  then removes the key and keeps the rest. It's really off, even for a server on the phone.
+- Before anything is chosen, a full home says so wherever a word can be added.
 
 ### Permissions
 

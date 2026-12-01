@@ -32,7 +32,14 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -75,10 +82,17 @@ fun SheetLayer(vm: LightOsViewModel) {
     val resets by vm.resets.collectAsState()
 
     // A sheet left behind when LightOS was hidden is gone on return, not seen closing.
-    key(resets) { SheetHost(item = sheet, onDismiss = vm::closeSheet) { s ->
+    key(resets) { SheetHost(
+        item = sheet,
+        onDismiss = vm::closeSheet,
+        // The words being arranged stay bright.
+        dims = { it != Sheet.ArrangeWords },
+    ) { s ->
         when (s) {
             Sheet.HomeMenu -> SheetScroll { HomeMenu(vm) }
-            Sheet.HomeCustomize -> SheetScroll { HomeCustomizeSheet(vm) }
+            Sheet.ArrangeWords -> SheetScroll { ArrangeWords(vm) }
+            Sheet.Gestures -> SheetScroll { Gestures() }
+            Sheet.PausedApps -> SheetScroll { PausedApps(vm) }
             is Sheet.Word -> SheetScroll { WordMenu(vm, s.index) }
             is Sheet.PickSlot -> PickSlot(vm, s.index)
             is Sheet.EditRitual -> SheetScroll { EditRitual(vm, s.id) }
@@ -101,11 +115,11 @@ fun SheetLayer(vm: LightOsViewModel) {
                     val app = (word as? HomeSlot.App)?.findIn(apps)
                     app?.packageName == s.app.packageName && app?.userSerial == s.app.userSerial
                 }
-                if (slots.size < MAX_HOME_WORDS && !onHome) {
-                    LRow("Add to home", onClick = {
+                if (!onHome) {
+                    val full = slots.size >= MAX_HOME_WORDS
+                    LRow("Add to home", detail = if (full) HOME_FULL else null, enabled = !full, onClick = {
                         vm.putSlot(null, HomeSlot.App.of(s.app))
                         vm.closeSheet()
-                        vm.whisper("Added ${s.app.name} to home")
                     })
                 }
                 PauseRow(vm, s.app.packageName)
@@ -131,83 +145,133 @@ private fun HomeMenu(vm: LightOsViewModel) {
     SheetTitle("Home")
     SurfacePicker(current = surface, onPick = vm::setSurface)
     Spacer(Modifier.size(Space.s8))
-    LRow(
-        "Layout",
-        detail = "${layout.align.label} · ${layout.placement.label} · ${visibleElementsSummary(layout)}",
-        onClick = { vm.openSheet(Sheet.HomeCustomize) },
-    )
-    LRow("Add a word", onClick = { vm.openSheet(Sheet.PickSlot(null)) })
+    LRow("Arrange words", detail = arrangement(layout), onClick = { vm.openSheet(Sheet.ArrangeWords) })
+    AddWordRow(vm)
     LRow("Today", onClick = { vm.open(Screen.Today) })
     LRow("Settings", onClick = { vm.open(Screen.Settings) })
 }
 
-fun visibleElementsSummary(layout: HomeLayoutConfig): String {
-    val parts = buildList {
-        if (layout.showClock) add("Time")
-        if (layout.showDate) add("Date")
-        if (layout.showSearch) add("Search")
-    }
-    return if (parts.isEmpty()) "Words only" else parts.joinToString(", ")
+const val HOME_FULL = "Home is full. Remove a word first."
+
+fun arrangement(layout: HomeLayoutConfig) = "${layout.align.label}, ${layout.placement.label}"
+
+/** Says when home is full before anything is chosen. */
+@Composable
+fun AddWordRow(vm: LightOsViewModel, detail: String? = null, trailing: String? = null) {
+    val slots by vm.slots.collectAsState()
+    val full = slots.size >= MAX_HOME_WORDS
+    LRow(
+        "Add a word",
+        detail = if (full) HOME_FULL else detail,
+        trailing = trailing.takeIf { !full },
+        enabled = !full,
+        onClick = { vm.openSheet(Sheet.PickSlot(null)) },
+    )
 }
 
+/** Short, with nothing dimmed, so the words can be seen moving behind it. */
 @Composable
-private fun HomeCustomizeSheet(vm: LightOsViewModel) {
+private fun ArrangeWords(vm: LightOsViewModel) {
     val layout by vm.homeLayout.collectAsState()
-    SheetTitle("Layout")
-    HomeLayoutControls(vm, layout)
-}
-
-@Composable
-fun HomeLayoutControls(vm: LightOsViewModel, layout: HomeLayoutConfig) {
-    val p = Light.palette
-
-    SectionLabel("Alignment")
+    SheetTitle("Arrange words")
+    // Where the sheet would hide them, a small picture moves instead.
+    val hidden = LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenHeightDp < 720
+    if (hidden) ArrangementPicture(layout)
+    SectionLabel("Alignment", top = Space.s8, bottom = 0.dp)
     OptionPillRow(
         options = HomeAlign.entries.map { it to it.label },
         selected = layout.align,
         onSelect = vm::setHomeAlign,
     )
-
-    SectionLabel("Position")
+    SectionLabel("Position", top = Space.s8, bottom = 0.dp)
     OptionPillRow(
         options = HomePlacement.entries.map { it to it.label },
         selected = layout.placement,
         onSelect = vm::setHomePlacement,
     )
+}
 
-    SectionLabel("On the home screen")
-    LRow(
-        "Time",
-        detail = "Tap it for your alarms",
-        trailing = if (layout.showClock) "Shown" else "Hidden",
-        checked = layout.showClock,
-        titleColor = if (layout.showClock) p.ink else p.inkSoft,
-        onClick = { vm.setShowClock(!layout.showClock) },
-    )
-    LRow(
-        "Date",
-        detail = "Tap it for Today",
-        trailing = if (layout.showDate) "Shown" else "Hidden",
-        checked = layout.showDate,
-        titleColor = if (layout.showDate) p.ink else p.inkSoft,
-        onClick = { vm.setShowDate(!layout.showDate) },
-    )
-    LRow(
-        "Focus countdown",
-        detail = "Minutes left, only while a timer runs",
-        trailing = if (layout.showFocus) "Shown" else "Hidden",
-        checked = layout.showFocus,
-        titleColor = if (layout.showFocus) p.ink else p.inkSoft,
-        onClick = { vm.setShowFocus(!layout.showFocus) },
-    )
-    LRow(
-        "Search or ask",
-        detail = "When hidden, tapping the bottom still opens it",
-        trailing = if (layout.showSearch) "Shown" else "Hidden",
-        checked = layout.showSearch,
-        titleColor = if (layout.showSearch) p.ink else p.inkSoft,
-        onClick = { vm.setShowSearch(!layout.showSearch) },
-    )
+/** Home as seven lines, placed as the words are. */
+@Composable
+private fun ArrangementPicture(layout: HomeLayoutConfig) {
+    val p = Light.palette
+    Box(Modifier.fillMaxWidth().padding(vertical = Space.s4), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(width = 64.dp, height = 104.dp).drawBehind {
+                val line = 1.dp.toPx()
+                drawRoundRect(p.inkFaint, cornerRadius = CornerRadius(8.dp.toPx()), style = Stroke(line))
+                val inset = 10.dp.toPx()
+                val step = 8.dp.toPx()
+                val free = size.height - inset * 2 - step * 6
+                val top = inset + free * layout.placement.run { topWeight / (topWeight + bottomWeight) }
+                listOf(26, 34, 22, 24, 20, 28, 32).forEachIndexed { i, dp ->
+                    val width = dp.dp.toPx()
+                    val room = size.width - inset * 2 - width
+                    val x = inset + when (layout.align) {
+                        HomeAlign.Left -> 0f
+                        HomeAlign.Center -> room / 2
+                        HomeAlign.Right -> room
+                    }
+                    val y = top + step * i
+                    drawLine(p.ink, Offset(x, y), Offset(x + width, y), 2.dp.toPx(), StrokeCap.Round)
+                }
+            },
+        )
+    }
+}
+
+/** Opened only from Settings. Home itself never explains or hints. */
+@Composable
+private fun Gestures() {
+    SheetTitle("Gestures")
+    listOf(
+        "Swipe up for the next page. On the last page, swipe up for all apps.",
+        "Swipe down for the previous page. On the first page, swipe down for notifications.",
+        "Swipe a word right for its actions.",
+        "Touch the side edge to browse by letter.",
+        "Long-press a word to change it. Long-press empty space for Home options.",
+    ).forEach {
+        LText(
+            it, Light.type.body,
+            modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
+        )
+    }
+}
+
+/** Only what the owner chose. It never says how often an app was opened. */
+@Composable
+private fun PausedApps(vm: LightOsViewModel) {
+    val paused by vm.paused.collectAsState()
+    val apps by vm.apps.collectAsState()
+    // An app turned off here stays listed, so it can be turned back on.
+    val listed = remember { vm.paused.value }
+    val copies = remember(apps) { apps.filter { it.packageName in listed }.groupBy { it.packageName } }
+    SheetTitle("Pause first")
+    if (listed.isEmpty()) {
+        LText(
+            "To pause an app, long-press it in the app list or on home.",
+            Light.type.body, color = Light.palette.inkSoft,
+            modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
+        )
+        return
+    }
+    copies.map { (packageName, all) ->
+        val own = all.firstOrNull { it.profileName == null }
+        Triple(packageName, (own ?: all.first()).fullName, own != null && all.any { it.profileName != null })
+    }.sortedBy { it.second.lowercase() }.forEach { (packageName, name, both) ->
+        val on = packageName in paused
+        LRow(
+            name,
+            detail = if (both) "This covers your work and personal copies." else null,
+            trailing = if (on) "On" else "Off",
+            checked = on,
+            onClick = { vm.setPaused(packageName, !on) },
+        )
+    }
+    // Before the apps have loaded, none of them are known to be gone.
+    if (apps.isNotEmpty()) (listed - copies.keys).filter { it in paused }.forEach { packageName ->
+        LRow("App not installed", trailing = "Remove", onTrailing = { vm.setPaused(packageName, false) })
+    }
 }
 
 @Composable
@@ -230,7 +294,7 @@ fun <T> OptionPillRow(
                     .weight(1f)
                     .heightIn(min = Space.action)
                     .semantics { this.selected = isSelected }
-                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) p.ink else p.rule, Shapes.pill)
+                    .border(if (isSelected) 2.dp else 1.dp, if (isSelected) p.ink else p.inkFaint, Shapes.pill)
                     .background(if (isSelected) p.ink.copy(alpha = 0.12f) else p.ground.copy(alpha = 0f), Shapes.pill)
                     .pressable(role = Role.RadioButton) { onSelect(value) }
                     .padding(vertical = Space.s12),
@@ -247,7 +311,7 @@ fun <T> OptionPillRow(
     }
 }
 
-/** Five swatches, each drawn in its own surface's ground and ink. Large text gets two rows. */
+/** Five swatches in equal columns, each in its surface's own ground and ink. Large text gets rows of three. */
 @Composable
 fun SurfacePicker(current: Surface, onPick: (Surface) -> Unit) {
     val large = LocalDensity.current.fontScale > 1.3f
@@ -255,25 +319,24 @@ fun SurfacePicker(current: Surface, onPick: (Surface) -> Unit) {
         Modifier.fillMaxWidth().padding(horizontal = Space.gutterTool, vertical = Space.s8),
         verticalArrangement = Arrangement.spacedBy(Space.s16),
     ) {
-        Surface.entries.chunked(if (large) 3 else Surface.entries.size).forEach { row ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = if (large) Arrangement.spacedBy(Space.s24) else Arrangement.SpaceBetween,
-            ) {
-                row.forEach { s -> Swatch(s, selected = s == current) { onPick(s) } }
+        val columns = if (large) 3 else Surface.entries.size
+        Surface.entries.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { s -> Swatch(s, selected = s == current, Modifier.weight(1f)) { onPick(s) } }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun Swatch(s: Surface, selected: Boolean, onPick: () -> Unit) {
+private fun Swatch(s: Surface, selected: Boolean, modifier: Modifier, onPick: () -> Unit) {
     val p = Light.palette
     val sp = paletteFor(s)
     // The sample is a picture of the surface, so it fits its circle at every text size.
     val sample = with(LocalDensity.current) { 12.5.dp.toSp() }
     Column(
-        Modifier
+        modifier
             .semantics { this.selected = selected }
             .pressable(role = Role.RadioButton, onClick = onPick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -281,7 +344,7 @@ private fun Swatch(s: Surface, selected: Boolean, onPick: () -> Unit) {
         Box(
             Modifier
                 .size(44.dp)
-                .border(if (selected) 2.dp else 1.dp, if (selected) p.ink else p.rule, Shapes.pill)
+                .border(if (selected) 2.dp else 1.dp, if (selected) p.ink else p.inkFaint, Shapes.pill)
                 .padding(4.dp)
                 .then(
                     if (s == Surface.Glass) Modifier.background(GlassSwatch, Shapes.pill)
@@ -297,8 +360,9 @@ private fun Swatch(s: Surface, selected: Boolean, onPick: () -> Unit) {
             )
         }
         LText(
-            s.label, Light.type.caption,
+            s.label, Light.type.caption.merge(TextStyle(textAlign = TextAlign.Center)),
             color = if (selected) p.ink else p.inkSoft,
+            maxLines = 2,
             modifier = Modifier.padding(top = Space.s4),
         )
     }

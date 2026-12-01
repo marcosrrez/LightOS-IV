@@ -2,6 +2,7 @@ package com.lightos.iv
 
 import android.app.ActivityOptions
 import android.app.Application
+import android.app.role.RoleManager
 import android.app.SearchManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -79,7 +80,9 @@ enum class Screen { Home, Notes, Focus, Today, Settings }
 /** Bottom sheets. Only one is open at a time. */
 sealed interface Sheet {
     data object HomeMenu : Sheet
-    data object HomeCustomize : Sheet
+    data object ArrangeWords : Sheet
+    data object Gestures : Sheet
+    data object PausedApps : Sheet
     data class Word(val index: Int) : Sheet
     data class PickSlot(val index: Int?) : Sheet // null = add a new word
     data class AppMenu(val app: AppEntry) : Sheet
@@ -315,6 +318,12 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openSheet(sheet: Sheet) { _sheet.value = sheet }
     fun closeSheet() { _sheet.value = null }
+
+    /** Goes home first, so the words can be seen as they move. */
+    fun arrangeWords() {
+        goHome(instant = false)
+        openSheet(Sheet.ArrangeWords)
+    }
     fun openCommand() { leavingFromCommand = false; _sheet.value = null; _commandOpen.value = true }
     fun closeCommand() { leavingFromCommand = false; _commandOpen.value = false }
 
@@ -385,13 +394,15 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun putSlot(index: Int?, slot: HomeSlot) {
         val list = slots.value.toMutableList()
-        if (index != null && index in list.indices) list[index] = slot
+        val changes = index != null && index in list.indices
+        if (changes) list[index!!] = slot
         else if (list.size < MAX_HOME_WORDS) list += slot
         else {
             warn("Home is full. Remove a word first.")
             return
         }
         settingsRepo.setSlots(list)
+        whisper(if (changes) "Changed to ${slot.label}" else "Added ${slot.label} to home")
     }
 
     fun renameSlot(index: Int, label: String) {
@@ -518,7 +529,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         })
         ToolId.Assistant -> listOf(WordAction("New conversation") { resetConversation(); openCommand() })
         ToolId.Settings -> listOf(
-            WordAction("Home layout") { openSheet(Sheet.HomeCustomize) },
+            WordAction("Arrange words") { openSheet(Sheet.ArrangeWords) },
             WordAction("Phone settings", leaves = true) {
                 leaveTo(Intent(Settings.ACTION_SETTINGS), "Phone settings couldn't be opened.")
             },
@@ -832,9 +843,47 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             val secured = settingsRepo.setAgentConfig(config)
             if (secured) {
                 isOver(Trouble.AssistantKey)
-                whisper("Assistant saved")
+                whisper("Assistant settings saved")
             } else warnUntilOver(Trouble.AssistantKey, "Couldn't save that securely. It lasts until LightOS restarts.")
         }
+    }
+
+    /** Keeps the address and model, removes the key, and stops whatever was using it. */
+    fun turnOffAssistant() {
+        viewModelScope.launch {
+            val sure = confirm(
+                ConfirmRequest(
+                    "Turn off the assistant?",
+                    "This removes its saved API key. Your service address and model stay here.",
+                    "Turn off",
+                )
+            )
+            if (!sure) return@launch
+            stopAsking()
+            forms = forms.copy(assistant = null)
+            keyDraft = null
+            if (settingsRepo.setAgentConfig(agentConfig.value.copy(apiKey = "", off = true))) {
+                isOver(Trouble.AssistantKey)
+                whisper("Assistant turned off")
+            } else warnUntilOver(Trouble.AssistantKey, "That couldn't be saved. It lasts until LightOS restarts.")
+        }
+    }
+
+    /** Whether LightOS is the home app, or null if Android can't say. */
+    fun isHomeApp(): Boolean? = runCatching {
+        val app = getApplication<Application>()
+        val roles = if (Build.VERSION.SDK_INT >= 29) app.getSystemService(RoleManager::class.java) else null
+        if (Build.VERSION.SDK_INT >= 29 && roles?.isRoleAvailable(RoleManager.ROLE_HOME) == true) {
+            roles.isRoleHeld(RoleManager.ROLE_HOME)
+        } else {
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            app.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.let { it.activityInfo.packageName == app.packageName }
+        }
+    }.getOrNull()
+
+    fun openHomeAppSettings() {
+        leaveTo(Intent(Settings.ACTION_HOME_SETTINGS), "Home app settings couldn't be opened.")
     }
 
     suspend fun calendarToday(): CalendarDay = withContext(Dispatchers.IO) { calendarRepo.today() }

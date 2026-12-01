@@ -47,8 +47,11 @@ import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.command.Lookup
+import com.lightos.iv.data.AgentConfig
 import com.lightos.iv.data.AppEntry
 import com.lightos.iv.data.FormDrafts
+import com.lightos.iv.data.HomeAlign
+import com.lightos.iv.data.HomePlacement
 import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.ToolId
@@ -194,9 +197,13 @@ class ScreensTest {
     }
 
     @Test fun layoutChoicesSayWhichIsOn() = open {
-        vm.openSheet(Sheet.HomeCustomize)
+        vm.openSheet(Sheet.ArrangeWords)
         compose.onNodeWithText("Center").assertIsSelected()
         compose.onNodeWithText("Left").assertIsNotSelected()
+        vm.closeSheet()
+        vm.open(Screen.Settings)
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Date").onLast().performScrollTo()
         compose.onNodeWithText("Date").assertIsOn()
     }
 
@@ -235,7 +242,7 @@ class ScreensTest {
     @Config(qualifiers = "w360dp-h640dp-320dpi")
     fun smallPhoneLargeText() = open(fontScale = 1.3f) {
         shot("small-home-130")
-        vm.openSheet(Sheet.HomeCustomize)
+        vm.openSheet(Sheet.ArrangeWords)
         shot("small-layout-130")
     }
 
@@ -368,7 +375,7 @@ class ScreensTest {
         vm.open(Screen.Settings)
         shot("bold-settings")
         vm.open(Screen.Home)
-        vm.openSheet(Sheet.HomeCustomize)
+        vm.openSheet(Sheet.ArrangeWords)
         shot("bold-layout")
     }
 
@@ -636,6 +643,98 @@ class ScreensTest {
         }
     }
 
+    @Test fun arrangingFromSettingsShowsHome() = open {
+        vm.open(Screen.Settings)
+        compose.waitForIdle()
+        compose.onNodeWithText("Arrange words").performScrollTo().performClick()
+        shot("arrange-from-settings")
+        assertEquals(Screen.Home, vm.screen.value)
+        compose.onNodeWithText("Messages").assertIsDisplayed()
+        vm.setHomeAlign(HomeAlign.Left)
+        vm.setHomePlacement(HomePlacement.Top)
+        shot("arrange-left-top")
+    }
+
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    @Test fun arrangingOnASmallPhone() = open {
+        vm.setHomeAlign(HomeAlign.Right)
+        vm.setHomePlacement(HomePlacement.Lower)
+        vm.openSheet(Sheet.ArrangeWords)
+        shot("small-arrange")
+    }
+
+    @Test fun settingsReady() = open {
+        vm.setAgentConfig(AgentConfig(model = "made-up-model", apiKey = "made-up-key"))
+        // There's no secure storage here, so it says so, and that stays until dismissed.
+        compose.waitUntil(5_000) { vm.whisper.value?.stays == true }
+        compose.waitForIdle()
+        compose.onNodeWithText("Dismiss").performClick()
+        compose.waitForIdle()
+        assertNull(vm.whisper.value)
+        vm.addNote("", "Water the plants")
+        listOf("test.maps", "test.youtube", "test.gone").forEach { vm.setPaused(it, true) }
+        vm.open(Screen.Settings)
+        shot("settings-ready-1")
+        compose.onNodeWithText("3 apps").performScrollTo()
+        compose.onNodeWithText("Edit").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Turn off assistant").performScrollTo()
+        shot("settings-ready-2")
+        compose.onNodeWithText("Turn off assistant").performClick()
+        shot("confirm-turn-off")
+        compose.onNodeWithText("Turn off").performClick()
+        compose.waitUntil(5_000) { !vm.agentConfig.value.isReady }
+        assertEquals("", vm.agentConfig.value.apiKey)
+        assertEquals("made-up-model", vm.agentConfig.value.model)
+        compose.onNodeWithText("Version").performScrollTo()
+        shot("settings-ready-3")
+    }
+
+    @Test fun pausedAppsCanBeReviewed() = open {
+        vm.openSheet(Sheet.PausedApps)
+        shot("paused-none")
+        vm.closeSheet()
+        compose.waitForIdle()
+        listOf("test.youtube", "test.maps", "test.gone").forEach { vm.setPaused(it, true) }
+        vm.openSheet(Sheet.PausedApps)
+        shot("paused-apps")
+        compose.onNodeWithText("YouTube").performClick()
+        compose.waitForIdle()
+        assertFalse("test.youtube" in vm.paused.value)
+        compose.onNodeWithText("YouTube").assertIsDisplayed()
+        compose.onNodeWithText("Remove").performClick()
+        compose.waitForIdle()
+        assertEquals(setOf("test.maps"), vm.paused.value)
+    }
+
+    @Test fun gesturesGuide() = open {
+        vm.openSheet(Sheet.Gestures)
+        shot("sheet-gestures")
+    }
+
+    @Test fun aFullHomeSaysSoFirst() = open(words = List(21) { HomeSlot.App("Word ${it + 1}", "test.phone", "Main") }) {
+        vm.openSheet(Sheet.HomeMenu)
+        shot("home-full")
+        compose.onNodeWithText("Home is full. Remove a word first.").assertIsDisplayed()
+    }
+
+    @Test fun savingTheAssistantSaysWhatsMissing() = open {
+        vm.open(Screen.Settings)
+        compose.waitForIdle()
+        compose.onNodeWithText("Set up").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Save assistant").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Add an API key. It can only be blank for a server on this phone.").performScrollTo()
+        shot("settings-assistant-missing")
+        assertFalse(vm.agentConfig.value.isReady)
+    }
+
+    @Test fun settingsOnPaper() = open(surface = Surface.Paper) {
+        vm.open(Screen.Settings)
+        shot("settings-paper")
+    }
+
     @Test fun bothCopiesOfAnAppAreToldApart() {
         val work = AppEntry("Gmail", "test.gmail", "Main", userSerial = 10, profileName = "Work Gmail")
         val own = APPS.single { it.name == "Gmail" }
@@ -673,7 +772,7 @@ class ScreensTest {
     @Test fun sheets() = open {
         vm.openSheet(Sheet.HomeMenu)
         shot("sheet-home")
-        vm.openSheet(Sheet.HomeCustomize)
+        vm.openSheet(Sheet.ArrangeWords)
         shot("sheet-layout")
         vm.openSheet(Sheet.Word(1))
         shot("sheet-word")
@@ -689,7 +788,7 @@ class ScreensTest {
     }
 
     @Test fun layoutLargestText() = open(fontScale = 2f) {
-        vm.openSheet(Sheet.HomeCustomize)
+        vm.openSheet(Sheet.ArrangeWords)
         shot("sheet-layout-200")
     }
 

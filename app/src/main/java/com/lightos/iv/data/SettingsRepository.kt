@@ -25,16 +25,44 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import java.net.URL
 
 /** Agent provider config. Any OpenAI-compatible endpoint. */
 data class AgentConfig(
     val baseUrl: String = "https://api.openai.com/v1",
     val model: String = "gpt-4o-mini",
     val apiKey: String = "",
+    /** Turned off by the owner. A server on this phone needs no key, so removing the key isn't enough. */
+    val off: Boolean = false,
 ) {
-    val isLocal: Boolean
-        get() = baseUrl.contains("://localhost") || baseUrl.contains("://127.0.0.1") || baseUrl.contains("://10.0.2.2")
-    val isReady: Boolean get() = baseUrl.isNotBlank() && model.isNotBlank() && (apiKey.isNotBlank() || isLocal)
+    private val address: URL? get() = runCatching { URL(baseUrl.trim()) }.getOrNull()
+
+    /** The whole host: "localhost.example.com" is someone else's. */
+    val isLocal: Boolean get() = address?.host?.lowercase() in ON_THIS_PHONE
+    val isReady: Boolean
+        get() = !off && baseUrl.isNotBlank() && model.isNotBlank() && (apiKey.isNotBlank() || isLocal)
+
+    enum class Part { Address, Model, Key }
+
+    /** What still needs the owner, and what to tell them. Null when it can be saved. */
+    fun missing(): Pair<Part, String>? {
+        val url = address
+        val host = url?.host.orEmpty()
+        val reachable = host.isNotEmpty() && host.none { it.isWhitespace() } &&
+            (url?.protocol == "https" || (url?.protocol == "http" && isLocal))
+        return when {
+            baseUrl.isBlank() -> Part.Address to "Add a service address."
+            !reachable -> Part.Address to "Use an https:// address, or http:// for a server on this phone."
+            model.isBlank() -> Part.Model to "Add a model name."
+            apiKey.isBlank() && !isLocal -> Part.Key to "Add an API key. It can only be blank for a server on this phone."
+            else -> null
+        }
+    }
+
+    private companion object {
+        /** As in network_security_config.xml. */
+        val ON_THIS_PHONE = setOf("localhost", "127.0.0.1", "10.0.2.2")
+    }
 }
 
 /**
@@ -62,6 +90,7 @@ class SettingsRepository(context: Context) {
             baseUrl = initial[BASE_URL] ?: AgentConfig().baseUrl,
             model = initial[MODEL] ?: AgentConfig().model,
             apiKey = initial[API_KEY] ?: "",
+            off = initial[ASSISTANT_OFF] ?: false,
         )
     )
     val agentConfig: StateFlow<AgentConfig> = _agentConfig.asStateFlow()
@@ -179,6 +208,7 @@ class SettingsRepository(context: Context) {
                 store.edit {
                     it[BASE_URL] = config.baseUrl
                     it[MODEL] = config.model
+                    it[ASSISTANT_OFF] = config.off
                     it.remove(API_KEY)
                 }
             }.isSuccess
@@ -200,6 +230,7 @@ class SettingsRepository(context: Context) {
         private val SURFACE = stringPreferencesKey("surface")
         private val BASE_URL = stringPreferencesKey("base_url")
         private val MODEL = stringPreferencesKey("model")
+        private val ASSISTANT_OFF = booleanPreferencesKey("assistant_off")
         private val API_KEY = stringPreferencesKey("api_key")
         private val SLOTS = stringPreferencesKey("home_slots_v1")
         private val FOCUS_END = longPreferencesKey("focus_ends_at")

@@ -138,8 +138,9 @@ fun LightOsRoot(vm: LightOsViewModel) {
             text = whisper?.text,
             id = whisper?.id ?: 0L,
             textAlign = whisperAlign,
-            // Glass's ground is clear, so what's behind would show through the words.
-            color = Light.palette.run { if (above || commandOpen || ground.alpha < 1f) raised else ground },
+            // Over a tool's text it's raised, so it doesn't read as part of the list. Glass's
+            // ground is clear, so there it's always raised.
+            color = Light.palette.run { if (above || commandOpen || screen != Screen.Home || ground.alpha < 1f) raised else ground },
             onDismiss = if (whisper?.stays == true) vm::dismissWhisper else null,
             modifier = Modifier
                 .align(if (above) Alignment.TopCenter else Alignment.BottomCenter)
