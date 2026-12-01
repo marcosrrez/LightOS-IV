@@ -33,5 +33,19 @@ class AgentConfigTest {
         assertEquals(Part.Address, missing("http://localhost.example.com"))
     }
 
+    @Test fun onlyAnthropicsOwnAddressIsClaude() {
+        assertTrue(AgentConfig().isClaude)
+        assertTrue(AgentConfig("https://API.anthropic.com/v1").isClaude)
+        listOf("http://api.anthropic.com", "https://api.anthropic.com.example.com", "https://example.com/api.anthropic.com",
+            "https://api.anthropic.com@example.com", "https://api.openai.com/v1").forEach {
+            assertFalse(it, AgentConfig(it).isClaude)
+        }
+    }
+
+    @Test fun aPlansSignInIsNotAnApiKey() {
+        assertEquals(Part.Key, missing(AgentConfig.CLAUDE_URL, key = " sk-ant-oat01-made-up"))
+        assertNull(missing(AgentConfig.CLAUDE_URL, key = "sk-ant-api03-made-up"))
+    }
+
     @Test fun offMeansOffEvenOnThisPhone() = assertFalse(AgentConfig("http://localhost", "m", off = true).isReady)
 }

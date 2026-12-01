@@ -24,9 +24,14 @@ import androidx.lifecycle.viewModelScope
 import com.lightos.iv.agent.Agent
 import com.lightos.iv.agent.AgentEvent
 import com.lightos.iv.agent.ChatMessage
+import com.lightos.iv.agent.ClaudeAgent
 import com.lightos.iv.agent.DeviceContext
 import com.lightos.iv.agent.LlmClient
 import com.lightos.iv.agent.ToolHost
+import com.lightos.iv.agent.ToolSpec
+import com.lightos.iv.agent.ToolSteps
+import com.lightos.iv.agent.fixedSystemPrompt
+import com.lightos.iv.agent.phoneState
 import com.lightos.iv.agent.buildSystemPrompt
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.answers.AnswerClient
@@ -56,6 +61,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -234,6 +240,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private val _thinking = MutableStateFlow(false)
     val thinking: StateFlow<Boolean> = _thinking.asStateFlow()
     private var conversation: List<ChatMessage> = emptyList()
+    private var claude: Pair<AgentConfig, ClaudeAgent>? = null
     private var agentJob: Job? = null
 
     private val host = ToolHost(
@@ -827,20 +834,41 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         }
         _events.value = _events.value + AgentEvent(AgentEvent.Kind.Question, text)
         _thinking.value = true
-        agentJob?.cancel()
+        val previous = agentJob
         agentJob = viewModelScope.launch {
-            val agent = Agent(
-                client = LlmClient(cfg.baseUrl, cfg.apiKey),
-                tools = la.toolSet,
-                systemPrompt = { buildSystemPrompt(deviceContext()) },
-            )
-            // Trim history to whole turns: never start on a tool result orphaned from its call.
-            val history = conversation.takeLast(24).dropWhile { it.role != "user" }
-            conversation = agent.run(cfg.model, history, text, host) { ev ->
-                _events.value = _events.value + ev
+            // Two questions must never add to one conversation at once.
+            previous?.cancelAndJoin()
+            val onEvent = { ev: AgentEvent -> _events.value = _events.value + ev }
+            if (cfg.isClaude) {
+                claudeFor(cfg).ask(
+                    question = text,
+                    phone = phoneState(deviceContext()),
+                    describe = { name, args -> steps.describe(name, args, host) },
+                    runTool = { name, args -> steps.run(name, args, host) },
+                    onEvent = onEvent,
+                )
+            } else {
+                val agent = Agent(
+                    client = LlmClient(cfg.baseUrl, cfg.apiKey),
+                    tools = la.toolSet,
+                    systemPrompt = { buildSystemPrompt(deviceContext()) },
+                )
+                // Trim history to whole turns: never start on a tool result orphaned from its call.
+                val history = conversation.takeLast(24).dropWhile { it.role != "user" }
+                conversation = agent.run(cfg.model, history, text, host, onEvent)
             }
             _thinking.value = false
         }
+    }
+
+    private val steps by lazy { ToolSteps(la.toolSet) }
+
+    /** The conversation under way, or a new one if the assistant's settings have changed. */
+    private fun claudeFor(cfg: AgentConfig): ClaudeAgent {
+        claude?.let { (with, agent) -> if (with == cfg) return agent }
+        val specs = la.toolSet.map { ToolSpec(it.name, it.description, it.parameters()) }
+        return ClaudeAgent(cfg.model, fixedSystemPrompt(), specs) { ClaudeAgent.connect(cfg.apiKey) }
+            .also { claude = cfg to it }
     }
 
     fun stopAsking() {
@@ -866,6 +894,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private fun resetConversation() {
         stopAsking()
         conversation = emptyList()
+        claude = null
         _events.value = emptyList()
     }
 

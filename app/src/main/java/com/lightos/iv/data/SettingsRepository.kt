@@ -27,10 +27,10 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.net.URL
 
-/** Agent provider config. Any OpenAI-compatible endpoint. */
+/** Agent provider config. Claude, or any OpenAI-compatible endpoint. */
 data class AgentConfig(
-    val baseUrl: String = "https://api.openai.com/v1",
-    val model: String = "gpt-4o-mini",
+    val baseUrl: String = CLAUDE_URL,
+    val model: String = CLAUDE_MODEL,
     val apiKey: String = "",
     /** Turned off by the owner. A server on this phone needs no key, so removing the key isn't enough. */
     val off: Boolean = false,
@@ -38,6 +38,8 @@ data class AgentConfig(
     private val address: URL? get() = runCatching { URL(baseUrl.trim()) }.getOrNull()
 
     /** The whole host: "localhost.example.com" is someone else's. */
+    /** Anthropic's own address, and only over HTTPS. */
+    val isClaude: Boolean get() = address?.let { it.protocol == "https" && it.host.lowercase() == "api.anthropic.com" } == true
     val isLocal: Boolean get() = address?.host?.lowercase() in ON_THIS_PHONE
     val isReady: Boolean
         get() = !off && baseUrl.isNotBlank() && model.isNotBlank() && (apiKey.isNotBlank() || isLocal)
@@ -54,14 +56,20 @@ data class AgentConfig(
             baseUrl.isBlank() -> Part.Address to "Add a service address."
             !reachable -> Part.Address to "Use an https:// address, or http:// for a server on this phone."
             model.isBlank() -> Part.Model to "Add a model name."
+            // Anthropic doesn't let other apps use a plan's sign-in, so only an API key will do.
+            isClaude && apiKey.trim().startsWith("sk-ant-oat") ->
+                Part.Key to "That’s a Claude sign-in token, not an API key. Create an API key in Claude Console."
             apiKey.isBlank() && !isLocal -> Part.Key to "Add an API key. It can only be blank for a server on this phone."
             else -> null
         }
     }
 
-    private companion object {
+    companion object {
+        const val CLAUDE_URL = "https://api.anthropic.com"
+        const val CLAUDE_MODEL = "claude-opus-5-5"
+
         /** As in network_security_config.xml. */
-        val ON_THIS_PHONE = setOf("localhost", "127.0.0.1", "10.0.2.2")
+        private val ON_THIS_PHONE = setOf("localhost", "127.0.0.1", "10.0.2.2")
     }
 }
 

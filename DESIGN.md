@@ -357,6 +357,17 @@ Look again on every return.
 - **Start over** is always at the start of the header and asks first. **Stop** is at the other
   end, only while it works. Nothing takes its place, and the conversation says it stopped.
 
+### Claude
+
+- Claude is what the assistant starts with, through Anthropic's SDK and the owner's own API
+  key, which is only ever sent to `api.anthropic.com`. Other services keep working as before.
+  **Use Claude** clears their key first. Never offer or accept a Claude plan's sign-in:
+  Anthropic doesn't allow it in other apps.
+- A conversation is only ever added to: fixed instructions and tools, replies sent back as
+  they came, nothing trimmed. The time and other phone details come with each question.
+- Stopped part way, an action is reported as one that may or may not have happened. A reply
+  that's cut off or declined is never acted on or kept.
+
 ### Names of copies
 
 A copy in another profile always has Android's full name ("Work Gmail"): in the app list, edge

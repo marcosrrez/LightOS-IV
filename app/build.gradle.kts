@@ -15,8 +15,8 @@ android {
         applicationId = "com.lightos.iv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "10.18.0"
+        versionCode = 20
+        versionName = "10.19.0"
     }
 
     signingConfigs {
@@ -80,7 +80,7 @@ android {
     }
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES,LICENSE*,NOTICE*,INDEX.LIST}"
         }
     }
 }
@@ -102,10 +102,12 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.anthropic)
 
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     // Screens drawn by the real app on the build machine. See ScreensTest.
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test)

@@ -167,9 +167,29 @@ fun SettingsScreen(vm: LightOsViewModel) {
             Expand(editing) {
                 Column(Modifier.padding(horizontal = Space.gutterTool), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
                     LText(
-                        "Works with any OpenAI-compatible service. What you ask is sent there, along with basic phone details and your next event. If your request needs them, so are your app list, today’s schedule or recent notes.",
+                        "Works with Claude, or any OpenAI-compatible service. What you ask is sent there, along with basic phone details and your next event. If your request needs them, so are your app list, today’s schedule or recent notes.",
                         t.caption, color = p.inkSoft,
                     )
+                    if (AgentConfig(baseUrl).isClaude) {
+                        LText(
+                            "Claude uses your own API key, and Anthropic bills it separately from your Claude plan. Max, Ultra and Team plans include monthly API credits you can claim for it.",
+                            t.caption, color = p.inkSoft,
+                            modifier = Modifier.padding(top = Space.s8),
+                        )
+                        TextAction("Get an API key", Modifier.offset(x = -Space.s12)) {
+                            vm.openLink("https://platform.claude.com/settings/keys")
+                        }
+                    } else {
+                        TextAction("Use Claude", Modifier.offset(x = -Space.s12)) {
+                            baseUrl = AgentConfig.CLAUDE_URL
+                            model = AgentConfig.CLAUDE_MODEL
+                            // Another service's key must never be sent to Anthropic.
+                            apiKey = ""
+                            vm.keyDraft = "".takeIf { cfg.apiKey.isNotEmpty() }
+                            missing = null
+                            keepAssistant()
+                        }
+                    }
                     Field(
                         baseUrl, { baseUrl = it; missing = null; keepAssistant() }, "https://",
                         label = "Service address", imeAction = ImeAction.Next,

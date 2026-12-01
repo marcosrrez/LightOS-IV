@@ -1166,6 +1166,27 @@ class ScreensTest {
         shot("drawer-glass")
     }
 
+    @Test fun usingClaudeClearsAnotherServicesKey() = open {
+        vm.setAgentConfig(AgentConfig("https://api.openai.com/v1", "made-up-model", "made-up-key"))
+        waitFor { vm.whisper.value?.stays == true }
+        vm.dismissWhisper()
+        vm.open(Screen.Settings)
+        compose.waitForIdle()
+        compose.onNodeWithText("Edit").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Use Claude").performScrollTo()
+        shot("settings-use-claude")
+        compose.onNodeWithText("Use Claude").performClick()
+        compose.waitForIdle()
+        assertEquals("", vm.keyDraft)
+        compose.onNodeWithText("Save assistant").performScrollTo()
+        shot("settings-claude")
+        compose.onNodeWithText("Save assistant").performClick()
+        compose.waitForIdle()
+        assertEquals("Not saved without a Claude key", "made-up-key", vm.agentConfig.value.apiKey)
+        assertFalse(vm.agentConfig.value.isClaude)
+    }
+
     @Test fun bothCopiesOfAnAppAreToldApart() {
         val work = AppEntry("Gmail", "test.gmail", "Main", userSerial = 10, profileName = "Work Gmail")
         val own = APPS.single { it.name == "Gmail" }
