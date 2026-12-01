@@ -403,6 +403,8 @@ fun Whisper(
     text: String?,
     id: Long,
     textAlign: TextAlign,
+    /** The surface it's over. */
+    color: Color,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
 ) {
@@ -429,8 +431,7 @@ fun Whisper(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    // Glass's ground is clear, so what's behind would show through the words.
-                    .background(if (p.ground.alpha < 1f) p.raised else p.ground)
+                    .background(color)
                     .padding(Space.s12),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import com.lightos.iv.command.CommandPanel
 import com.lightos.iv.data.HomeAlign
@@ -61,6 +63,10 @@ fun LightOsRoot(vm: LightOsViewModel) {
     val density = LocalDensity.current
     val ime = WindowInsets.ime
     val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    // A sheet's words, above all what a delete can't undo, are never covered.
+    val sheet by vm.sheet.collectAsState()
+    val confirm by vm.confirm.collectAsState()
+    val above = sheet != null || confirm != null || pauseRequest != null
     var searchHeight by remember { mutableIntStateOf(0) }
     val whisperLift = when {
         commandOpen -> with(density) { searchHeight.toDp() }
@@ -132,13 +138,15 @@ fun LightOsRoot(vm: LightOsViewModel) {
             text = whisper?.text,
             id = whisper?.id ?: 0L,
             textAlign = whisperAlign,
+            // Glass's ground is clear, so what's behind would show through the words.
+            color = Light.palette.run { if (above || commandOpen || ground.alpha < 1f) raised else ground },
             onDismiss = if (whisper?.stays == true) vm::dismissWhisper else null,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(ime))
+                .align(if (above) Alignment.TopCenter else Alignment.BottomCenter)
+                .windowInsetsPadding(if (above) WindowInsets.statusBars else WindowInsets.navigationBars.union(ime))
                 // The strip reaches past its words, which keep to the margin.
                 .padding(horizontal = (if (screen != Screen.Home) Space.gutterTool else Space.gutter) - Space.s12)
-                .padding(bottom = whisperLift),
+                .padding(top = if (above) Space.s8 else 0.dp, bottom = if (above) 0.dp else whisperLift),
         )
     }
 }

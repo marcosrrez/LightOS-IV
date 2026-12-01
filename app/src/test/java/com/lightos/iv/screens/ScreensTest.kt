@@ -498,8 +498,14 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNode(hasSetTextAction()).performTextReplacement("Water the plants on Friday")
         compose.onNodeWithText("Delete").performClick()
+        vm.warn("The export didn't finish. Don't rely on that file.")
         shot("confirm-delete-note")
-        compose.onNodeWithText("This can't be undone. Any unsaved changes will be lost too.").assertIsDisplayed()
+        val caution = compose.onNodeWithText("This can't be undone. Any unsaved changes will be lost too.")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val message = compose.onNodeWithText("The export", substring = true).fetchSemanticsNode().boundsInRoot
+        assertFalse("A message covers the warning", message.overlaps(caution))
+        val title = compose.onNodeWithText("Delete this note?").fetchSemanticsNode().boundsInRoot
+        assertTrue(message.bottom <= title.top)
         compose.onAllNodesWithText("Cancel").onLast().performClick()
         compose.waitForIdle()
         assertEquals(1, vm.notes.value.size)
@@ -547,7 +553,7 @@ class ScreensTest {
     @Test fun anUnsavedKeyIsNeverStored() = open {
         vm.open(Screen.Settings)
         compose.waitForIdle()
-        compose.onNodeWithText("Assistant").performScrollTo().performClick()
+        compose.onNodeWithText("Set up").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextReplacement("made-up-model")
         compose.onAllNodes(hasSetTextAction())[2].performScrollTo().performTextInput("made-up-key")
