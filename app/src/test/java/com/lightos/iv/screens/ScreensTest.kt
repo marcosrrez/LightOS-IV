@@ -3,12 +3,15 @@ package com.lightos.iv.screens
 import android.Manifest
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.res.Configuration
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.CalendarContract.Instances
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -31,6 +34,8 @@ import com.lightos.iv.data.ToolId
 import com.lightos.iv.design.Surface
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertSame
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +68,18 @@ class ScreensTest {
 
     @After fun restoreZone() = TimeZone.setDefault(zoneBefore)
 
+    /**
+     * Android keeps the first Application it makes view models for. Each test has its own,
+     * so without this every later test would show the first one's settings.
+     */
+    @Before fun forgetLastApp() {
+        val factory = ViewModelProvider.AndroidViewModelFactory::class.java
+        factory.declaredFields.filter { it.type == factory }.forEach {
+            it.isAccessible = true
+            it.set(null, null)
+        }
+    }
+
     /** Picks a time zone where it's [hour] o'clock now, so the time of the build never matters. */
     private fun atHour(hour: Int) {
         val utc = ZonedDateTime.now(ZoneOffset.UTC).hour
@@ -78,6 +95,7 @@ class ScreensTest {
         calendar: Boolean = true,
         rituals: List<Ritual> = RITUALS,
         apps: List<AppEntry> = APPS,
+        bold: Boolean = false,
         body: () -> Unit,
     ) {
         atHour(hour)
@@ -96,6 +114,14 @@ class ScreensTest {
         list.value = apps
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { vm = ViewModelProvider(it)[LightOsViewModel::class.java] }
+            assertSame("The screens belong to another test", app, vm.getApplication<LightOsApp>())
+            if (bold) scenario.onActivity { activity ->
+                // What Android's bold text setting does.
+                val config = Configuration(activity.resources.configuration).apply { fontWeightAdjustment = 300 }
+                @Suppress("DEPRECATION")
+                activity.resources.updateConfiguration(config, activity.resources.displayMetrics)
+                activity.window.decorView.dispatchConfigurationChanged(config)
+            }
             compose.waitForIdle()
             body()
         }
@@ -123,11 +149,24 @@ class ScreensTest {
     }
 
     @Test fun homeSwipe() = open {
-        compose.onNodeWithText("Focus").performTouchInput { swipeRight() }
+        compose.onAllNodesWithText("Focus").onFirst().performTouchInput {
+            swipeRight(startX = width * 0.3f, endX = width * 0.3f + 600f)
+        }
         shot("home-swipe")
     }
 
     @Test fun homeEmpty() = open(words = emptyList()) { shot("home-empty") }
+
+    @Test fun boldText() = open(bold = true) {
+        shot("bold-home")
+        vm.open(Screen.Today)
+        shot("bold-today")
+        vm.open(Screen.Settings)
+        shot("bold-settings")
+        vm.open(Screen.Home)
+        vm.openSheet(Sheet.HomeCustomize)
+        shot("bold-layout")
+    }
 
     @Test fun homeLargeText() = open(fontScale = 1.3f) { shot("home-130") }
     @Test fun homeLargestText() = open(fontScale = 2f) { shot("home-200") }
