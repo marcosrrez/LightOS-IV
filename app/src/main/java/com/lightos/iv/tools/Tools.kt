@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -74,6 +75,7 @@ import com.lightos.iv.home.OptionPillRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Calendar
 import java.util.Date
@@ -270,7 +272,8 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
         }
     }
     val local = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
-    val today = local.toLocalDate().toString()
+    val day = local.toLocalDate()
+    val today = day.toString()
     val hour = local.hour
     val edition = DailyReport.editionAt(hour)
 
@@ -288,7 +291,7 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     var showDone by remember(today) { mutableStateOf(false) }
     val summary = DailyReport.summary(
         events = events?.size,
-        done = rituals.count { it.doneOn == today },
+        done = rituals.count { it.isDone(day) },
         total = rituals.size,
         ahead = evening?.ahead?.size,
     )
@@ -362,7 +365,7 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                 }
 
                 SectionLabel("Rituals")
-                Rituals(vm, rituals, today)
+                Rituals(vm, rituals, day)
 
                 notes.firstOrNull()?.let { latest ->
                     SectionLabel("From your notes")
@@ -425,23 +428,21 @@ private fun EventRow(vm: LightOsViewModel, event: CalEvent, now: Long, underAllD
     )
 }
 
-/** The owner's own daily rituals. Tap to mark one done for today; long-press to remove it. */
+/** The owner's own daily rituals. Tap to mark one done for today; long-press to change it. */
 @Composable
-private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: String) {
+private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: LocalDate) {
     val p = Light.palette
     val haptics = rememberHaptics()
-    var adding by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf("") }
 
-    if (rituals.isEmpty() && !adding) {
+    if (rituals.isEmpty()) {
         LText(
-            "Small things you want to do every day. They clear themselves each night.",
+            "Start with one small thing, right after something you already do every day.",
             Light.type.body, color = p.inkSoft,
             modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
         )
     }
     rituals.forEach { ritual ->
-        val done = ritual.doneOn == today
+        val done = ritual.isDone(today)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -483,29 +484,48 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: String) 
                     },
             )
             Spacer(Modifier.size(Space.s16))
-            LText(ritual.title, Light.type.item, color = if (done) p.inkSoft else p.ink, maxLines = 2)
+            Column(Modifier.weight(1f)) {
+                LText(ritual.title, Light.type.item, color = if (done) p.inkSoft else p.ink, maxLines = 2)
+                // Before, what it follows. After, who it's for.
+                val line = when {
+                    done && ritual.becoming.isNotEmpty() -> "Becoming ${ritual.becoming}"
+                    ritual.cue.isNotEmpty() -> "After I ${ritual.cue}"
+                    else -> null
+                }
+                if (line != null) LText(line, Light.type.caption, color = p.inkSoft)
+                if (ritual.canPickUp(today)) LText("Pick it back up today", Light.type.caption)
+                WeekDots(ritual.week(today))
+            }
         }
     }
 
-    if (adding) {
-        val field = remember { FocusRequester() }
-        LaunchedEffect(Unit) { field.requestFocus() }
-        fun save() {
-            vm.addRitual(title)
-            title = ""
-            adding = false
-        }
-        Column(Modifier.padding(horizontal = Space.gutterTool)) {
-            Field(
-                value = title, onValueChange = { title = it }, placeholder = "Read ten pages",
-                style = Light.type.item, focusRequester = field, onSubmit = { save() },
+    if (rituals.size < MAX_RITUALS) {
+        LRow("Add a ritual", titleColor = p.inkSoft, onClick = { vm.openSheet(Sheet.EditRitual(null)) })
+    }
+}
+
+/** This week, oldest first: filled when done. Only days LightOS knows about, and no count. */
+@Composable
+private fun WeekDots(week: List<Pair<LocalDate, Boolean>>) {
+    if (week.none { it.second }) return
+    val p = Light.palette
+    val spoken = week.filter { it.second }.joinToString(", ") { (date, _) ->
+        date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
+    }
+    Row(
+        Modifier
+            .padding(top = Space.s8)
+            .semantics { contentDescription = "This week: $spoken" },
+        horizontalArrangement = Arrangement.spacedBy(Space.s8),
+    ) {
+        week.forEach { (_, done) ->
+            Box(
+                Modifier.size(Space.s8).drawBehind {
+                    val line = 1.25.dp.toPx()
+                    if (done) drawCircle(p.inkSoft)
+                    else drawCircle(p.inkFaint, radius = (size.minDimension - line) / 2f, style = Stroke(line))
+                },
             )
-            Row(Modifier.fillMaxWidth().padding(top = Space.s8), horizontalArrangement = Arrangement.End) {
-                TextAction("Cancel", color = p.inkSoft) { title = ""; adding = false }
-                TextAction("Save") { save() }
-            }
         }
-    } else if (rituals.size < MAX_RITUALS) {
-        LRow("Add a ritual", titleColor = p.inkSoft, onClick = { adding = true })
     }
 }

@@ -75,6 +75,7 @@ sealed interface Sheet {
     data class PickSlot(val index: Int?) : Sheet // null = add a new word
     data class AppMenu(val app: AppEntry) : Sheet
     data class RitualMenu(val id: Long) : Sheet
+    data class EditRitual(val id: Long?) : Sheet // null = add a new one
 }
 
 /** An app the owner chose to pause, waiting for their answer. [open] says whether it opened. */
@@ -463,17 +464,34 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Daily report ----------------------------------------------------------------------
     fun setAutoReport(on: Boolean) = settingsRepo.setAutoReport(on)
 
-    fun addRitual(title: String) {
-        val clean = title.trim().ifBlank { return }
-        if (rituals.value.size >= MAX_RITUALS) return
-        settingsRepo.setRituals(rituals.value + Ritual(System.currentTimeMillis(), clean))
+    /** Adds a ritual, or changes the one with [id] and keeps its days. */
+    fun saveRitual(id: Long?, title: String, cue: String, becoming: String) {
+        val name = Ritual.cleanTitle(title).ifBlank { return }
+        val after = Ritual.cleanCue(cue)
+        val who = Ritual.cleanBecoming(becoming)
+        val all = rituals.value
+        if (id != null) {
+            settingsRepo.setRituals(all.map { if (it.id == id) it.copy(title = name, cue = after, becoming = who) else it })
+        } else if (all.size < MAX_RITUALS) {
+            val next = maxOf(System.currentTimeMillis(), (all.maxOfOrNull { it.id } ?: 0L) + 1)
+            settingsRepo.setRituals(
+                all + Ritual(next, name, cue = after, becoming = who, since = LocalDate.now().toString())
+            )
+        }
     }
 
     fun toggleRitual(id: Long) {
-        val today = LocalDate.now().toString()
-        settingsRepo.setRituals(rituals.value.map {
-            if (it.id != id) it else it.copy(doneOn = if (it.doneOn == today) null else today)
-        })
+        val today = LocalDate.now()
+        settingsRepo.setRituals(rituals.value.map { if (it.id == id) it.toggled(today) else it })
+    }
+
+    fun moveRitual(id: Long, delta: Int) {
+        val list = rituals.value.toMutableList()
+        val from = list.indexOfFirst { it.id == id }
+        val to = from + delta
+        if (from < 0 || to !in list.indices) return
+        list.add(to, list.removeAt(from))
+        settingsRepo.setRituals(list)
     }
 
     fun removeRitual(id: Long) = settingsRepo.setRituals(rituals.value.filter { it.id != id })

@@ -25,7 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -73,10 +78,16 @@ fun SheetLayer(vm: LightOsViewModel) {
             Sheet.HomeCustomize -> SheetScroll { HomeCustomizeSheet(vm) }
             is Sheet.Word -> SheetScroll { WordMenu(vm, s.index) }
             is Sheet.PickSlot -> PickSlot(vm, s.index)
-            is Sheet.RitualMenu -> {
+            is Sheet.EditRitual -> SheetScroll { EditRitual(vm, s.id) }
+            is Sheet.RitualMenu -> SheetScroll {
                 // Kept, so the title doesn't change while the sheet closes after a removal.
                 val title = remember(s.id) { vm.rituals.value.firstOrNull { it.id == s.id }?.title ?: "Ritual" }
+                val rituals by vm.rituals.collectAsState()
+                val at = rituals.indexOfFirst { it.id == s.id }
                 SheetTitle(title)
+                LRow("Edit", onClick = { vm.openSheet(Sheet.EditRitual(s.id)) })
+                if (at > 0) LRow("Move up", onClick = { vm.moveRitual(s.id, -1) })
+                if (at in 0 until rituals.lastIndex) LRow("Move down", onClick = { vm.moveRitual(s.id, 1) })
                 LRow("Remove ritual", titleColor = Light.palette.danger, onClick = {
                     vm.closeSheet()
                     vm.removeRitual(s.id)
@@ -285,6 +296,65 @@ private fun Swatch(s: Surface, selected: Boolean, onPick: () -> Unit) {
             color = if (selected) p.ink else p.inkSoft,
             modifier = Modifier.padding(top = Space.s4),
         )
+    }
+}
+
+/** Reads as one sentence: after I…, I will…, I'm becoming…. Only the middle is needed. */
+@Composable
+private fun EditRitual(vm: LightOsViewModel, id: Long?) {
+    val start = remember(id) { vm.rituals.value.firstOrNull { it.id == id } }
+    var cue by remember(id) { mutableStateOf(start?.cue.orEmpty()) }
+    var title by remember(id) { mutableStateOf(start?.title.orEmpty()) }
+    var becoming by remember(id) { mutableStateOf(start?.becoming.orEmpty()) }
+    val focus = LocalFocusManager.current
+    val ready = title.isNotBlank()
+
+    fun save() {
+        if (!ready) return
+        vm.saveRitual(id, title, cue, becoming)
+        vm.closeSheet()
+    }
+
+    SheetTitle(if (id == null) "Add a ritual" else "Edit ritual")
+    Column(
+        Modifier.padding(horizontal = Space.gutterTool),
+        verticalArrangement = Arrangement.spacedBy(Space.s4),
+    ) {
+        Field(
+            cue, { cue = it }, "pour my coffee",
+            label = "After I… (optional)", style = Light.type.body, imeAction = ImeAction.Next,
+            onSubmit = { focus.moveFocus(FocusDirection.Down) }, capitalization = KeyboardCapitalization.None,
+        )
+        Field(
+            title, { title = it }, "read one page",
+            label = "I will…", style = Light.type.body, imeAction = ImeAction.Next,
+            onSubmit = { focus.moveFocus(FocusDirection.Down) }, capitalization = KeyboardCapitalization.None,
+        )
+        LText(
+            "Keep it to about two minutes. You can always do more.",
+            Light.type.caption, color = Light.palette.inkSoft,
+            modifier = Modifier.padding(top = Space.s4),
+        )
+        Field(
+            becoming, { becoming = it }, "a reader",
+            label = "I'm becoming… (optional)", style = Light.type.body,
+            onSubmit = ::save, capitalization = KeyboardCapitalization.None,
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = Space.s12),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextAction("Cancel", color = Light.palette.inkSoft) { vm.closeSheet() }
+            Spacer(Modifier.size(Space.s8))
+            if (ready) PrimaryAction("Save") { save() }
+            else LText(
+                "Save", Light.type.label, color = Light.palette.inkFaint,
+                modifier = Modifier
+                    .semantics { disabled() }
+                    .padding(horizontal = Space.s24, vertical = Space.s16),
+            )
+        }
     }
 }
 

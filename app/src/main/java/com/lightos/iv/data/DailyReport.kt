@@ -1,13 +1,6 @@
 package com.lightos.iv.data
 
-import kotlinx.serialization.Serializable
 import java.time.LocalDateTime
-
-/** Something the owner means to do every day. [doneOn] is a local date, so it clears itself overnight. */
-@Serializable
-data class Ritual(val id: Long, val title: String, val doneOn: String? = null)
-
-const val MAX_RITUALS = 7
 
 enum class Edition(val label: String) {
     Morning("Morning edition"),

@@ -268,8 +268,14 @@ rituals, and their latest note.
   the event ends it has its own action beside the event: **Join** for a meeting, **Open**
   for anything else.
 - The greeting is the title; there is no "Today" above it.
-- Rituals are only ever the owner's own, up to seven. Tap fills the ring and adds a check for today;
-  long-press removes. They clear overnight.
+- Rituals are only ever the owner's own, up to seven. Each is one small thing, about two
+  minutes, and can name what it follows ("After I pour my coffee") and who it's helping
+  the owner become ("a reader"). Tap fills the ring and adds a check, which clear
+  overnight, and the line under it turns from what it follows to who it's for. Long-press
+  edits, moves or removes it.
+- Up to seven dots show this week, from the first day LightOS has a record of: an unknown
+  day is never drawn as missed. No streaks, counts or percentages. After one missed day
+  it says "Pick it back up today", for that day only. Days are kept for two weeks.
 
 ---
 

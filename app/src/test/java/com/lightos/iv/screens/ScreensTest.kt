@@ -110,7 +110,7 @@ class ScreensTest {
         fontScale: Float = 1f,
         words: List<HomeSlot> = WORDS,
         calendar: Boolean = true,
-        rituals: List<Ritual> = RITUALS,
+        rituals: List<Ritual>? = null,
         apps: List<AppEntry> = APPS,
         bold: Boolean = false,
         body: () -> Unit,
@@ -122,7 +122,7 @@ class ScreensTest {
         app.settingsRepo.setAutoReport(false)
         app.settingsRepo.setSurface(surface)
         app.settingsRepo.setSlots(words)
-        app.settingsRepo.setRituals(rituals)
+        app.settingsRepo.setRituals(rituals ?: sampleRituals())
         compose.waitUntil(10_000) { app.appRepo.loaded.value }
         // There are no installed apps here, so these stand in for them.
         @Suppress("UNCHECKED_CAST")
@@ -229,6 +229,46 @@ class ScreensTest {
     fun smallPhoneLargestText() = open(fontScale = 2f) { shot("small-home-200") }
 
     private fun pauseFirst(app: String) = vm.setPaused("test.${app.lowercase()}", true)
+
+    @Test fun ritualForm() = open(rituals = emptyList()) {
+        vm.open(Screen.Today)
+        compose.onNodeWithText("Add a ritual").performClick()
+        shot("ritual-new")
+        val fields = compose.onAllNodes(hasSetTextAction())
+        fields[fields.fetchSemanticsNodes().size - 3].performTextInput("After I brush my teeth")
+        fields[fields.fetchSemanticsNodes().size - 2].performTextInput("read one page")
+        fields[fields.fetchSemanticsNodes().size - 1].performTextInput("a reader")
+        shot("ritual-filled")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        val saved = vm.rituals.value.single()
+        assertEquals(listOf("Read one page", "brush my teeth", "a reader"), listOf(saved.title, saved.cue, saved.becoming))
+        compose.onNodeWithText("Read one page").performClick()
+        compose.onNodeWithText("Becoming a reader", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun editingKeepsTheDays() = open {
+        val before = vm.rituals.value.first()
+        vm.saveRitual(before.id, "Read two pages", before.cue, before.becoming)
+        assertEquals(before.copy(title = "Read two pages"), vm.rituals.value.first())
+    }
+
+    @Test fun ritualSheets() = open {
+        vm.open(Screen.Today)
+        vm.openSheet(Sheet.RitualMenu(2))
+        shot("ritual-menu")
+    }
+
+    @Test fun ritualFormLargestText() = open(fontScale = 2f) {
+        vm.open(Screen.Today)
+        vm.openSheet(Sheet.EditRitual(1))
+        shot("ritual-edit-200")
+    }
+
+    @Test fun ritualsOnPaper() = open(surface = Surface.Paper, calendar = false) {
+        vm.open(Screen.Today)
+        shot("rituals-paper")
+    }
 
     @Test fun pausesBeforeOpening() = open {
         pauseFirst("Maps")
@@ -438,7 +478,17 @@ class ScreensTest {
             word("Phone"), word("Messages"), word("Notes", "Obsidian"), HomeSlot.Tool(ToolId.Focus),
             word("Maps"), word("Camera"), word("Calendar"), word("Music"), word("Weather"),
         )
-        val RITUALS = listOf(Ritual(1, "Read ten pages", LocalDate.now().toString()), Ritual(2, "Walk outside"))
+
+        /** One done today, one to pick back up, and one from before 10.11. Made once the zone is set. */
+        fun sampleRituals(): List<Ritual> {
+            fun ago(vararg days: Long) = days.map { LocalDate.now().minusDays(it).toString() }
+            val since = ago(20).single()
+            return listOf(
+                Ritual(1, "Read one page", cue = "pour my coffee", becoming = "a reader", days = ago(0, 1, 3, 4, 6), since = since),
+                Ritual(2, "Walk to the corner", cue = "finish lunch", becoming = "someone who moves", days = ago(2, 3, 5), since = since),
+                Ritual(3, "Stretch"),
+            )
+        }
     }
 }
 
