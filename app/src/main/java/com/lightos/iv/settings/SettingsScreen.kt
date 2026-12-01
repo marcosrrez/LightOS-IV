@@ -160,7 +160,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
             Heading("Search")
             LRow(
                 "Weather place",
-                detail = weatherPlace ?: "For when you ask for the weather without naming a place",
+                detail = weatherPlace ?: "Used when you don’t name a place",
                 trailing = if (weatherPlace == null) "Choose" else "Change",
                 onClick = { vm.openSheet(Sheet.WeatherPlace(ask = false)) },
             )

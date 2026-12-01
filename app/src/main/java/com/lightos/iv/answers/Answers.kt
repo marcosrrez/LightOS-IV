@@ -165,7 +165,7 @@ class AnswerClient {
         is Lookup.Weather -> {
             val search = "https://geocoding-api.open-meteo.com/v1/search".toHttpUrl().newBuilder()
                 .addQueryParameter("name", lookup.place.substringBefore(','))
-                .addQueryParameter("count", if (',' in lookup.place) "50" else "1")
+                .addQueryParameter("count", if (',' in lookup.place) "100" else "1")
                 .addQueryParameter("format", "json")
                 .build()
             get(search)?.let { AnswerParse.place(it, lookup.place) }?.let { place ->
