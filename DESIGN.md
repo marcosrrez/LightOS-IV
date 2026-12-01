@@ -30,7 +30,9 @@ them is a bug.
    gets out of the way. Anything that limits use is their own choice, never blocks them,
    and never scores, counts or scolds. Nothing here tries to bring them back.
 9. **Never loses what's yours.** Saved data that can't be read is set aside before anything
-   is written, and one unreadable item never costs the rest. Say "saved" or "exported"
+   is written, and one unreadable item never costs the rest. Unfinished notes and forms
+   are kept until they're saved or canceled, and never reopen by themselves. An API key
+   that isn't saved yet stays only in memory. A failed read is never shown as empty. Say "saved" or "exported"
    only when it's true. Secrets are encrypted and never backed up.
 
 ---
@@ -52,7 +54,7 @@ A surface is a complete palette. Components never use literal colors; they read 
 | `press` | Overlay while a control is held. |
 | `scrim` | Behind sheets. |
 | `signal` | The single accent. Only for *live* state: a running timer, the assistant working, a listening microphone. Never decorative. |
-| `danger` | Destructive confirmations only. |
+| `danger` | The button that confirms a delete, and errors. |
 
 ### The five surfaces
 
@@ -231,7 +233,8 @@ it on, in the app's sheet or its word's.
 - "Open Maps?" with **Not now** and **Open**: there at once, and drawn the same. No wait,
   no reason, no record. **Not now** goes home. Back returns to where they were.
 - Every way LightOS opens another app goes through `unlessPaused`: words, swipe actions,
-  search, links, the app list and the assistant. New ones must too. It can't see apps
+  search, links, the app list, the home time and the assistant. New ones must too. A phone
+  call the owner has just confirmed doesn't ask again. It can't see apps
   opened from notifications, recents or other apps, and doesn't ask for access that would.
 
 ### Search
@@ -263,6 +266,8 @@ rituals, and their latest note.
   "Done today · 9", that shows what's done (in `inkSoft`) when tapped. All-day events are
   neither ahead nor done, and the sentence counts only what's ahead. It follows the
   minute. An event under way reads "Now · until 6:00 PM".
+- No access, a calendar that can't be read, and an empty day each say so. One that can't be
+  read offers another try, and the sentence leaves it out.
 - Tapping an event, done or not, opens it in the calendar app. Back returns to Today.
 - A link is never shown raw. It reads as its service ("Zoom") or its real host, and until
   the event ends it has its own action beside the event: **Join** for a meeting, **Open**
@@ -288,13 +293,19 @@ rituals, and their latest note.
 | **Action** | Text action: `label` (`body` in a word's actions), `ink`. Primary action: `label` on a `pill` filled with `ink`, text `ground`, 48dp tall. One primary per sheet at most. |
 | **Field** | No box. `label` text on a single `rule` underline that becomes `ink` while focused. Placeholder in `inkFaint`. In a form, a `caption` label above always shows. |
 | **Sheet** | `raised`, `sheet` radius, drag to dismiss, `scrim` behind, closes on back. Content padding 24dp, 16dp between rows. |
-| **Whisper** | Feedback after an action ("Note saved"). `caption`, `inkSoft`, sits above the command line for 1.6s then fades out. No box, no button. |
-| **Confirm** | A sheet: title says the action ("Call Mom?"), body shows the resolved number and any message verbatim, primary action names the verb ("Call"), secondary is "Cancel". |
+| **Whisper** | What just happened ("Saved") or went wrong. `caption`, `inkSoft`, on a plain strip of the surface (`raised` on Glass) with 12dp padding and no shadow. It sits above the command line, the keyboard, or Search's field and matches. Success stays 2.4s, everything else at least 5s, and both last longer if Android is set to allow more time to read. A failed save or export stays until it's over or **Dismiss** is tapped. Screen readers announce each one. |
+| **Confirm** | A sheet: title says the action ("Call Mom?"), body shows the resolved number and any message verbatim, primary action names the verb ("Call"), secondary is "Cancel". Deleting a note or ritual shows it in full, says what else goes, and fills the verb with `danger`. Only one is open at a time, and the next waits 0.6s, so a second tap never answers another. |
 | **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything, and a brush of the hidden edge under 180ms is ignored. |
 | **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint`, 2dp clear of the cursor, when it fits; Enter runs the best match. An app answers to its own name and to what the owner calls it on home; matched by the owner's name, it shows that with its real name beneath, and goes before a LightOS tool of the same name. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. Tapping the word opens it (§7). While empty, two starters, each saying what it does, fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
 | **Search line** | "Search or ask" is the only search. In the drawer it sits where it does on home. |
 
 ---
+
+### Permissions
+
+Ask Android the first time. Once turned down, the row offers **Open settings** instead, as
+Android may not ask again. **Allowed** opens the same page, so access can be taken back.
+Look again on every return.
 
 ### Reachable by everyone
 

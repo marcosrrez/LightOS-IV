@@ -22,7 +22,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
 
-private val ASKED_FIRST = ToolResult.ok(
+internal val ASKED_FIRST = ToolResult.ok(
     "Not opened yet. The owner pauses this app, so they're being asked first. Don't try again or suggest a way around it.",
 )
 

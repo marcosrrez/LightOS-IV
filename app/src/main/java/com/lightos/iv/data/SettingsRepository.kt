@@ -105,6 +105,15 @@ class SettingsRepository(context: Context) {
         scope.launch { store.edit { it[PAUSED] = _paused.value } }
     }
 
+    /** Permissions the owner turned down. Android may not ask for them again. */
+    private val _refused = MutableStateFlow(initial[REFUSED].orEmpty())
+    val refused: StateFlow<Set<String>> = _refused.asStateFlow()
+
+    fun setRefused(permission: String, on: Boolean) {
+        _refused.update { if (on) it + permission else it - permission }
+        scope.launch { store.edit { it[REFUSED] = _refused.value } }
+    }
+
     /** Key of the last report that opened by itself. See [DailyReport.key]. */
     var lastReport: String? = initial[LAST_REPORT]
         private set
@@ -197,6 +206,7 @@ class SettingsRepository(context: Context) {
         private val RITUALS = stringPreferencesKey("rituals_v1")
         private val AUTO_REPORT = booleanPreferencesKey("auto_report")
         private val LAST_REPORT = stringPreferencesKey("last_report")
+        private val REFUSED = stringSetPreferencesKey("refused_permissions")
         private val PAUSED = stringSetPreferencesKey("paused_apps")
         private val HOME_LAYOUT = stringPreferencesKey("home_layout_v1")
     }

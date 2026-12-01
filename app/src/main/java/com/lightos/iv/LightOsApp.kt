@@ -5,6 +5,8 @@ import com.lightos.iv.agent.tools.allTools
 import com.lightos.iv.data.AppRepository
 import com.lightos.iv.data.CalendarRepository
 import com.lightos.iv.data.DeviceRepository
+import com.lightos.iv.data.FormDrafts
+import com.lightos.iv.data.Kept
 import com.lightos.iv.data.NotesRepository
 import com.lightos.iv.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +29,8 @@ class LightOsApp : Application() {
         private set
     lateinit var focus: FocusController
         private set
+    lateinit var formDrafts: Kept<FormDrafts>
+        private set
 
     val toolSet by lazy { allTools() }
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -40,6 +44,10 @@ class LightOsApp : Application() {
         calendarRepo = CalendarRepository(this)
         deviceRepo = DeviceRepository(this)
         focus = FocusController(this, settingsRepo)
+        formDrafts = Kept(
+            this, "lightos_form_drafts", FormDrafts.serializer(), FormDrafts(),
+            CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        )
 
         // First run: choose home words from what is actually installed.
         if (settingsRepo.slots.value == null) {

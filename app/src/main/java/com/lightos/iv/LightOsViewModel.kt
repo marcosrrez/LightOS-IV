@@ -10,9 +10,13 @@ import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lightos.iv.agent.Agent
@@ -30,7 +34,9 @@ import com.lightos.iv.command.Suggestion
 import com.lightos.iv.data.AgentConfig
 import com.lightos.iv.data.AppEntry
 import com.lightos.iv.data.CalEvent
+import com.lightos.iv.data.CalendarDay
 import com.lightos.iv.data.DailyReport
+import com.lightos.iv.data.FormDrafts
 import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.data.HomeLayoutConfig
 import com.lightos.iv.data.HomePlacement
@@ -58,6 +64,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -85,7 +93,14 @@ class PauseRequest(val name: String, val open: () -> Boolean)
 /** A lookup in progress, or its [answer]. */
 data class AnswerState(val answer: Answer? = null)
 
-data class ConfirmRequest(val title: String, val body: String, val verb: String)
+/** [caution] always stays in view. [danger] is only for what can't be brought back. */
+data class ConfirmRequest(
+    val title: String,
+    val body: String,
+    val verb: String,
+    val caution: String? = null,
+    val danger: Boolean = false,
+)
 
 /**
  * One quick action behind a home word. [leaves] means it opens something outside LightOS,
@@ -93,7 +108,11 @@ data class ConfirmRequest(val title: String, val body: String, val verb: String)
  */
 class WordAction(val label: String, val leaves: Boolean = false, val run: () -> Unit)
 
-data class WhisperMsg(val text: String, val id: Long = System.nanoTime())
+/** [id] counts up, so the same words said again are still a new message. */
+data class WhisperMsg(val text: String, val id: Long, val stays: Boolean = false)
+
+/** Problems whose message stays until it's dismissed or the problem is over. */
+enum class Trouble { Notes, Export, AssistantKey }
 
 /** Signals the home layer reacts to (drawer close, reset). */
 enum class HomeSignal { GoHome, Reset }
@@ -117,6 +136,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     val focus: StateFlow<FocusState> = focusCtl.state
     val rituals: StateFlow<List<Ritual>> = settingsRepo.rituals
     val paused: StateFlow<Set<String>> = settingsRepo.paused
+    val refused: StateFlow<Set<String>> = settingsRepo.refused
     val autoReport: StateFlow<Boolean> = settingsRepo.autoReport
     val slots: StateFlow<List<HomeSlot>> = settingsRepo.slots
         .map { it.orEmpty() }
@@ -136,10 +156,14 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private val _confirm = MutableStateFlow<ConfirmRequest?>(null)
     val confirm: StateFlow<ConfirmRequest?> = _confirm.asStateFlow()
     private var confirmDeferred: CompletableDeferred<Boolean>? = null
+    private val confirmTurn = Mutex()
+    private var confirmEnded = -CONFIRM_GAP
 
     private val _whisper = MutableStateFlow<WhisperMsg?>(null)
     val whisper: StateFlow<WhisperMsg?> = _whisper.asStateFlow()
     private var whisperJob: Job? = null
+    private var whispers = 0L
+    private val standing = LinkedHashMap<Trouble, WhisperMsg>()
 
     private val _pause = MutableStateFlow<PauseRequest?>(null)
     val pause: StateFlow<PauseRequest?> = _pause.asStateFlow()
@@ -196,6 +220,14 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         onStatusBarLight = { },
         onStart = ::start,
     )
+
+    init {
+        viewModelScope.launch {
+            notesRepo.problem.collect {
+                if (it == NotesProblem.SaveFailed) warnUntilOver(Trouble.Notes, it.message) else isOver(Trouble.Notes)
+            }
+        }
+    }
 
     // ---- Navigation ----------------------------------------------------------------------
     fun open(screen: Screen) {
@@ -286,10 +318,43 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     fun openCommand() { leavingFromCommand = false; _sheet.value = null; _commandOpen.value = true }
     fun closeCommand() { leavingFromCommand = false; _commandOpen.value = false }
 
-    fun whisper(text: String) {
+    /** Says something worked. */
+    fun whisper(text: String) = say(text, 2_400)
+
+    /** Says something didn't work, or needs the owner, for long enough to read. */
+    fun warn(text: String) = say(text, 5_000)
+
+    private fun say(text: String, millis: Int) {
         whisperJob?.cancel()
-        _whisper.value = WhisperMsg(text)
-        whisperJob = viewModelScope.launch { delay(1_600); _whisper.value = null }
+        _whisper.value = WhisperMsg(text, ++whispers)
+        // Longer if the owner has asked Android for more time to read.
+        val time = if (Build.VERSION.SDK_INT < 29) millis else {
+            getApplication<Application>().getSystemService(AccessibilityManager::class.java)
+                ?.getRecommendedTimeoutMillis(millis, AccessibilityManager.FLAG_CONTENT_TEXT) ?: millis
+        }
+        whisperJob = viewModelScope.launch {
+            delay(time.toLong())
+            // A problem that isn't over comes back.
+            _whisper.value = standing.values.lastOrNull()
+        }
+    }
+
+    private fun warnUntilOver(trouble: Trouble, text: String) {
+        whisperJob?.cancel()
+        val message = WhisperMsg(text, ++whispers, stays = true)
+        standing.remove(trouble)
+        standing[trouble] = message
+        _whisper.value = message
+    }
+
+    private fun isOver(trouble: Trouble) {
+        val message = standing.remove(trouble) ?: return
+        if (_whisper.value == message) _whisper.value = standing.values.lastOrNull()
+    }
+
+    fun dismissWhisper() {
+        standing.values.remove(_whisper.value)
+        _whisper.value = standing.values.lastOrNull()
     }
 
     // ---- Surfaces & home words ---------------------------------------------------------------
@@ -314,7 +379,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     fun removeSlot(index: Int) {
         val list = slots.value.toMutableList()
         if (index !in list.indices) return
-        list.removeAt(index)
+        if (list.removeAt(index) == forms.rename?.word) forms = forms.copy(rename = null)
         settingsRepo.setSlots(list)
     }
 
@@ -323,7 +388,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         if (index != null && index in list.indices) list[index] = slot
         else if (list.size < MAX_HOME_WORDS) list += slot
         else {
-            whisper("Home is full. Remove a word first.")
+            warn("Home is full. Remove a word first.")
             return
         }
         settingsRepo.setSlots(list)
@@ -385,7 +450,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 true
             } else {
                 runCatching { app.startActivity(intent) }
-                    .onFailure { whisper("That couldn't be opened.") }
+                    .onFailure { warn("That couldn't be opened.") }
                     .isSuccess
             }
         }
@@ -399,7 +464,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             val opts = if (view != null && from != null) {
                 ActivityOptions.makeClipRevealAnimation(view, from.left, from.top, from.width(), from.height()).toBundle()
             } else null
-            appRepo.launch(app, from, opts).also { if (!it) whisper("${app.name} couldn't be opened.") }
+            appRepo.launch(app, from, opts).also { if (!it) warn("${app.name} couldn't be opened.") }
         }
     }
 
@@ -411,11 +476,11 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 if (app != null) launch(app, view, bounds)
                 else if (!appRepo.isOwn(slot.userSerial)) {
                     // Its profile may only be turned off, so don't say it's gone.
-                    whisper("${slot.label} isn't available right now.")
+                    warn("${slot.label} isn't available right now.")
                 } else {
                     val intent = appRepo.launchIntentFor(slot.packageName)
                     if (intent != null) runCatching { start(intent) }
-                    else whisper("${slot.label} isn't installed anymore. Long-press to change it.")
+                    else warn("${slot.label} isn't installed anymore. Long-press to change it.")
                 }
             }
         }
@@ -432,7 +497,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 shortcuts.map { s ->
                     WordAction(s.shortLabel?.toString().orEmpty().ifBlank { app.name }, leaves = true) {
                         unlessPaused(app.packageName, { app.name }) {
-                            appRepo.startShortcut(s).also { if (!it) whisper("${app.name} couldn't open that.") }
+                            appRepo.startShortcut(s).also { if (!it) warn("${app.name} couldn't open that.") }
                         }
                     }
                 }.ifEmpty { listOf(WordAction("App info", leaves = true) { appInfo(app) }, edit) }
@@ -462,7 +527,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Returns whether it opened now. */
     private fun leaveTo(intent: Intent, failure: String): Boolean =
-        runCatching { start(intent) }.onFailure { whisper(failure) }.getOrDefault(false)
+        runCatching { start(intent) }.onFailure { warn(failure) }.getOrDefault(false)
 
     fun appInfo(app: AppEntry) = appRepo.openAppInfo(app)
     fun uninstall(app: AppEntry) = appRepo.uninstall(app)
@@ -500,7 +565,23 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         settingsRepo.setRituals(list)
     }
 
-    fun removeRitual(id: Long) = settingsRepo.setRituals(rituals.value.filter { it.id != id })
+    /** Asks first: its record of days goes too. */
+    fun removeRitual(id: Long) {
+        val ritual = rituals.value.firstOrNull { it.id == id } ?: return
+        viewModelScope.launch {
+            val sure = confirm(
+                ConfirmRequest(
+                    "Remove this ritual?", ritual.title, "Remove ritual",
+                    caution = "This also removes its record of days. This can't be undone.",
+                    danger = true,
+                )
+            )
+            if (!sure) return@launch
+            closeSheet()
+            settingsRepo.setRituals(rituals.value.filter { it.id != id })
+            forms = forms.withRitual(id, null)
+        }
+    }
 
     // ---- Focus & notes ---------------------------------------------------------------------
     fun startFocus(minutes: Int) {
@@ -514,7 +595,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     /** False when nothing was saved, so whatever was typed can stay where it is. */
     fun addNote(title: String, body: String): Boolean {
         val saved = notesRepo.add(title, body) != null
-        whisper(if (saved) "Saved" else "Notes can't be saved right now.")
+        if (saved) whisper("Saved") else warn("Notes can't be saved right now.")
         return saved
     }
 
@@ -529,7 +610,10 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                     checkNotNull(files.openInputStream(uri)).use { it.readBytes() }.contentEquals(bytes)
                 }.getOrDefault(false)
             }
-            whisper(if (ok) "Notes exported" else "The export didn't finish. Don't rely on that file.")
+            if (ok) {
+                isOver(Trouble.Export)
+                whisper("Notes exported")
+            } else warnUntilOver(Trouble.Export, "The export didn't finish. Don't rely on that file.")
         }
     }
 
@@ -538,6 +622,30 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateNote(id: Long, title: String, body: String) = notesRepo.update(id, title, body)
     fun deleteNote(id: Long) = notesRepo.delete(id)
+
+    /** Asks before deleting the note being edited, shown as it is in the field. */
+    fun askToDeleteNote(draft: NoteDraft, onDeleted: () -> Unit) {
+        val id = draft.noteId ?: return
+        viewModelScope.launch {
+            val sure = confirm(
+                ConfirmRequest(
+                    "Delete this note?", draft.text.ifBlank { draft.original }, "Delete note",
+                    caution = "This can't be undone." +
+                        if (draft.changed) " Any unsaved changes will be lost too." else "",
+                    danger = true,
+                )
+            )
+            if (!sure) return@launch
+            notesRepo.delete(id)
+            onDeleted()
+        }
+    }
+
+    /** Forms left unfinished. They come back when opened again, never by themselves. */
+    var forms: FormDrafts by la.formDrafts::value
+
+    /** An API key not saved yet. Only ever in memory. */
+    var keyDraft: String? = null
 
     // ---- Command line ------------------------------------------------------------------
     fun run(s: Suggestion, view: View?, bounds: android.graphics.Rect?) {
@@ -603,7 +711,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (_: IOException) {
                 _answer.value = null
-                whisper("Couldn't connect. Check your internet and try again.")
+                warn("Couldn't connect. Check your internet and try again.")
                 return@launch
             } catch (_: Exception) {
                 null
@@ -674,12 +782,22 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             "send_sms" -> "Send this text?" to "Send"
             else -> "Allow this action?" to "Allow"
         }
+        return confirm(ConfirmRequest(title, summary, verb))
+    }
+
+    /**
+     * One at a time. The next waits a moment after the last, so a second tap meant for one
+     * can't answer another.
+     */
+    private suspend fun confirm(request: ConfirmRequest): Boolean = confirmTurn.withLock {
+        delay(confirmEnded + CONFIRM_GAP - SystemClock.uptimeMillis())
         val d = CompletableDeferred<Boolean>()
         confirmDeferred = d
-        _confirm.value = ConfirmRequest(title, summary, verb)
-        return try { d.await() } finally {
+        _confirm.value = request
+        try { d.await() } finally {
             _confirm.value = null
             confirmDeferred = null
+            confirmEnded = SystemClock.uptimeMillis()
         }
     }
 
@@ -690,10 +808,13 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun deviceContext(): DeviceContext = withContext(Dispatchers.IO) {
         val status = deviceRepo.status()
         val clock = SimpleDateFormat("h:mm a, EEEE, MMMM d", Locale.getDefault()).format(Date())
-        val nextEvent: String? = try {
-            calendarRepo.today().firstOrNull { it.startMs >= System.currentTimeMillis() }
+        val nextEvent = when (val day = calendarRepo.today()) {
+            CalendarDay.NotAllowed -> "unknown (no calendar access)"
+            CalendarDay.Unreadable -> "unknown (the calendar couldn't be read)"
+            is CalendarDay.Events -> day.list.firstOrNull { it.startMs >= System.currentTimeMillis() }
                 ?.let { SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(it.startMs)) + " " + it.title }
-        } catch (_: SecurityException) { null }
+                ?: "nothing else scheduled today"
+        }
         DeviceContext(
             clockText = clock,
             surface = surface.value.label,
@@ -709,12 +830,29 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     fun setAgentConfig(config: AgentConfig) {
         viewModelScope.launch {
             val secured = settingsRepo.setAgentConfig(config)
-            whisper(if (secured) "Assistant saved" else "Couldn't save that securely. It lasts until LightOS restarts.")
+            if (secured) {
+                isOver(Trouble.AssistantKey)
+                whisper("Assistant saved")
+            } else warnUntilOver(Trouble.AssistantKey, "Couldn't save that securely. It lasts until LightOS restarts.")
         }
     }
 
-    suspend fun calendarToday(): List<CalEvent>? = withContext(Dispatchers.IO) {
-        if (!calendarRepo.hasPermission()) null else runCatching { calendarRepo.today() }.getOrDefault(emptyList())
+    suspend fun calendarToday(): CalendarDay = withContext(Dispatchers.IO) { calendarRepo.today() }
+
+    /** Remembers a refusal, so the next step can be Android's settings, and forgets it once allowed. */
+    fun onPermission(permission: String, granted: Boolean) {
+        if ((permission in refused.value) == granted) settingsRepo.setRefused(permission, !granted)
+    }
+
+    /** LightOS's own page in Android's settings, where access can be changed. */
+    fun openAppSettings() {
+        val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.fromParts("package", getApplication<Application>().packageName, null))
+        leaveTo(page, "Phone settings couldn't be opened.")
+    }
+
+    fun openAlarms() {
+        leaveTo(Intent(AlarmClock.ACTION_SHOW_ALARMS), "No clock app can show your alarms.")
     }
 
     fun openLink(url: String) {
@@ -733,6 +871,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     fun calendarHasPermission(): Boolean = calendarRepo.hasPermission()
 
     private companion object {
+        const val CONFIRM_GAP = 600L
         /** As many as fit on one line. */
         const val MAX_ACTIONS = 3
     }

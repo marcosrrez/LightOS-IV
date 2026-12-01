@@ -18,10 +18,15 @@ class CalendarRepository(context: Context) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED
 
-    /** Throws SecurityException if READ_CALENDAR isn't granted. */
-    fun today(): List<CalEvent> {
-        if (!hasPermission()) throw SecurityException("READ_CALENDAR not granted")
+    fun today(): CalendarDay = try {
+        if (hasPermission()) CalendarDay.Events(read()) else CalendarDay.NotAllowed
+    } catch (_: SecurityException) {
+        CalendarDay.NotAllowed
+    } catch (_: Exception) {
+        CalendarDay.Unreadable
+    }
 
+    private fun read(): List<CalEvent> {
         val zone = ZoneId.systemDefault()
         val day = LocalDate.now(zone)
         val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -42,7 +47,9 @@ class CalendarRepository(context: Context) {
         )
 
         val events = mutableListOf<CalEvent>()
-        cr.query(uri, projection, null, null, "${CalendarContract.Instances.BEGIN} ASC")?.use { c ->
+        val rows = cr.query(uri, projection, null, null, "${CalendarContract.Instances.BEGIN} ASC")
+        // No answer at all isn't the same as no events.
+        checkNotNull(rows).use { c ->
             while (c.moveToNext()) {
                 events += CalEvent(
                     title = c.getString(0).orEmpty(),

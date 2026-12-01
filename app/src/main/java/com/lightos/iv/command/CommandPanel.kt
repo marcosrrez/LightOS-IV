@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -112,18 +113,18 @@ private const val NAME_LENGTH = 16
  * runs it. Requests that need reasoning go to the assistant, whose conversation reads above.
  */
 @Composable
-fun CommandPanel(vm: LightOsViewModel, state: LayerState) {
+fun CommandPanel(vm: LightOsViewModel, state: LayerState, onFieldHeight: (Int) -> Unit) {
     val open by vm.commandOpen.collectAsState()
     LayerHost(
         item = if (open) Unit else null,
         state = state,
         color = Light.palette.raised,
         onDismiss = vm::closeCommand,
-    ) { PanelContent(vm, state) }
+    ) { PanelContent(vm, state, onFieldHeight) }
 }
 
 @Composable
-private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
+private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight: (Int) -> Unit) {
     val p = Light.palette
     val t = Light.type
     val apps by vm.apps.collectAsState()
@@ -217,40 +218,42 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
             )
         }
 
-        // Matches stack up from the field: the best is nearest the thumb.
-        if (input.isNotBlank()) {
-            suggestions.indices.reversed().forEach { i ->
-                SuggestionRow(
-                    title = suggestions[i].title,
-                    detail = suggestions[i].detail,
-                    primary = i == 0,
-                    onBounds = { bounds[i] = it },
-                    onClick = { run(i) },
-                )
-            }
-        } else if (!talking) {
-            STARTERS.forEach { starter ->
-                SuggestionRow(title = starter.label, detail = starter.detail, primary = false) {
-                    field = TextFieldValue(starter.fill, TextRange(starter.fill.length))
+        Column(Modifier.onSizeChanged { onFieldHeight(it.height) }) {
+            // Matches stack up from the field: the best is nearest the thumb.
+            if (input.isNotBlank()) {
+                suggestions.indices.reversed().forEach { i ->
+                    SuggestionRow(
+                        title = suggestions[i].title,
+                        detail = suggestions[i].detail,
+                        primary = i == 0,
+                        onBounds = { bounds[i] = it },
+                        onClick = { run(i) },
+                    )
+                }
+            } else if (!talking) {
+                STARTERS.forEach { starter ->
+                    SuggestionRow(title = starter.label, detail = starter.detail, primary = false) {
+                        field = TextFieldValue(starter.fill, TextRange(starter.fill.length))
+                    }
                 }
             }
-        }
 
-        Row(
-            Modifier.fillMaxWidth().padding(start = Space.gutter, end = Space.s12, top = Space.s8, bottom = Space.s8),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CommandField(
-                value = field,
-                onValueChange = ::type,
-                completion = Completion.of(input, best),
-                opens = Completion.opens(input, best),
-                onOpen = { run(0) },
-                onSubmit = { run(0) },
-                focusRequester = focusRequester,
-                modifier = Modifier.weight(1f).padding(end = Space.s12),
-            )
-            if (input.isEmpty()) TextAction("Close", color = p.inkSoft) { state.dismiss() }
+            Row(
+                Modifier.fillMaxWidth().padding(start = Space.gutter, end = Space.s12, top = Space.s8, bottom = Space.s8),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CommandField(
+                    value = field,
+                    onValueChange = ::type,
+                    completion = Completion.of(input, best),
+                    opens = Completion.opens(input, best),
+                    onOpen = { run(0) },
+                    onSubmit = { run(0) },
+                    focusRequester = focusRequester,
+                    modifier = Modifier.weight(1f).padding(end = Space.s12),
+                )
+                if (input.isEmpty()) TextAction("Close", color = p.inkSoft) { state.dismiss() }
+            }
         }
     }
 }

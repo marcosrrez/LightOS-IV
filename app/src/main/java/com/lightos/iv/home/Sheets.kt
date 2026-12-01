@@ -44,11 +44,14 @@ import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
 import com.lightos.iv.command.AppSearch
+import com.lightos.iv.data.FormDrafts
 import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.data.HomeLayoutConfig
 import com.lightos.iv.data.HomePlacement
 import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.MAX_HOME_WORDS
+import com.lightos.iv.data.RenameDraft
+import com.lightos.iv.data.RitualDraft
 import com.lightos.iv.data.ToolId
 import com.lightos.iv.design.Field
 import com.lightos.iv.design.GlassSwatch
@@ -88,10 +91,7 @@ fun SheetLayer(vm: LightOsViewModel) {
                 LRow("Edit", onClick = { vm.openSheet(Sheet.EditRitual(s.id)) })
                 if (at > 0) LRow("Move up", onClick = { vm.moveRitual(s.id, -1) })
                 if (at in 0 until rituals.lastIndex) LRow("Move down", onClick = { vm.moveRitual(s.id, 1) })
-                LRow("Remove ritual", titleColor = Light.palette.danger, onClick = {
-                    vm.closeSheet()
-                    vm.removeRitual(s.id)
-                })
+                LRow("Remove ritual", onClick = { vm.removeRitual(s.id) })
             }
             is Sheet.AppMenu -> SheetScroll {
                 SheetTitle(s.app.fullName)
@@ -308,15 +308,19 @@ private fun Swatch(s: Surface, selected: Boolean, onPick: () -> Unit) {
 @Composable
 private fun EditRitual(vm: LightOsViewModel, id: Long?) {
     val start = remember(id) { vm.rituals.value.firstOrNull { it.id == id } }
-    var cue by remember(id) { mutableStateOf(start?.cue.orEmpty()) }
-    var title by remember(id) { mutableStateOf(start?.title.orEmpty()) }
-    var becoming by remember(id) { mutableStateOf(start?.becoming.orEmpty()) }
+    val saved = remember(id) { RitualDraft(start?.cue.orEmpty(), start?.title.orEmpty(), start?.becoming.orEmpty()) }
+    var form by remember(id) { mutableStateOf(vm.forms.rituals[id ?: FormDrafts.NEW_RITUAL] ?: saved) }
+    fun keep(new: RitualDraft) {
+        form = new
+        vm.forms = vm.forms.withRitual(id, new.takeIf { it != saved })
+    }
     val focus = LocalFocusManager.current
-    val ready = title.isNotBlank()
+    val ready = form.title.isNotBlank()
 
     fun save() {
         if (!ready) return
-        vm.saveRitual(id, title, cue, becoming)
+        vm.saveRitual(id, form.title, form.cue, form.becoming)
+        vm.forms = vm.forms.withRitual(id, null)
         vm.closeSheet()
     }
 
@@ -326,12 +330,12 @@ private fun EditRitual(vm: LightOsViewModel, id: Long?) {
         verticalArrangement = Arrangement.spacedBy(Space.s4),
     ) {
         Field(
-            cue, { cue = it }, "pour my coffee",
+            form.cue, { keep(form.copy(cue = it)) }, "pour my coffee",
             label = "After I… (optional)", style = Light.type.body, imeAction = ImeAction.Next,
             onSubmit = { focus.moveFocus(FocusDirection.Down) }, capitalization = KeyboardCapitalization.None,
         )
         Field(
-            title, { title = it }, "read one page",
+            form.title, { keep(form.copy(title = it)) }, "read one page",
             label = "I will…", style = Light.type.body, imeAction = ImeAction.Next,
             onSubmit = { focus.moveFocus(FocusDirection.Down) }, capitalization = KeyboardCapitalization.None,
         )
@@ -341,7 +345,7 @@ private fun EditRitual(vm: LightOsViewModel, id: Long?) {
             modifier = Modifier.padding(top = Space.s4),
         )
         Field(
-            becoming, { becoming = it }, "a reader",
+            form.becoming, { keep(form.copy(becoming = it)) }, "a reader",
             label = "I'm becoming… (optional)", style = Light.type.body,
             onSubmit = ::save, capitalization = KeyboardCapitalization.None,
         )
@@ -350,7 +354,10 @@ private fun EditRitual(vm: LightOsViewModel, id: Long?) {
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextAction("Cancel", color = Light.palette.inkSoft) { vm.closeSheet() }
+            TextAction("Cancel", color = Light.palette.inkSoft) {
+                vm.forms = vm.forms.withRitual(id, null)
+                vm.closeSheet()
+            }
             Spacer(Modifier.size(Space.s8))
             if (ready) PrimaryAction("Save") { save() }
             else LText(
@@ -381,7 +388,14 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
     val slots by vm.slots.collectAsState()
     val slot = slots.getOrNull(index) ?: return
     var renaming by remember(index) { mutableStateOf(false) }
-    var name by remember(index) { mutableStateOf(slot.label) }
+    var name by remember(index) {
+        mutableStateOf(vm.forms.rename?.takeIf { it.word == slot }?.name ?: slot.label)
+    }
+    fun rename() {
+        vm.renameSlot(index, name)
+        vm.forms = vm.forms.copy(rename = null)
+        vm.closeSheet()
+    }
 
     val apps by vm.apps.collectAsState()
     // A word can be called anything, so say what it opens.
@@ -396,13 +410,22 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
         LaunchedEffect(Unit) { fr.requestFocus() }
         Column(Modifier.padding(horizontal = Space.gutterTool)) {
             Field(
-                value = name, onValueChange = { name = it }, placeholder = "Word",
+                value = name,
+                onValueChange = {
+                    name = it
+                    vm.forms = vm.forms.copy(rename = RenameDraft(slot, it).takeIf { d -> d.name != slot.label })
+                },
+                placeholder = "Word",
                 style = Light.type.item, focusRequester = fr,
-                onSubmit = { vm.renameSlot(index, name); vm.closeSheet() },
+                onSubmit = ::rename,
             )
             Row(Modifier.fillMaxWidth().padding(top = Space.s12), horizontalArrangement = Arrangement.End) {
-                TextAction("Cancel") { renaming = false }
-                PrimaryAction("Save") { vm.renameSlot(index, name); vm.closeSheet() }
+                TextAction("Cancel") {
+                    vm.forms = vm.forms.copy(rename = null)
+                    name = slot.label
+                    renaming = false
+                }
+                PrimaryAction("Save") { rename() }
             }
         }
     } else {
@@ -462,6 +485,12 @@ fun ConfirmSheet(vm: LightOsViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.gutterTool, vertical = Space.s8),
         )
+        r.caution?.let {
+            LText(
+                it, Light.type.caption, color = Light.palette.inkSoft,
+                modifier = Modifier.padding(horizontal = Space.gutterTool),
+            )
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = Space.gutterTool, vertical = Space.s12),
             horizontalArrangement = Arrangement.End,
@@ -469,7 +498,7 @@ fun ConfirmSheet(vm: LightOsViewModel) {
         ) {
             TextAction("Cancel") { vm.respondConfirmation(false) }
             Spacer(Modifier.size(Space.s8))
-            PrimaryAction(r.verb) { vm.respondConfirmation(true) }
+            PrimaryAction(r.verb, color = if (r.danger) Light.palette.danger else Light.palette.ink) { vm.respondConfirmation(true) }
         }
     }
 }

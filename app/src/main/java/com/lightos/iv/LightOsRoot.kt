@@ -5,15 +5,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import com.lightos.iv.command.CommandPanel
 import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.design.LayerHost
@@ -42,11 +50,22 @@ fun LightOsRoot(vm: LightOsViewModel) {
     val pauseRequest by vm.pause.collectAsState()
     val whisper by vm.whisper.collectAsState()
     val layout by vm.homeLayout.collectAsState()
+    val commandOpen by vm.commandOpen.collectAsState()
     // Tools read from the left whatever home does, and so does what's said over them.
-    val whisperAlign = if (screen != Screen.Home) Alignment.BottomStart else when (layout.align) {
-        HomeAlign.Left -> Alignment.BottomStart
-        HomeAlign.Center -> Alignment.BottomCenter
-        HomeAlign.Right -> Alignment.BottomEnd
+    val whisperAlign = if (screen != Screen.Home || commandOpen) TextAlign.Start else when (layout.align) {
+        HomeAlign.Left -> TextAlign.Start
+        HomeAlign.Center -> TextAlign.Center
+        HomeAlign.Right -> TextAlign.End
+    }
+    // Messages stay clear of the keyboard, and of Search's field and matches.
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    var searchHeight by remember { mutableIntStateOf(0) }
+    val whisperLift = when {
+        commandOpen -> with(density) { searchHeight.toDp() }
+        typing -> Space.s8
+        else -> Space.row + Space.s24
     }
 
     val drawer = rememberLayerState()
@@ -100,7 +119,7 @@ fun LightOsRoot(vm: LightOsViewModel) {
             }
         }
 
-        CommandPanel(vm, command)
+        CommandPanel(vm, command, onFieldHeight = { searchHeight = it })
         SheetLayer(vm)
         ConfirmSheet(vm)
 
@@ -111,11 +130,15 @@ fun LightOsRoot(vm: LightOsViewModel) {
 
         Whisper(
             text = whisper?.text,
+            id = whisper?.id ?: 0L,
+            textAlign = whisperAlign,
+            onDismiss = if (whisper?.stays == true) vm::dismissWhisper else null,
             modifier = Modifier
-                .align(whisperAlign)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = Space.gutter)
-                .padding(bottom = Space.row + Space.s24),
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars.union(ime))
+                // The strip reaches past its words, which keep to the margin.
+                .padding(horizontal = (if (screen != Screen.Home) Space.gutterTool else Space.gutter) - Space.s12)
+                .padding(bottom = whisperLift),
         )
     }
 }

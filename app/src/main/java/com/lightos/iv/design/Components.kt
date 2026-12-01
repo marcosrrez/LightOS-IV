@@ -60,16 +60,22 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -109,6 +115,8 @@ fun Modifier.pressable(
     enabled: Boolean = true,
     onLongPress: (() -> Unit)? = null,
     role: Role? = Role.Button,
+    /** What a tap does, for screen readers, when the words don't say. */
+    clickLabel: String? = null,
     onClick: () -> Unit,
 ): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
@@ -135,6 +143,7 @@ fun Modifier.pressable(
         indication = null,
         enabled = enabled,
         role = role,
+        onClickLabel = clickLabel,
         onLongClick = onLongPress?.let { lp -> { haptics.hold(); lp() } },
         onClick = onClick,
     )
@@ -167,6 +176,7 @@ fun LRow(
     horizontalPadding: androidx.compose.ui.unit.Dp = Space.gutterTool,
     onLongPress: (() -> Unit)? = null,
     onTrailing: (() -> Unit)? = null,
+    clickLabel: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val p = Light.palette
@@ -178,6 +188,7 @@ fun LRow(
                 PressStyle.Overlay,
                 onLongPress = onLongPress,
                 role = if (checked != null) Role.Switch else Role.Button,
+                clickLabel = clickLabel,
                 onClick = onClick,
             )
     } else Modifier
@@ -280,7 +291,8 @@ fun Field(
             keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
             imeAction = imeAction,
         ),
-        keyboardActions = KeyboardActions(onAny = { onSubmit?.invoke() }),
+        // Setting any action replaces the keyboard's own, so Done would no longer close it.
+        keyboardActions = if (onSubmit != null) KeyboardActions(onAny = { onSubmit() }) else KeyboardActions.Default,
         decorationBox = { inner ->
             Column {
                 if (label != null) {
@@ -382,20 +394,53 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectTa
 }
 
 // ---------------------------------------------------------------------------------------
-// Whisper: past-tense feedback above the command line. No box, no button.
+// Whisper: what just happened, or what went wrong. Plain, on the surface it's over.
 // ---------------------------------------------------------------------------------------
 
+/** [id] tells apart the same words said twice. With [onDismiss], it stays until dismissed. */
 @Composable
-fun Whisper(text: String?, modifier: Modifier = Modifier) {
+fun Whisper(
+    text: String?,
+    id: Long,
+    textAlign: TextAlign,
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
+) {
     var last by remember { mutableStateOf(text) }
-    if (text != null) last = text
-    AnimatedVisibility(
-        visible = text != null,
-        modifier = modifier,
-        enter = fadeIn(Motion.fadeBase()),
-        exit = fadeOut(Motion.fadeFast()),
+    var lastDismiss by remember { mutableStateOf(onDismiss) }
+    if (text != null) {
+        last = text
+        lastDismiss = onDismiss
+    }
+    val p = Light.palette
+    // Always here, and never empty in size: screen readers announce a change, not an arrival.
+    Box(
+        modifier.fillMaxWidth().heightIn(min = 1.dp).semantics {
+            liveRegion = LiveRegionMode.Polite
+            // An unseen mark makes repeated words a change too.
+            if (text != null) this.text = AnnotatedString(if (id % 2 == 0L) text else text + "\u200B")
+        },
     ) {
-        LText(last.orEmpty(), Light.type.caption, color = Light.palette.inkSoft, maxLines = 2)
+        AnimatedVisibility(
+            visible = text != null,
+            enter = fadeIn(Motion.fadeBase()),
+            exit = fadeOut(Motion.fadeFast()),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    // Glass's ground is clear, so what's behind would show through the words.
+                    .background(if (p.ground.alpha < 1f) p.raised else p.ground)
+                    .padding(Space.s12),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LText(
+                    last.orEmpty(), Light.type.caption.merge(TextStyle(textAlign = textAlign)), color = p.inkSoft,
+                    modifier = Modifier.weight(1f).clearAndSetSemantics { },
+                )
+                lastDismiss?.let { TextAction("Dismiss", onClick = it) }
+            }
+        }
     }
 }
 

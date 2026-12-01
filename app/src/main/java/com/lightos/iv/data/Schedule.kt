@@ -5,6 +5,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
+/** Reading today's calendar. A failed read is never an empty day. */
+sealed interface CalendarDay {
+    data object NotAllowed : CalendarDay
+    data object Unreadable : CalendarDay
+    data class Events(val list: List<CalEvent>) : CalendarDay
+}
+
 data class CalEvent(
     val title: String,
     val startMs: Long,

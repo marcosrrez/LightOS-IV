@@ -1,15 +1,21 @@
 package com.lightos.iv.screens
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Looper
+import android.provider.AlarmClock
 import android.provider.CalendarContract.Instances
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
@@ -42,6 +48,7 @@ import com.lightos.iv.Sheet
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.data.AppEntry
+import com.lightos.iv.data.FormDrafts
 import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.ToolId
@@ -52,6 +59,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -62,6 +70,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -90,6 +99,7 @@ class ScreensTest {
      * so without this every later test would show the first one's settings.
      */
     @Before fun forgetLastApp() {
+        FakeCalendar.broken = false
         val factory = ViewModelProvider.AndroidViewModelFactory::class.java
         factory.declaredFields.filter { it.type == factory }.forEach {
             it.isAccessible = true
@@ -150,6 +160,11 @@ class ScreensTest {
         Thread.sleep(300)
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("${System.getProperty("screens.dir")}/$name.png")
+    }
+
+    /** Opening LightOS itself may be on the list. */
+    private fun forgetStarted() {
+        while (shadowOf(app).nextStartedActivity != null) Unit
     }
 
     private fun search(text: String) {
@@ -475,6 +490,146 @@ class ScreensTest {
         assertEquals(listOf("New plan"), vm.notes.value.map { it.body })
     }
 
+    @Test fun deletingANoteAsksFirst() = open {
+        vm.addNote("", "Water the plants")
+        vm.open(Screen.Notes)
+        compose.waitForIdle()
+        compose.onNodeWithText("Water the plants").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Water the plants on Friday")
+        compose.onNodeWithText("Delete").performClick()
+        shot("confirm-delete-note")
+        compose.onNodeWithText("This can't be undone. Any unsaved changes will be lost too.").assertIsDisplayed()
+        compose.onAllNodesWithText("Cancel").onLast().performClick()
+        compose.waitForIdle()
+        assertEquals(1, vm.notes.value.size)
+        assertEquals("Water the plants on Friday", vm.noteDraft.text)
+
+        compose.onNodeWithText("Delete").performClick()
+        // The next question waits a moment after the last.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        compose.waitForIdle()
+        compose.onNodeWithText("Delete note").performClick()
+        compose.waitForIdle()
+        assertEquals(0, vm.notes.value.size)
+        assertEquals("", vm.noteDraft.text)
+    }
+
+    @Test fun removingARitualAsksFirst() = open {
+        vm.openSheet(Sheet.RitualMenu(1))
+        compose.waitForIdle()
+        compose.onNodeWithText("Remove ritual").performClick()
+        shot("confirm-remove-ritual")
+        assertEquals(3, vm.rituals.value.size)
+        compose.onAllNodesWithText("Remove ritual").onLast().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(2L, 3L), vm.rituals.value.map { it.id })
+        assertNull(vm.sheet.value)
+    }
+
+    @Test fun unfinishedFormsWait() = open {
+        vm.openSheet(Sheet.EditRitual(null))
+        compose.waitForIdle()
+        compose.onAllNodes(hasSetTextAction())[1].performTextInput("Open the window")
+        vm.onHidden()
+        compose.waitForIdle()
+        assertNull("It never reopens by itself", vm.sheet.value)
+        vm.openSheet(Sheet.EditRitual(null))
+        compose.waitForIdle()
+        compose.onNodeWithText("Open the window").assertIsDisplayed()
+        // Another ritual has its own.
+        assertEquals(setOf(FormDrafts.NEW_RITUAL), vm.forms.rituals.keys)
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(FormDrafts(), vm.forms)
+    }
+
+    @Test fun anUnsavedKeyIsNeverStored() = open {
+        vm.open(Screen.Settings)
+        compose.waitForIdle()
+        compose.onNodeWithText("Assistant").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextReplacement("made-up-model")
+        compose.onAllNodes(hasSetTextAction())[2].performScrollTo().performTextInput("made-up-key")
+        val file = app.filesDir.resolve("datastore/lightos_form_drafts.preferences_pb")
+        compose.waitUntil(5_000) { file.exists() && "made-up-model" in file.readText() }
+        assertFalse("made-up-key" in file.readText())
+        assertEquals("made-up-key", vm.keyDraft)
+        compose.onNodeWithText("Save assistant").performScrollTo()
+        shot("settings-assistant-unsaved")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertNull(vm.keyDraft)
+        assertNull(vm.forms.assistant)
+    }
+
+    @Test fun aCalendarThatCantBeReadIsNotAnEmptyDay() = open {
+        FakeCalendar.broken = true
+        vm.open(Screen.Today)
+        shot("today-unreadable")
+        compose.onNodeWithText("Your calendar couldn't be read.").assertIsDisplayed()
+        compose.onAllNodesWithText("Nothing scheduled", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("nothing", substring = true).assertCountEquals(0)
+        FakeCalendar.broken = false
+        compose.onNodeWithText("Your calendar couldn't be read.").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Still ahead").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun deniedAccessLeadsToPhoneSettings() = open(calendar = false) {
+        vm.onPermission(Manifest.permission.READ_CALENDAR, false)
+        vm.open(Screen.Today)
+        shot("today-denied")
+        compose.onNodeWithText("Open settings").assertIsDisplayed()
+        vm.open(Screen.Settings)
+        compose.waitForIdle()
+        compose.onNodeWithText("Open settings").performScrollTo()
+        shot("settings-denied")
+        forgetStarted()
+        compose.onNodeWithText("Open settings").performClick()
+        assertEquals(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            shadowOf(app).nextStartedActivity.action,
+        )
+        vm.onPermission(Manifest.permission.READ_CALENDAR, true)
+        assertFalse(Manifest.permission.READ_CALENDAR in vm.refused.value)
+    }
+
+    @Test fun theHomeTimePausesFirstToo() = open {
+        val clock = ComponentName("test.clock", "test.clock.Main")
+        shadowOf(app.packageManager).apply {
+            addActivityIfNotPresent(clock)
+            addIntentFilterForActivity(
+                clock,
+                IntentFilter(AlarmClock.ACTION_SHOW_ALARMS).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+            )
+        }
+        vm.setPaused("test.clock", true)
+        forgetStarted()
+        vm.openAlarms()
+        assertEquals("Clock", vm.pause.value?.name)
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test fun messagesStayClearOfSearch() = open {
+        search("ma")
+        vm.warn("Couldn't connect. Check your internet and try again.")
+        shot("message-search")
+        val message = compose.onNodeWithText("Couldn't connect", substring = true).fetchSemanticsNode().boundsInRoot
+        val best = compose.onAllNodesWithText("Maps").onLast().fetchSemanticsNode().boundsInRoot
+        assertTrue("$message over $best", message.bottom <= best.top)
+    }
+
+    @Test fun messagesOnEverySurface() = open {
+        Surface.entries.forEach {
+            vm.setSurface(it)
+            vm.open(Screen.Settings)
+            vm.warn("The export didn't finish. Don't rely on that file.")
+            shot("message-${it.key}")
+        }
+    }
+
     @Test fun bothCopiesOfAnAppAreToldApart() {
         val work = AppEntry("Gmail", "test.gmail", "Main", userSerial = 10, profileName = "Work Gmail")
         val own = APPS.single { it.name == "Gmail" }
@@ -562,7 +717,12 @@ class ScreensTest {
 class FakeCalendar : ContentProvider() {
     private data class Row(val title: String, val hour: Int, val hours: Int, val place: String?, val allDay: Boolean = false)
 
-    override fun query(uri: Uri, columns: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor {
+    companion object {
+        var broken = false
+    }
+
+    override fun query(uri: Uri, columns: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor? {
+        if (broken) return null
         val cursor = MatrixCursor(columns ?: emptyArray())
         val day = LocalDate.now()
         listOf(

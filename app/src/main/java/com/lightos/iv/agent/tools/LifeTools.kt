@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import com.lightos.iv.agent.Tool
 import com.lightos.iv.agent.ToolHost
 import com.lightos.iv.agent.ToolResult
+import com.lightos.iv.data.CalendarDay
 import com.lightos.iv.agent.int
 import com.lightos.iv.agent.str
 import kotlinx.serialization.json.JsonObject
@@ -96,10 +97,12 @@ class GetScheduleTodayTool : Tool {
     override fun parameters(): JsonObject = buildJsonObject { put("type", "object"); putJsonObject("properties") {  } }
 
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
-        if (!host.calendar.hasPermission())
-            return ToolResult.err("Calendar permission not granted. The owner can grant it in Settings → Permissions.")
-        val events = try { host.calendar.today() } catch (e: SecurityException) {
-            return ToolResult.err("Calendar permission not granted.")
+        val events = when (val day = host.calendar.today()) {
+            CalendarDay.NotAllowed ->
+                return ToolResult.err("Calendar permission not granted. The owner can grant it in Settings → Permissions.")
+            CalendarDay.Unreadable ->
+                return ToolResult.err("The calendar couldn't be read, so today's schedule is unknown. Don't say it's empty.")
+            is CalendarDay.Events -> day.list
         }
         if (events.isEmpty()) return ToolResult.ok("Nothing scheduled today.")
         val fmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = TimeZone.getDefault() }
@@ -126,8 +129,8 @@ class OpenDialerTool : Tool {
         val number = args.str("number")?.trim().orEmpty()
         val uri = Uri.parse("tel:${Uri.encode(if (number.isBlank()) "" else number)}")
         return try {
-            host.context.startActivity(Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            ToolResult.ok(if (number.isBlank()) "Opened the dialer." else "Opened the dialer for $number.")
+            if (!host.start(Intent(Intent.ACTION_DIAL, uri))) ASKED_FIRST
+            else ToolResult.ok(if (number.isBlank()) "Opened the dialer." else "Opened the dialer for $number.")
         } catch (e: Exception) { ToolResult.err("No dialer: ${e.message}") }
     }
 }

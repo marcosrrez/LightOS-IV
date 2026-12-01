@@ -10,8 +10,6 @@ import com.lightos.iv.drawer.EdgeIndex
 import com.lightos.iv.drawer.IndexState
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
-import android.provider.AlarmClock
 import android.text.format.DateFormat
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -276,6 +274,7 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
                 layout = layout,
                 horizontalAlign = horizontalAlign,
                 origin = origin,
+                onShowAlarms = vm::openAlarms,
                 onShowToday = { vm.open(Screen.Today) },
                 onShowFocus = { vm.open(Screen.Focus) },
                 focusMinutes = if (layout.showFocus && focus.running) focus.remainingMinutes else null,
@@ -527,6 +526,7 @@ private fun Clock(
     layout: HomeLayoutConfig,
     horizontalAlign: Alignment.Horizontal,
     origin: TransformOrigin,
+    onShowAlarms: () -> Unit,
     onShowToday: () -> Unit,
     onShowFocus: () -> Unit,
     focusMinutes: Int?,
@@ -557,7 +557,7 @@ private fun Clock(
         if (layout.showClock) {
             LText(
                 time, t.clock, maxLines = 1,
-                modifier = Modifier.pressable(origin = origin) { openClock(context) },
+                modifier = Modifier.pressable(origin = origin, onClick = onShowAlarms),
             )
         }
         if (layout.showDate) {
@@ -576,12 +576,6 @@ private fun Clock(
                     .pressable(origin = origin, onClick = onShowFocus),
             )
         }
-    }
-}
-
-private fun openClock(context: Context) {
-    runCatching {
-        context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Sheet
 import com.lightos.iv.data.CalEvent
+import com.lightos.iv.data.CalendarDay
 import com.lightos.iv.data.DailyReport
 import com.lightos.iv.data.Edition
 import com.lightos.iv.data.MAX_RITUALS
@@ -142,8 +143,8 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    editing?.let { id ->
-                        TextAction("Delete", color = p.danger) { vm.deleteNote(id); keep(NoteDraft()) }
+                    if (editing != null) {
+                        TextAction("Delete") { vm.askToDeleteNote(draft) { keep(NoteDraft()) } }
                         Spacer(Modifier.weight(1f))
                     }
                     TextAction("Cancel", color = p.inkSoft) { keep(NoteDraft()) }
@@ -167,7 +168,7 @@ fun NotesScreen(vm: LightOsViewModel, layer: LayerState) {
                         Modifier
                             .fillMaxWidth()
                             .pressable(PressStyle.Overlay) {
-                                if (draft.changed) vm.whisper("Save or cancel what you're writing first.")
+                                if (draft.changed) vm.warn("Save or cancel what you're writing first.")
                                 else keep(NoteDraft(n.body, n.id, n.body))
                             }
                             .padding(horizontal = Space.gutterTool, vertical = Space.s12),
@@ -259,9 +260,16 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     val t = Light.type
     val notes by vm.notes.collectAsState()
     val focus by vm.focus.collectAsState()
-    var events by remember { mutableStateOf<List<CalEvent>?>(null) }
+    // Null until it's been read.
+    var calendar by remember { mutableStateOf<CalendarDay?>(null) }
+    val events = (calendar as? CalendarDay.Events)?.list
+    var retries by remember { mutableIntStateOf(0) }
+    val refused by vm.refused.collectAsState()
     var permissionAsked by remember { mutableIntStateOf(0) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionAsked++ }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        result.forEach { (name, allowed) -> vm.onPermission(name, allowed) }
+        permissionAsked++
+    }
 
     // Read again whenever LightOS comes back, so a new day never shows yesterday's.
     val arrivals by vm.arrivals.collectAsState()
@@ -282,10 +290,10 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     val hour = local.hour
     val edition = DailyReport.editionAt(hour)
 
-    var checked by remember { mutableStateOf(false) }
-    LaunchedEffect(permissionAsked, arrivals, today) {
-        events = vm.calendarToday()
-        checked = true
+    LaunchedEffect(permissionAsked, arrivals, today, retries) {
+        val read = vm.calendarToday()
+        calendar = read
+        if (read != CalendarDay.NotAllowed) vm.onPermission(Manifest.permission.READ_CALENDAR, true)
     }
 
     val date = remember(today) {
@@ -336,12 +344,28 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                 val list = events
                 if (list.isNullOrEmpty() || evening == null) SectionLabel("Schedule")
                 when {
-                    // Ask only once it's known that the calendar can't be read.
-                    list == null -> if (checked) LRow(
-                        "Show your calendar",
-                        detail = "LightOS reads today's events. Nothing leaves your phone unless you ask the assistant.",
-                        onClick = { permission.launch(Manifest.permission.READ_CALENDAR) },
-                    )
+                    list == null -> when {
+                        calendar == CalendarDay.Unreadable -> LRow(
+                            "Your calendar couldn't be read.",
+                            detail = "Open your calendar app to check your day. Tap to try again.",
+                            clickLabel = "try again",
+                            onClick = { retries++ },
+                        )
+                        // Ask only once it's known that access is what's missing.
+                        calendar != CalendarDay.NotAllowed -> Unit
+                        Manifest.permission.READ_CALENDAR in refused -> LRow(
+                            "Show your calendar",
+                            detail = "Not allowed. You can change this in phone settings.",
+                            trailing = "Open settings",
+                            trailingColor = p.ink,
+                            onClick = vm::openAppSettings,
+                        )
+                        else -> LRow(
+                            "Show your calendar",
+                            detail = "LightOS reads today's events. Nothing leaves your phone unless you ask the assistant.",
+                            onClick = { permission.launch(arrayOf(Manifest.permission.READ_CALENDAR)) },
+                        )
+                    }
                     list.isEmpty() -> LText(
                         "Nothing scheduled today.", t.body, color = p.inkSoft,
                         modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),

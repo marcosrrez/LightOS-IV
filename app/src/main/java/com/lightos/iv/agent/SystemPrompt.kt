@@ -8,7 +8,7 @@ data class DeviceContext(
     val batteryPercent: Int,
     val charging: Boolean,
     val dnd: Boolean,
-    val nextEvent: String?,
+    val nextEvent: String,
 )
 
 /**
@@ -34,7 +34,7 @@ You can see the live state of the device right now:
 - Installed apps available to open: ${cx.installedAppCount}
 - Battery: ${cx.batteryPercent}% (${if (cx.charging) "charging" else "on battery"})
 - Do Not Disturb: ${if (cx.dnd) "on" else "off"}
-- Next calendar event: ${cx.nextEvent ?: "nothing scheduled"}
+- Next calendar event: ${cx.nextEvent}
 
 Tools you can call:
 - open_app(packageName): launch an installed app. Use list_installed_apps / search_apps if you don't know the package name. The owner says things like "open my bank", "play music", "open 2FAS" — match the label.
