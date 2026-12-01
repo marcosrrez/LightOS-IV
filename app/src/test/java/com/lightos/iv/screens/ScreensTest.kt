@@ -165,6 +165,12 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("${System.getProperty("screens.dir")}/$name.png")
     }
 
+    /** For work that comes back to the main thread, which waiting alone doesn't run. */
+    private fun waitFor(done: () -> Boolean) = compose.waitUntil(5_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        done()
+    }
+
     /** Opening LightOS itself may be on the list. */
     private fun forgetStarted() {
         while (shadowOf(app).nextStartedActivity != null) Unit
@@ -666,7 +672,7 @@ class ScreensTest {
     @Test fun settingsReady() = open {
         vm.setAgentConfig(AgentConfig(model = "made-up-model", apiKey = "made-up-key"))
         // There's no secure storage here, so it says so, and that stays until dismissed.
-        compose.waitUntil(5_000) { vm.whisper.value?.stays == true }
+        waitFor { vm.whisper.value?.stays == true }
         compose.waitForIdle()
         compose.onNodeWithText("Dismiss").performClick()
         compose.waitForIdle()
@@ -683,7 +689,7 @@ class ScreensTest {
         compose.onNodeWithText("Turn off assistant").performClick()
         shot("confirm-turn-off")
         compose.onNodeWithText("Turn off").performClick()
-        compose.waitUntil(5_000) { !vm.agentConfig.value.isReady }
+        waitFor { !vm.agentConfig.value.isReady }
         assertEquals("", vm.agentConfig.value.apiKey)
         assertEquals("made-up-model", vm.agentConfig.value.model)
         compose.onNodeWithText("Version").performScrollTo()
