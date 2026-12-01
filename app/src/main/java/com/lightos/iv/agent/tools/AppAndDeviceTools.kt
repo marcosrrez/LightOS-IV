@@ -22,6 +22,10 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
 
+private val ASKED_FIRST = ToolResult.ok(
+    "Not opened yet. The owner pauses this app, so they're being asked first. Don't try again or suggest a way around it.",
+)
+
 class ListInstalledAppsTool(private val maxResults: Int = 60) : Tool {
     override val name = "list_installed_apps"
     override val description = "List the installed apps the owner can launch. Returns name + packageName."
@@ -80,8 +84,7 @@ class OpenAppTool : Tool {
         val intent = host.apps.launchIntentFor(pkg)
             ?: return ToolResult.err("No launchable app for package \"$pkg\". Use search_apps to find the right one.")
         return try {
-            host.context.startActivity(intent)
-            ToolResult.ok("Opened $pkg.")
+            if (host.start(intent)) ToolResult.ok("Opened $pkg.") else ASKED_FIRST
         } catch (e: Exception) {
             ToolResult.err("Could not open $pkg: ${e.message}")
         }
@@ -105,13 +108,12 @@ class RouteToTool : Tool {
         if (dest.isBlank()) return ToolResult.err("destination is required")
         val uri = "google.navigation:q=${Uri.encode(dest)}"
         return try {
-            host.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            ToolResult.ok("Routing to $dest.")
+            if (host.start(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))) ToolResult.ok("Routing to $dest.") else ASKED_FIRST
         } catch (e: Exception) {
             // Fallback to a web maps URL.
             val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${Uri.encode(dest)}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            try { host.context.startActivity(web); ToolResult.ok("Routing to $dest (web).") }
+            try { if (host.start(web)) ToolResult.ok("Routing to $dest (web).") else ASKED_FIRST }
             catch (e2: Exception) { ToolResult.err("No maps app: ${e2.message}") }
         }
     }
@@ -133,15 +135,12 @@ class SearchWebTool : Tool {
         val q = args.str("query")?.trim().orEmpty()
         if (q.isBlank()) return ToolResult.err("query is required")
         return try {
-            host.context.startActivity(
-                Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", q).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            ToolResult.ok("Searching the web for \"$q\".")
+            val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", q)
+            if (host.start(search)) ToolResult.ok("Searching the web for \"$q\".") else ASKED_FIRST
         } catch (e: Exception) {
             val uri = Uri.parse("https://www.google.com/search?q=${Uri.encode(q)}")
             try {
-                host.context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                ToolResult.ok("Searching the web for \"$q\".")
+                if (host.start(Intent(Intent.ACTION_VIEW, uri))) ToolResult.ok("Searching the web for \"$q\".") else ASKED_FIRST
             } catch (e2: Exception) { ToolResult.err("No browser: ${e2.message}") }
         }
     }

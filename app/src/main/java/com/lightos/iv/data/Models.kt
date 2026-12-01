@@ -12,6 +12,8 @@ data class AppEntry(
     val packageName: String,
     val className: String = "",
     val userSerial: Long = 0L,
+    /** Where this app takes a search from others, if it does. */
+    val searchActivity: String? = null,
 ) {
     val key: String get() = "$packageName/$className/$userSerial"
 }

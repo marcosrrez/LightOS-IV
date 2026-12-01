@@ -33,12 +33,13 @@ import com.lightos.iv.tools.TodayScreen
 
 /**
  * Layer order, bottom to top: home, drawer, edge index, tool, command panel, sheet,
- * confirm, whisper. Back handlers register in the same order, so back always closes the
+ * confirm, pause, whisper. Back handlers register in the same order, so back always closes the
  * topmost open layer, and does nothing on bare home.
  */
 @Composable
 fun LightOsRoot(vm: LightOsViewModel) {
     val screen by vm.screen.collectAsState()
+    val pauseRequest by vm.pause.collectAsState()
     val whisper by vm.whisper.collectAsState()
     val layout by vm.homeLayout.collectAsState()
     // Tools read from the left whatever home does, and so does what's said over them.
@@ -51,6 +52,7 @@ fun LightOsRoot(vm: LightOsViewModel) {
     val drawer = rememberLayerState()
     val tool = rememberLayerState()
     val command = rememberLayerState()
+    val pause = rememberLayerState()
     val index = rememberIndexState()
     val pages = rememberHomePages()
 
@@ -69,6 +71,7 @@ fun LightOsRoot(vm: LightOsViewModel) {
                     pages.reset()
                     if (vm.screen.value == Screen.Home) tool.reset()
                     if (!vm.commandOpen.value) command.reset()
+                    if (vm.pause.value == null) pause.reset()
                 }
             }
         }
@@ -79,7 +82,7 @@ fun LightOsRoot(vm: LightOsViewModel) {
     // The window shows the wallpaper. Every surface paints its ground over it: solid ones
     // cover it completely, and Glass dims it.
     Box(Modifier.fillMaxSize().background(Light.palette.ground)) {
-        HomeLayer(vm, drawer, index, pages, cover = { maxOf(tool.progress, command.progress) })
+        HomeLayer(vm, drawer, index, pages, cover = { maxOf(tool.progress, command.progress, pause.progress) })
 
         LayerHost(
             item = screen.takeIf { it != Screen.Home },
@@ -100,6 +103,11 @@ fun LightOsRoot(vm: LightOsViewModel) {
         CommandPanel(vm, command)
         SheetLayer(vm)
         ConfirmSheet(vm)
+
+        // Raised is solid on every surface, so nothing behind shows through, even on Glass.
+        LayerHost(item = pauseRequest, state = pause, color = Light.palette.raised, onDismiss = vm::dismissPause) { request ->
+            PauseScreen(request.name, onNotNow = { vm.goHome(instant = false) }, onOpen = { vm.openPaused(request) })
+        }
 
         Whisper(
             text = whisper?.text,

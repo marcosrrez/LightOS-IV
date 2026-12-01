@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.lightos.iv.design.Surface
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -89,8 +90,20 @@ class SettingsRepository(context: Context) {
     val rituals: StateFlow<List<Ritual>> = _rituals.asStateFlow()
 
     /** Whether the daily report opens by itself each morning and evening. */
-    private val _autoReport = MutableStateFlow(initial[AUTO_REPORT] ?: true)
+    private val _autoReport = MutableStateFlow(
+        // Off until asked for. Anyone already using LightOS before 10.10 keeps what they had.
+        initial[AUTO_REPORT] ?: (initial[SLOTS] != null)
+    )
     val autoReport: StateFlow<Boolean> = _autoReport.asStateFlow()
+
+    /** Packages the owner asked to pause before opening. */
+    private val _paused = MutableStateFlow(initial[PAUSED].orEmpty())
+    val paused: StateFlow<Set<String>> = _paused.asStateFlow()
+
+    fun setPaused(packageName: String, on: Boolean) {
+        _paused.update { if (on) it + packageName else it - packageName }
+        scope.launch { store.edit { it[PAUSED] = _paused.value } }
+    }
 
     /** Key of the last report that opened by itself. See [DailyReport.key]. */
     var lastReport: String? = initial[LAST_REPORT]
@@ -98,6 +111,11 @@ class SettingsRepository(context: Context) {
 
     init {
         // Off the main thread, so the key never delays the first frame.
+        // Written down now, so a new owner isn't mistaken for an earlier one next time.
+        if (initial[AUTO_REPORT] == null) {
+            val start = _autoReport.value
+            scope.launch { store.edit { if (it[AUTO_REPORT] == null) it[AUTO_REPORT] = start } }
+        }
         scope.launch { keyLock.withLock { if (!keyReplaced) loadKey() } }
     }
 
@@ -179,6 +197,7 @@ class SettingsRepository(context: Context) {
         private val RITUALS = stringPreferencesKey("rituals_v1")
         private val AUTO_REPORT = booleanPreferencesKey("auto_report")
         private val LAST_REPORT = stringPreferencesKey("last_report")
+        private val PAUSED = stringSetPreferencesKey("paused_apps")
         private val HOME_LAYOUT = stringPreferencesKey("home_layout_v1")
     }
 }

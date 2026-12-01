@@ -2,10 +2,13 @@ package com.lightos.iv
 
 import android.app.ActivityOptions
 import android.app.Application
+import android.app.SearchManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Settings
@@ -19,6 +22,10 @@ import com.lightos.iv.agent.DeviceContext
 import com.lightos.iv.agent.LlmClient
 import com.lightos.iv.agent.ToolHost
 import com.lightos.iv.agent.buildSystemPrompt
+import com.lightos.iv.answers.Answer
+import com.lightos.iv.answers.AnswerClient
+import com.lightos.iv.command.Lookup
+import com.lightos.iv.command.PhonePage
 import com.lightos.iv.command.Suggestion
 import com.lightos.iv.data.AgentConfig
 import com.lightos.iv.data.AppEntry
@@ -35,6 +42,7 @@ import com.lightos.iv.data.NotesProblem
 import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.ToolId
 import com.lightos.iv.design.Surface
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,6 +58,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -67,6 +76,12 @@ sealed interface Sheet {
     data class AppMenu(val app: AppEntry) : Sheet
     data class RitualMenu(val id: Long) : Sheet
 }
+
+/** An app the owner chose to pause, waiting for their answer. [open] says whether it opened. */
+class PauseRequest(val name: String, val open: () -> Boolean)
+
+/** A lookup in progress, or its [answer]. */
+data class AnswerState(val answer: Answer? = null)
 
 data class ConfirmRequest(val title: String, val body: String, val verb: String)
 
@@ -99,6 +114,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     val apps: StateFlow<List<AppEntry>> = appRepo.apps
     val focus: StateFlow<FocusState> = focusCtl.state
     val rituals: StateFlow<List<Ritual>> = settingsRepo.rituals
+    val paused: StateFlow<Set<String>> = settingsRepo.paused
     val autoReport: StateFlow<Boolean> = settingsRepo.autoReport
     val slots: StateFlow<List<HomeSlot>> = settingsRepo.slots
         .map { it.orEmpty() }
@@ -122,6 +138,15 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private val _whisper = MutableStateFlow<WhisperMsg?>(null)
     val whisper: StateFlow<WhisperMsg?> = _whisper.asStateFlow()
     private var whisperJob: Job? = null
+
+    private val _pause = MutableStateFlow<PauseRequest?>(null)
+    val pause: StateFlow<PauseRequest?> = _pause.asStateFlow()
+
+    private val _answer = MutableStateFlow<AnswerState?>(null)
+    val answer: StateFlow<AnswerState?> = _answer.asStateFlow()
+    private var answerJob: Job? = null
+    /** Replaced in tests, which never go online. */
+    internal var findAnswer: suspend (Lookup) -> Answer? = AnswerClient()::find
 
     private val _homeSignals = MutableSharedFlow<HomeSignal>(extraBufferCapacity = 8)
     val homeSignals: SharedFlow<HomeSignal> = _homeSignals.asSharedFlow()
@@ -167,6 +192,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         onHomeLayout = { settingsRepo.updateHomeLayout(it) },
         onTimerStart = { mins, _ -> focusCtl.start(mins) },
         onStatusBarLight = { },
+        onStart = ::start,
     )
 
     // ---- Navigation ----------------------------------------------------------------------
@@ -201,6 +227,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
      * arriving from another app, where Android already animates the return.
      */
     fun goHome(instant: Boolean) {
+        _pause.value = null
         respondConfirmation(false)
         openInstantly = false
         _sheet.value = null
@@ -221,7 +248,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         if (!arriving) return
         arriving = false
         val resting = _screen.value == Screen.Home && _sheet.value == null &&
-            !_commandOpen.value && _confirm.value == null
+            !_commandOpen.value && _confirm.value == null && _pause.value == null
         if (!resting || !autoReport.value || settingsRepo.slots.value == null) return
         val now = LocalDateTime.now()
         val edition = DailyReport.due(now, settingsRepo.lastReport) ?: return
@@ -238,6 +265,9 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onHidden() {
         _sheet.value = null
+        _pause.value = null
+        // An answer still on its way mustn't open a browser over another app.
+        if (_answer.value?.answer == null) clearAnswer()
         if (leavingFromCommand) closeCommand()
         clearLayers()
     }
@@ -307,14 +337,66 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- Launching ---------------------------------------------------------------------
+    fun setPaused(packageName: String, on: Boolean) = settingsRepo.setPaused(packageName, on)
+
+    /**
+     * Every way LightOS opens another app comes through here. Returns false when the app
+     * didn't open now: either it couldn't, or the owner is being asked first.
+     */
+    private fun unlessPaused(packageName: String?, name: () -> String, open: (afterPause: Boolean) -> Boolean): Boolean {
+        if (packageName == null || packageName !in settingsRepo.paused.value) return open(false)
+        _sheet.value = null
+        _pause.value = PauseRequest(name()) { open(true) }
+        return false
+    }
+
+    fun openPaused(request: PauseRequest) {
+        if (_pause.value !== request) return
+        leavingFromCommand = _commandOpen.value
+        if (!request.open()) {
+            leavingFromCommand = false
+            _pause.value = null
+            return
+        }
+        // It's cleared once covered. If the app doesn't cover LightOS (split screen), clear it here.
+        viewModelScope.launch {
+            delay(1_000)
+            if (_pause.value === request) _pause.value = null
+        }
+    }
+
+    fun dismissPause() { _pause.value = null }
+
+    private fun nameOf(packageName: String) = appRepo.find(packageName)?.name ?: "this app"
+
+    /** Starts [intent], pausing if it would open an app the owner paused. Throws if nothing can. */
+    private fun start(intent: Intent): Boolean {
+        val app = getApplication<Application>()
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val target = intent.component?.packageName ?: intent.`package`
+            ?: app.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        return unlessPaused(target, { nameOf(target.orEmpty()) }) { afterPause ->
+            if (!afterPause) {
+                app.startActivity(intent)
+                true
+            } else {
+                runCatching { app.startActivity(intent) }
+                    .onFailure { whisper("That couldn't be opened.") }
+                    .isSuccess
+            }
+        }
+    }
+
     /** Launches with the system clip-reveal growing out of [bounds] (window coordinates). */
     fun launch(app: AppEntry, view: View?, bounds: android.graphics.Rect?): Boolean {
-        val opts = if (view != null && bounds != null) {
-            ActivityOptions.makeClipRevealAnimation(view, bounds.left, bounds.top, bounds.width(), bounds.height()).toBundle()
-        } else null
-        val ok = appRepo.launch(app, bounds, opts)
-        if (!ok) whisper("${app.name} couldn't be opened.")
-        return ok
+        return unlessPaused(app.packageName, { app.name }) { afterPause ->
+            // After a pause, the word it would grow out of is no longer there.
+            val from = bounds.takeIf { !afterPause }
+            val opts = if (view != null && from != null) {
+                ActivityOptions.makeClipRevealAnimation(view, from.left, from.top, from.width(), from.height()).toBundle()
+            } else null
+            appRepo.launch(app, from, opts).also { if (!it) whisper("${app.name} couldn't be opened.") }
+        }
     }
 
     fun launchSlot(slot: HomeSlot, view: View?, bounds: android.graphics.Rect?) {
@@ -325,7 +407,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 if (app != null) launch(app, view, bounds)
                 else {
                     val intent = appRepo.launchIntentFor(slot.packageName)
-                    if (intent != null) runCatching { getApplication<Application>().startActivity(intent) }
+                    if (intent != null) runCatching { start(intent) }
                     else whisper("${slot.label} isn't installed anymore. Long-press to change it.")
                 }
             }
@@ -342,7 +424,9 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 val shortcuts = withContext(Dispatchers.IO) { appRepo.shortcuts(app, MAX_ACTIONS) }
                 shortcuts.map { s ->
                     WordAction(s.shortLabel?.toString().orEmpty().ifBlank { app.name }, leaves = true) {
-                        if (!appRepo.startShortcut(s)) whisper("${app.name} couldn't open that.")
+                        unlessPaused(app.packageName, { app.name }) {
+                            appRepo.startShortcut(s).also { if (!it) whisper("${app.name} couldn't open that.") }
+                        }
                     }
                 }.ifEmpty { listOf(WordAction("App info", leaves = true) { appInfo(app) }, edit) }
             }
@@ -369,10 +453,9 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    private fun leaveTo(intent: Intent, failure: String) {
-        runCatching { getApplication<Application>().startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { whisper(failure) }
-    }
+    /** Returns whether it opened now. */
+    private fun leaveTo(intent: Intent, failure: String): Boolean =
+        runCatching { start(intent) }.onFailure { whisper(failure) }.getOrDefault(false)
 
     fun appInfo(app: AppEntry) = appRepo.openAppInfo(app)
     fun uninstall(app: AppEntry) = appRepo.uninstall(app)
@@ -441,20 +524,82 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 cm?.setPrimaryClip(ClipData.newPlainText("result", s.result))
                 whisper("Copied ${s.result}")
             }
+            is Suggestion.OpenLink -> leavingFromCommand =
+                leaveTo(Intent(Intent.ACTION_VIEW, Uri.parse(s.url)), "No app can open this link.")
+            is Suggestion.Directions -> leavingFromCommand = directions(s.place)
+            is Suggestion.Nearby -> leavingFromCommand =
+                leaveTo(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(s.what)}")), "No maps app can search for that.")
+            is Suggestion.Dial -> leavingFromCommand =
+                leaveTo(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", s.number, null)), "No phone app can open this number.")
+            is Suggestion.OpenPage -> leavingFromCommand =
+                leaveTo(Intent(actionFor(s.page)), "That settings page couldn't be opened.")
+            is Suggestion.SearchIn -> {
+                val intent = Intent(Intent.ACTION_SEARCH)
+                    .setComponent(ComponentName(s.app.packageName, s.app.searchActivity.orEmpty()))
+                    .putExtra(SearchManager.QUERY, s.query)
+                leavingFromCommand = leaveTo(intent, "${s.app.name} couldn't search for that.")
+            }
+            is Suggestion.LookUp -> lookUp(s)
             is Suggestion.Ask -> if (s.assistantReady) ask(s.text) else webSearch(s.text)
         }
     }
 
+    private fun directions(place: String): Boolean {
+        val to = Uri.encode(place)
+        val maps = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$to"))
+        return runCatching { start(maps) }.getOrElse {
+            leaveTo(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$to")), "No maps app can open this place.")
+        }
+    }
+
+    private fun actionFor(page: PhonePage): String = when (page) {
+        PhonePage.Wifi -> Settings.ACTION_WIFI_SETTINGS
+        PhonePage.Bluetooth -> Settings.ACTION_BLUETOOTH_SETTINGS
+        PhonePage.Battery -> Intent.ACTION_POWER_USAGE_SUMMARY
+        PhonePage.Display -> Settings.ACTION_DISPLAY_SETTINGS
+        PhonePage.Sound -> Settings.ACTION_SOUND_SETTINGS
+        PhonePage.Storage -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+        PhonePage.Location -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+        PhonePage.Airplane -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
+        PhonePage.Accessibility -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+        PhonePage.DateTime -> Settings.ACTION_DATE_SETTINGS
+    }
+
+    /** With no sure answer, goes straight on to the assistant or the web. */
+    private fun lookUp(s: Suggestion.LookUp) {
+        answerJob?.cancel()
+        _answer.value = AnswerState()
+        answerJob = viewModelScope.launch {
+            val found = try {
+                findAnswer(s.lookup)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                _answer.value = null
+                whisper("Couldn't connect. Check your internet and try again.")
+                return@launch
+            } catch (_: Exception) {
+                null
+            }
+            if (found != null) {
+                _answer.value = AnswerState(found)
+            } else {
+                _answer.value = null
+                if (agentConfig.value.isReady) ask(s.typed) else webSearch(s.typed)
+            }
+        }
+    }
+
+    fun clearAnswer() {
+        answerJob?.cancel()
+        _answer.value = null
+    }
+
     private fun webSearch(q: String) {
-        leavingFromCommand = true
-        val ctx = getApplication<Application>()
-        val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", q).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val ok = runCatching { ctx.startActivity(search) }.isSuccess
-        if (!ok) runCatching {
-            ctx.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=${Uri.encode(q)}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+        val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", q)
+        leavingFromCommand = runCatching { start(search) }.getOrElse {
+            val page = Uri.parse("https://www.google.com/search?q=${Uri.encode(q)}")
+            leaveTo(Intent(Intent.ACTION_VIEW, page), "No app can search the web.")
         }
     }
 
@@ -545,7 +690,9 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         if (!calendarRepo.hasPermission()) null else runCatching { calendarRepo.today() }.getOrDefault(emptyList())
     }
 
-    fun openLink(url: String) = leaveTo(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No app can open this link.")
+    fun openLink(url: String) {
+        leaveTo(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No app can open this link.")
+    }
 
     /** Opens this one occurrence in the calendar app: the times tell repeats apart. */
     fun openEvent(event: CalEvent) {

@@ -1,0 +1,177 @@
+package com.lightos.iv.answers
+
+import com.lightos.iv.command.AppSearch
+import com.lightos.iv.command.Lookup
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.roundToInt
+
+/** A short answer, always with where it came from. */
+data class Answer(val title: String, val text: String, val source: String, val url: String)
+
+/** Reads the sources' replies. Anything unsure is null: no answer beats a wrong one. */
+internal object AnswerParse {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun root(raw: String) = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+    private fun JsonObject.obj(key: String) = this[key] as? JsonObject
+    private fun JsonObject.list(key: String) = (this[key] as? JsonArray).orEmpty()
+    private fun JsonObject.value(key: String) = this[key] as? JsonPrimitive
+    private fun JsonObject.text(key: String) = value(key)?.contentOrNull?.takeIf { it.isNotBlank() }
+    private fun JsonObject.numbers(key: String) = list(key).map { (it as? JsonPrimitive)?.doubleOrNull }
+
+    /** The article, only if it (or a redirect to it) is called what was asked for. */
+    fun article(raw: String, subject: String): Answer? {
+        val query = root(raw)?.obj("query") ?: return null
+        val page = query.list("pages").firstOrNull() as? JsonObject ?: return null
+        if (page.obj("pageprops")?.containsKey("disambiguation") == true) return null
+        val title = page.text("title") ?: return null
+        val text = page.text("extract")?.trim() ?: return null
+        val url = page.text("fullurl")?.takeIf { it.startsWith("https://") } ?: return null
+        val redirects = query.list("redirects").mapNotNull { (it as? JsonObject)?.text("from") }
+        if ((redirects + title).none { name(it) == name(subject) }) return null
+        return Answer(title, text, "Wikipedia", url)
+    }
+
+    private fun name(s: String) = AppSearch.normalize(s).removePrefix("the ")
+
+    class Place(val name: String, val latitude: Double, val longitude: Double)
+
+    fun place(raw: String): Place? {
+        val found = root(raw)?.list("results")?.firstOrNull() as? JsonObject ?: return null
+        val name = found.text("name") ?: return null
+        val latitude = found.value("latitude")?.doubleOrNull ?: return null
+        val longitude = found.value("longitude")?.doubleOrNull ?: return null
+        // Many places share a name, so always say which one this is.
+        val full = listOfNotNull(name, found.text("admin1"), found.text("country")).distinct().joinToString(", ")
+        return Place(full, latitude, longitude)
+    }
+
+    fun weather(raw: String, place: String): Answer? {
+        val root = root(raw) ?: return null
+        val now = root.obj("current") ?: return null
+        val temperature = now.value("temperature_2m")?.doubleOrNull ?: return null
+        val sky = sky(now.value("weather_code")?.intOrNull)
+        val daily = root.obj("daily")
+        val highs = daily?.numbers("temperature_2m_max").orEmpty()
+        val lows = daily?.numbers("temperature_2m_min").orEmpty()
+        val rain = daily?.numbers("precipitation_probability_max").orEmpty()
+        fun day(name: String, i: Int): String? {
+            val high = highs.getOrNull(i) ?: return null
+            val low = lows.getOrNull(i) ?: return null
+            val chance = rain.getOrNull(i)?.let { ", ${it.roundToInt()}% chance of rain or snow" }.orEmpty()
+            return "$name: high ${high.roundToInt()}°, low ${low.roundToInt()}°$chance."
+        }
+        val first = listOfNotNull("${temperature.roundToInt()}° now", sky).joinToString(", ") + "."
+        val text = listOfNotNull(first, day("Today", 0), day("Tomorrow", 1)).joinToString("\n")
+        return Answer(place, text, "Open-Meteo", "https://open-meteo.com/")
+    }
+
+    /** WMO weather codes. */
+    private fun sky(code: Int?): String? = when (code) {
+        0 -> "clear"
+        1 -> "mostly clear"
+        2 -> "partly cloudy"
+        3 -> "cloudy"
+        45, 48 -> "foggy"
+        in 51..57 -> "drizzle"
+        in 61..67, in 80..82 -> "rain"
+        in 71..77, 85, 86 -> "snow"
+        in 95..99 -> "thunderstorms"
+        else -> null
+    }
+}
+
+/**
+ * Asks a source directly. Only the subject or place is sent, only when asked for, and
+ * nothing is kept. Null means there's no sure answer; [IOException] means no connection.
+ */
+class AnswerClient {
+    private val http by lazy {
+        OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build()
+    }
+
+    suspend fun find(lookup: Lookup): Answer? = when (lookup) {
+        is Lookup.About -> {
+            val site = if (lookup.spanish) "es" else "en"
+            val url = "https://$site.wikipedia.org/w/api.php".toHttpUrl().newBuilder()
+                .addQueryParameter("action", "query")
+                .addQueryParameter("format", "json")
+                .addQueryParameter("formatversion", "2")
+                .addQueryParameter("redirects", "1")
+                .addQueryParameter("generator", "prefixsearch")
+                .addQueryParameter("gpssearch", lookup.subject)
+                .addQueryParameter("gpslimit", "1")
+                .addQueryParameter("prop", "extracts|info|pageprops")
+                .addQueryParameter("exintro", "1")
+                .addQueryParameter("explaintext", "1")
+                .addQueryParameter("exsentences", "3")
+                .addQueryParameter("inprop", "url")
+                .addQueryParameter("ppprop", "disambiguation")
+                .build()
+            get(url)?.let { AnswerParse.article(it, lookup.subject) }
+        }
+        is Lookup.Weather -> {
+            val search = "https://geocoding-api.open-meteo.com/v1/search".toHttpUrl().newBuilder()
+                .addQueryParameter("name", lookup.place.substringBefore(','))
+                .addQueryParameter("count", "1")
+                .addQueryParameter("format", "json")
+                .build()
+            get(search)?.let { AnswerParse.place(it) }?.let { place ->
+                val forecast = "https://api.open-meteo.com/v1/forecast".toHttpUrl().newBuilder()
+                    .addQueryParameter("latitude", place.latitude.toString())
+                    .addQueryParameter("longitude", place.longitude.toString())
+                    .addQueryParameter("timezone", "auto")
+                    .addQueryParameter("current", "temperature_2m,weather_code")
+                    .addQueryParameter("daily", "temperature_2m_max,temperature_2m_min,precipitation_probability_max")
+                    .addQueryParameter("forecast_days", "2")
+                    .addQueryParameter("temperature_unit", if (usesFahrenheit()) "fahrenheit" else "celsius")
+                    .build()
+                get(forecast)?.let { AnswerParse.weather(it, place.name) }
+            }
+        }
+    }
+
+    private fun usesFahrenheit() = Locale.getDefault().country in setOf("US", "LR", "PR", "GU", "VI", "AS", "MP")
+
+    private suspend fun get(url: HttpUrl): String? = suspendCancellableCoroutine { waiting ->
+        // Says what kind of app this is, and nothing about whose it is.
+        val call = http.newCall(Request.Builder().url(url).header("User-Agent", "AndroidLauncher/1.0").build())
+        waiting.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (waiting.isActive) waiting.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val body = runCatching {
+                    response.use { if (it.isSuccessful) it.peekBody(MAX_BYTES).string() else null }
+                }
+                if (!waiting.isActive) return
+                body.fold({ waiting.resume(it) }, { waiting.resumeWithException(it) })
+            }
+        })
+    }
+
+    private companion object {
+        const val MAX_BYTES = 512L * 1024
+    }
+}

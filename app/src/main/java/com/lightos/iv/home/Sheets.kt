@@ -82,7 +82,7 @@ fun SheetLayer(vm: LightOsViewModel) {
                     vm.removeRitual(s.id)
                 })
             }
-            is Sheet.AppMenu -> {
+            is Sheet.AppMenu -> SheetScroll {
                 SheetTitle(s.app.name)
                 val slots by vm.slots.collectAsState()
                 if (slots.size < MAX_HOME_WORDS && slots.none { it is HomeSlot.App && it.packageName == s.app.packageName }) {
@@ -92,6 +92,7 @@ fun SheetLayer(vm: LightOsViewModel) {
                         vm.whisper("Added ${s.app.name} to home")
                     })
                 }
+                PauseRow(vm, s.app.packageName)
                 LRow("App info", onClick = { vm.closeSheet(); vm.appInfo(s.app) })
                 LRow("Uninstall", titleColor = Light.palette.danger, onClick = { vm.closeSheet(); vm.uninstall(s.app) })
             }
@@ -288,6 +289,19 @@ private fun Swatch(s: Surface, selected: Boolean, onPick: () -> Unit) {
 }
 
 @Composable
+private fun PauseRow(vm: LightOsViewModel, packageName: String) {
+    val paused by vm.paused.collectAsState()
+    val on = packageName in paused
+    LRow(
+        "Pause first",
+        detail = "Asks before LightOS opens it. You can always say yes.",
+        trailing = if (on) "On" else "Off",
+        checked = on,
+        onClick = { vm.setPaused(packageName, !on) },
+    )
+}
+
+@Composable
 private fun WordMenu(vm: LightOsViewModel, index: Int) {
     val slots by vm.slots.collectAsState()
     val slot = slots.getOrNull(index) ?: return
@@ -319,6 +333,7 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
     } else {
         LRow("Change app", onClick = { vm.openSheet(Sheet.PickSlot(index)) })
         LRow("Rename", onClick = { renaming = true })
+        if (slot is HomeSlot.App) PauseRow(vm, slot.packageName)
         if (index > 0) LRow("Move up", onClick = { vm.moveSlot(index, -1); vm.openSheet(Sheet.Word(index - 1)) })
         if (index < slots.lastIndex) LRow("Move down", onClick = { vm.moveSlot(index, 1); vm.openSheet(Sheet.Word(index + 1)) })
         LRow("Remove from home", titleColor = Light.palette.danger, onClick = { vm.removeSlot(index); vm.closeSheet() })

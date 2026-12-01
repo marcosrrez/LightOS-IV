@@ -28,7 +28,20 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -66,6 +79,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.lightos.iv.AnswerState
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.agent.AgentEvent
 import com.lightos.iv.design.LText
@@ -83,7 +97,7 @@ internal class Starter(val label: String, val detail: String, val fill: String =
 /** Each teaches one thing the command line does. Tapping one only fills the field. */
 internal val STARTERS = listOf(
     Starter("Focus 25", "Start a 25-minute timer"),
-    Starter("84 / 4", "Do the math"),
+    Starter("10 miles in km", "Convert, or do the math"),
 )
 
 private const val MAX_ROWS = 5
@@ -125,11 +139,22 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
 
     var field by remember { mutableStateOf(TextFieldValue()) }
     val input = field.text
-    val suggestions = remember(input, apps, names, cfg) {
-        Completion.rows(Resolver.resolve(input, apps, cfg.isReady, names), MAX_ROWS)
-    }
+    val answer by vm.answer.collectAsState()
     val talking = events.isNotEmpty() || thinking
+    // Once looked up, the lookup itself isn't offered again: what's left is to look further.
+    val suggestions = remember(input, apps, names, cfg, answer != null) {
+        val all = Resolver.resolve(input, apps, cfg.isReady, names)
+        Completion.rows(if (answer == null) all else all.filter { it is Suggestion.Ask }, MAX_ROWS)
+    }
+    val best = suggestions.firstOrNull()
     val bounds = remember { mutableMapOf<Int, Rect>() }
+
+    // An answer belongs to its question, and goes when the panel does.
+    DisposableEffect(Unit) { onDispose { vm.clearAnswer() } }
+    fun type(value: TextFieldValue) {
+        if (value.text != field.text) vm.clearAnswer()
+        field = value
+    }
 
     LaunchedEffect(Unit) {
         snapshotFlow { state.visible }.first { it }
@@ -140,6 +165,9 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
     fun run(index: Int) {
         val s = suggestions.getOrNull(index) ?: return
         if (s is Suggestion.OpenApp) haptics.commit()
+        // Room to read.
+        if (s is Suggestion.LookUp) keyboard?.hide()
+        if (s is Suggestion.Ask) vm.clearAnswer()
         vm.run(s, view, bounds[index]?.toAndroid())
         if (s is Suggestion.Ask || s is Suggestion.Calculate) field = TextFieldValue()
     }
@@ -151,7 +179,10 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
             .windowInsetsPadding(WindowInsets.navigationBars)
             .imePadding(),
     ) {
-        if (talking) {
+        val shown = answer
+        if (shown != null) {
+            AnswerView(shown, Modifier.weight(1f), onSource = { vm.openLink(it) })
+        } else if (talking) {
             Row(
                 Modifier.fillMaxWidth().padding(start = Space.gutter, end = Space.s12, top = Space.s8),
                 verticalAlignment = Alignment.CenterVertically,
@@ -211,8 +242,10 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
         ) {
             CommandField(
                 value = field,
-                onValueChange = { field = it },
-                completion = Completion.of(input, suggestions.firstOrNull()),
+                onValueChange = ::type,
+                completion = Completion.of(input, best),
+                opens = Completion.opens(input, best),
+                onOpen = { run(0) },
                 onSubmit = { run(0) },
                 focusRequester = focusRequester,
                 modifier = Modifier.weight(1f).padding(end = Space.s12),
@@ -222,12 +255,17 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
     }
 }
 
-/** No box and no rule: the owner's text, set like a home word, with its [completion] after it. */
+/**
+ * No box and no rule: the owner's text, set like a home word, with its [completion] after
+ * it. When the whole word [opens] something, tapping it does. Long-press still selects.
+ */
 @Composable
 private fun CommandField(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     completion: String,
+    opens: Boolean,
+    onOpen: () -> Unit,
     onSubmit: () -> Unit,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
@@ -238,11 +276,31 @@ private fun CommandField(
     val style = if (text.length > NAME_LENGTH) t.title else t.word
     // Set in layout and read in draw, so a completion that doesn't fit never shows.
     var fits by remember { mutableStateOf(false) }
+    var wordEnd by remember { mutableFloatStateOf(0f) }
+    val currentOpen by rememberUpdatedState(onOpen)
+    val tappable = opens && value.selection.collapsed && value.selection.end == text.length
+    val canOpen by rememberUpdatedState(tappable && (fits || completion.isEmpty()))
 
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.focusRequester(focusRequester),
+        modifier = modifier
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    // Seen before the field sees it, and only taken once it's clearly a tap.
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (!canOpen || down.position.x > wordEnd + 12.dp.toPx()) return@awaitEachGesture
+                    val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        waitForUpOrCancellation(PointerEventPass.Initial)
+                    } ?: return@awaitEachGesture
+                    val moved = (up.position - down.position).getDistance() > viewConfiguration.touchSlop
+                    if (!moved && canOpen) {
+                        up.consume()
+                        currentOpen()
+                    }
+                }
+            }
+            .focusRequester(focusRequester),
         textStyle = style.merge(TextStyle(color = p.ink)),
         cursorBrush = SolidColor(p.ink),
         singleLine = true,
@@ -258,7 +316,7 @@ private fun CommandField(
                         // Clear of the cursor, which would otherwise cut through the S.
                         modifier = Modifier.padding(start = Space.s4),
                     )
-                if (completion.isNotEmpty() && value.selection.end == text.length) {
+                if ((completion.isNotEmpty() || opens) && value.selection.end == text.length) {
                     // The owner's text is laid out again, unseen, so the rest starts where it ends.
                     BasicText(
                         text = buildAnnotatedString {
@@ -269,7 +327,10 @@ private fun CommandField(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Clip,
-                        onTextLayout = { fits = !it.hasVisualOverflow },
+                        onTextLayout = {
+                            fits = !it.hasVisualOverflow
+                            wordEnd = it.getLineRight(0)
+                        },
                         // Read aloud from its row above, not twice.
                         modifier = Modifier
                             .clearAndSetSemantics { }
@@ -283,6 +344,34 @@ private fun CommandField(
             }
         },
     )
+}
+
+@Composable
+private fun AnswerView(state: AnswerState, modifier: Modifier, onSource: (String) -> Unit) {
+    val t = Light.type
+    Column(
+        modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Space.gutter, vertical = Space.s24)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.Bottom,
+    ) {
+        val answer = state.answer
+        if (answer == null) {
+            Thinking("Looking it up")
+        } else {
+            LText(answer.title, t.title, modifier = Modifier.semantics { heading() })
+            LText(answer.text, t.reading, modifier = Modifier.padding(top = Space.s8))
+            Box(
+                Modifier
+                    .padding(top = Space.s8)
+                    .heightIn(min = Space.action)
+                    .pressable { onSource(answer.url) },
+                contentAlignment = Alignment.CenterStart,
+            ) { LText("From ${answer.source}", t.label, color = Light.palette.inkSoft) }
+        }
+    }
 }
 
 @Composable
@@ -325,13 +414,13 @@ private fun EventLine(ev: AgentEvent) {
 }
 
 @Composable
-private fun Thinking() {
+private fun Thinking(label: String = "Thinking") {
     val p = Light.palette
     val pulse = rememberInfiniteTransition(label = "thinking")
     val a by pulse.animateFloat(0.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(6.dp).graphicsLayer { alpha = a }.background(p.signal, CircleShape))
         Spacer(Modifier.size(Space.s8))
-        LText("Thinking", Light.type.caption, color = p.inkSoft)
+        LText(label, Light.type.caption, color = p.inkSoft)
     }
 }

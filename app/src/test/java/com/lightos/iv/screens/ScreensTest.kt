@@ -8,15 +8,18 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.CalendarContract.Instances
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
@@ -35,6 +39,8 @@ import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.MainActivity
 import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
+import com.lightos.iv.answers.Answer
+import com.lightos.iv.command.Lookup
 import com.lightos.iv.data.AppEntry
 import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.Ritual
@@ -43,6 +49,8 @@ import com.lightos.iv.design.Surface
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Rule
@@ -219,6 +227,82 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp-320dpi")
     fun smallPhoneLargestText() = open(fontScale = 2f) { shot("small-home-200") }
+
+    private fun pauseFirst(app: String) = vm.setPaused("test.${app.lowercase()}", true)
+
+    @Test fun pausesBeforeOpening() = open {
+        pauseFirst("Maps")
+        compose.onAllNodesWithText("Maps").onFirst().performClick()
+        shot("pause")
+        compose.onNodeWithText("Open Maps?").assertIsDisplayed()
+        compose.onNodeWithText("Not now").performClick()
+        compose.waitForIdle()
+        assertNull(vm.pause.value)
+    }
+
+    @Test fun pauseLargestTextOnGlass() = open(surface = Surface.Glass, fontScale = 2f) {
+        pauseFirst("Maps")
+        compose.onAllNodesWithText("Maps").onFirst().performClick()
+        shot("pause-200-glass")
+    }
+
+    @Test fun onlyChosenAppsPause() = open {
+        pauseFirst("Maps")
+        compose.onAllNodesWithText("Camera").onFirst().performClick()
+        compose.waitForIdle()
+        assertNull(vm.pause.value)
+    }
+
+    @Test fun tappingTheWordOpensIt() = open {
+        // Paused, so there's something to see: the made-up apps can't really open.
+        pauseFirst("Maps")
+        search("Ma")
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTouchInput { click(Offset(60f, centerY)) }
+        compose.waitForIdle()
+        assertEquals("Maps", vm.pause.value?.name)
+    }
+
+    @Test fun tappingPastTheWordDoesNothing() = open {
+        pauseFirst("Maps")
+        search("Ma")
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTouchInput { click(Offset(width - 20f, centerY)) }
+        compose.waitForIdle()
+        assertNull(vm.pause.value)
+    }
+
+    @Test fun answersInPlace() = open {
+        vm.findAnswer = { lookup ->
+            when (lookup) {
+                is Lookup.About -> Answer("Ada Lovelace", "Ada Lovelace was an English mathematician and writer, known for her work on Charles Babbage's proposed computer, the Analytical Engine.", "Wikipedia", "https://example.com")
+                is Lookup.Weather -> Answer("Denver, Colorado, United States", "44° now, mostly clear.\nToday: high 62°, low 24°, 0% chance of rain or snow.\nTomorrow: high 56°, low 33°, 10% chance of rain or snow.", "Open-Meteo", "https://example.com")
+            }
+        }
+        search("Who was Ada Lovelace?")
+        shot("search-question")
+        compose.onNodeWithText("Look it up").performClick()
+        shot("answer-article")
+        compose.onNodeWithText("From Wikipedia").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextReplacement("weather in Denver")
+        compose.waitForIdle()
+        assertNull("A new question clears the old answer", vm.answer.value)
+        compose.onAllNodesWithText("Weather").onLast().performClick()
+        shot("answer-weather")
+    }
+
+    @Test fun nothingIsLookedUpWhileTyping() = open {
+        var asked = 0
+        vm.findAnswer = { asked++; null }
+        search("what is a black hole")
+        Thread.sleep(300)
+        compose.waitForIdle()
+        assertEquals(0, asked)
+    }
+
+    @Test fun todayStaysClosedForNewOwners() {
+        assertFalse(app.settingsRepo.autoReport.value)
+    }
 
     @Test fun homeEmpty() = open(words = emptyList()) { shot("home-empty") }
 

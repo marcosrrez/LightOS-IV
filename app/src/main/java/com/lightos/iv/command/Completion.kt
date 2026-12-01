@@ -7,9 +7,19 @@ object Completion {
 
     /** The rest of the best match's name, or a sum's result. Empty when there's nothing to add. */
     fun of(input: String, best: Suggestion?): String = when (best) {
-        is Suggestion.OpenApp, is Suggestion.OpenTool -> rest(input, best.title)
+        is Suggestion.OpenApp, is Suggestion.OpenTool, is Suggestion.OpenPage -> rest(input, best.title)
         is Suggestion.Calculate -> if (input.endsWith(' ')) best.title else " ${best.title}"
         else -> ""
+    }
+
+    /**
+     * Whether tapping the word in the field opens [best]: only when the whole name is there
+     * to see, typed or completed. Otherwise a tap moves the cursor as usual.
+     */
+    fun opens(input: String, best: Suggestion?): Boolean = when (best) {
+        is Suggestion.OpenApp, is Suggestion.OpenTool, is Suggestion.OpenPage ->
+            input.isNotBlank() && (rest(input, best.title).isNotEmpty() || plain(input.trim()) == plain(best.title))
+        else -> false
     }
 
     private fun rest(input: String, name: String): String =

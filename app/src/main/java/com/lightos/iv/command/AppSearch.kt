@@ -11,6 +11,7 @@ import java.text.Normalizer
  *  2. word prefix         "music" → YouTube Music
  *  3. initials            "gm"    → Google Maps
  *  4. substring           "tube"  → YouTube
+ *  5. a small slip        "spotfy" → Spotify, only when nothing else matches
  * Ties keep alphabetical order. Diacritics and case are ignored.
  */
 object AppSearch {
@@ -30,7 +31,9 @@ object AppSearch {
     ): List<Match> {
         val q = normalize(query)
         if (q.isEmpty()) return emptyList()
-        return apps.mapNotNull { app -> match(q, app, names[app.key].orEmpty()) }
+        val found = apps.mapNotNull { app -> match(q, app, names[app.key].orEmpty()) }
+            .ifEmpty { apps.mapNotNull { app -> slip(q, app, names[app.key].orEmpty()) } }
+        return found
             .sortedWith(
                 compareBy<Match> { it.score }
                     .thenBy { it.alias == null }
@@ -45,6 +48,34 @@ object AppSearch {
             .minByOrNull { it.second } ?: return own?.let { Match(app, it) }
         return if (own == null || best < own) Match(app, best, alias) else Match(app, own)
     }
+
+    private fun slip(q: String, app: AppEntry, aliases: List<String>): Match? = when {
+        q.length < 4 || ' ' in q -> null
+        isSlip(q, normalize(app.name)) -> Match(app, SLIP)
+        else -> aliases.firstOrNull { isSlip(q, normalize(it)) }?.let { Match(app, SLIP, it) }
+    }
+
+    /** One letter wrong, missing, extra or swapped (two in long names), in a name or its start. */
+    internal fun isSlip(q: String, name: String): Boolean {
+        if (name.isEmpty() || name[0] != q[0]) return false
+        val allowed = if (q.length >= 8) 2 else 1
+        return (q.length - allowed..q.length + allowed).any { n ->
+            n in 1..name.length && distance(q, name.take(n)) <= allowed
+        }
+    }
+
+    private fun distance(a: String, b: String): Int {
+        val d = Array(a.length + 1) { i -> IntArray(b.length + 1) { j -> if (i == 0) j else if (j == 0) i else 0 } }
+        for (i in 1..a.length) for (j in 1..b.length) {
+            val same = if (a[i - 1] == b[j - 1]) 0 else 1
+            var best = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + same)
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) best = minOf(best, d[i - 2][j - 2] + 1)
+            d[i][j] = best
+        }
+        return d[a.length][b.length]
+    }
+
+    private const val SLIP = 5
 
     /** Names the owner has given apps on home, by app key. Finds each app as home does. */
     fun homeNames(slots: List<HomeSlot>, apps: List<AppEntry>): Map<String, List<String>> =

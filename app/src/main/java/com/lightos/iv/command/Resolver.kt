@@ -34,6 +34,48 @@ sealed interface Suggestion {
         override val detail get() = "Copy result"
     }
 
+    data class OpenLink(val url: String, val host: String) : Suggestion {
+        override val title get() = "Go to $host"
+        override val detail: String? get() = null
+    }
+
+    data class Directions(val place: String) : Suggestion {
+        override val title get() = "Directions"
+        override val detail get() = "To $place"
+    }
+
+    data class Nearby(val what: String) : Suggestion {
+        override val title get() = "Find nearby"
+        override val detail get() = "“$what” in maps"
+    }
+
+    data class Dial(val number: String) : Suggestion {
+        override val title get() = number
+        override val detail get() = "Opens your phone app. You press call."
+    }
+
+    data class OpenPage(val page: PhonePage) : Suggestion {
+        override val title get() = page.label
+        override val detail get() = "Phone settings"
+    }
+
+    data class SearchIn(val app: AppEntry, val query: String) : Suggestion {
+        override val title get() = "Search ${app.name}"
+        override val detail get() = "“$query”"
+    }
+
+    /** [typed] is what to search for instead if there's no sure answer. */
+    data class LookUp(val lookup: Lookup, val typed: String) : Suggestion {
+        override val title get() = when (lookup) {
+            is Lookup.Weather -> "Weather"
+            is Lookup.About -> "Look it up"
+        }
+        override val detail get() = when (lookup) {
+            is Lookup.Weather -> "“${lookup.place}” on Open-Meteo"
+            is Lookup.About -> "“${lookup.subject}” on Wikipedia"
+        }
+    }
+
     data class Ask(val text: String, val assistantReady: Boolean) : Suggestion {
         override val title get() = if (assistantReady) "Ask the assistant" else "Search the web"
         // Quoted, so it can't be mistaken for an app's name like the lines around it.
@@ -45,7 +87,9 @@ sealed interface Suggestion {
  * The instant layer of the command line (DESIGN.md principle 3). Pure and synchronous:
  * it never touches the network, so it can run on every keystroke.
  *
- * Order: explicit commands (note, focus) → math → apps and tools → ask / web search.
+ * Order: commands (note, focus, number, math, link) → a place, app search or lookup that was
+ * clearly asked for → apps, tools and phone settings → ask / web search. "Open" or "take me
+ * to" puts an app with that name first.
  */
 object Resolver {
 
@@ -70,24 +114,54 @@ object Resolver {
             ?: FOCUS_SUFFIX.matchEntire(raw)?.groupValues?.get(1)?.toIntOrNull()
         if (focusMinutes != null && focusMinutes in 1..600) out += Suggestion.StartFocus(focusMinutes)
 
-        if (MathEval.looksLikeMath(raw)) {
-            MathEval.evaluate(raw)?.let { out += Suggestion.Calculate(raw, it) }
-        }
+        val text = Destinations.tidy(raw)
+        val target = Destinations.target(text)
 
-        val q = AppSearch.normalize(raw)
+        val phone = Destinations.phone(text)
+        if (phone != null) {
+            out += Suggestion.Dial(phone)
+        } else {
+            val sum = Destinations.sum(text)
+            val result = Convert.evaluate(sum) ?: if (MathEval.looksLikeMath(sum)) MathEval.evaluate(sum) else null
+            result?.let { out += Suggestion.Calculate(sum, it) }
+        }
+        Destinations.link(target ?: text)?.let { out += it }
+
+        val named = target ?: raw
+        val q = AppSearch.normalize(named)
+        val ranked = AppSearch.matches(named, apps, names, maxApps)
+        val places = listOfNotNull(
+            Destinations.directions(text)?.let { Suggestion.Directions(it) },
+            Destinations.nearby(text)?.let { Suggestion.Nearby(it) },
+            Destinations.searchIn(text, apps, names),
+            Destinations.lookup(text)?.let { Suggestion.LookUp(it, raw) },
+        )
+        val openable = openable(q, ranked)
+        val namesAnApp = (target != null && ranked.firstOrNull()?.let { it.score <= 1 } == true) ||
+            ranked.firstOrNull()?.score == 0
+        if (namesAnApp) out += openable + places else out += places + openable
+
+        out += Suggestion.Ask(raw, assistantReady)
+        return out
+    }
+
+    private fun openable(q: String, ranked: List<AppSearch.Match>): List<Suggestion> {
+        if (q.isEmpty()) return emptyList()
         val tools = ToolId.entries.mapNotNull { t -> AppSearch.score(q, t.listName)?.let { it to t } }
-        val ranked = AppSearch.matches(raw, apps, names, maxApps)
+        val pages = Destinations.pages(q)
         // Tools that match as well as the best app go first, unless the owner named that app
         // themselves. Weaker tool matches go after apps.
         val best = ranked.firstOrNull()
         val (before, after) = tools.partition { (score, _) ->
             best == null || score < best.score || (score == best.score && best.alias == null)
         }
-        before.sortedBy { it.first }.forEach { out += Suggestion.OpenTool(it.second) }
-        ranked.forEach { out += Suggestion.OpenApp(it.app, it.alias) }
-        after.sortedBy { it.first }.forEach { out += Suggestion.OpenTool(it.second) }
-
-        out += Suggestion.Ask(raw, assistantReady)
-        return out
+        // A settings page named in full goes before anything but an app or tool of that name.
+        val exact = best?.score == 0 || tools.any { it.first == 0 }
+        val (pagesFirst, pagesLast) = pages.partition { it.second && !exact }
+        return pagesFirst.map { Suggestion.OpenPage(it.first) } +
+            before.sortedBy { it.first }.map { Suggestion.OpenTool(it.second) } +
+            ranked.map { Suggestion.OpenApp(it.app, it.alias) } +
+            after.sortedBy { it.first }.map { Suggestion.OpenTool(it.second) } +
+            pagesLast.map { Suggestion.OpenPage(it.first) }
     }
 }

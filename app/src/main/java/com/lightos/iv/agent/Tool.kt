@@ -1,6 +1,7 @@
 package com.lightos.iv.agent
 
 import android.content.Context
+import android.content.Intent
 import com.lightos.iv.data.AppRepository
 import com.lightos.iv.data.CalendarRepository
 import com.lightos.iv.data.DeviceRepository
@@ -34,7 +35,10 @@ class ToolHost(
     private val onHomeLayout: ((HomeLayoutConfig) -> HomeLayoutConfig) -> Unit,
     private val onTimerStart: (Int, String?) -> Unit,
     private val onStatusBarLight: (Boolean) -> Unit,
+    private val onStart: (Intent) -> Boolean,
 ) {
+    /** False when the owner paused this app and is being asked first. Throws if nothing can open it. */
+    fun start(intent: Intent): Boolean = onStart(intent)
     fun emitStep(text: String) = onStep(text)
     suspend fun confirm(title: String, message: String): Boolean = onConfirm(title, message)
     fun setSurface(surface: Surface) = onSurface(surface)

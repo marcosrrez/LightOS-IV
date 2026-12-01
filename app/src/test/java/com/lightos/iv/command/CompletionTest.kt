@@ -3,6 +3,7 @@ package com.lightos.iv.command
 import com.lightos.iv.data.AppEntry
 import com.lightos.iv.data.ToolId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,6 +22,16 @@ class CompletionTest {
     @Test fun sum() = assertEquals(" = 21", Completion.of("84 / 4", Suggestion.Calculate("84 / 4", "21")))
     @Test fun sumAfterASpace() = assertEquals("= 21", Completion.of("84 / 4 ", Suggestion.Calculate("84 / 4", "21")))
 
+    @Test fun onlyAWholeNameOpens() {
+        assertTrue(Completion.opens("cam", app("Camera")))
+        assertTrue(Completion.opens("Camera ", app("Camera")))
+        assertTrue(Completion.opens("blue", Suggestion.OpenPage(PhonePage.Bluetooth)))
+        assertFalse(Completion.opens("maps", app("Google Maps")))
+        assertFalse(Completion.opens("spotfy", app("Spotify")))
+        assertFalse(Completion.opens("why", Suggestion.Ask("why", true)))
+        assertFalse(Completion.opens("", app("Camera")))
+    }
+
     @Test fun rowsKeepTheLast() {
         assertEquals(listOf(1, 2, 3, 4, 7), Completion.rows((1..7).toList(), 5))
         assertEquals(listOf(1, 2), Completion.rows(listOf(1, 2), 5))
@@ -30,6 +41,6 @@ class CompletionTest {
     @Test fun everyStarterWorks() {
         val best = STARTERS.map { Resolver.resolve(it.fill + it.example, emptyList(), false).first() }
         assertTrue(best[0] is Suggestion.StartFocus)
-        assertEquals("21", (best[1] as Suggestion.Calculate).result)
+        assertEquals("16.0934 km", (best[1] as Suggestion.Calculate).result)
     }
 }

@@ -54,6 +54,8 @@ class AppRepository(private val context: Context) {
         io.execute {
             val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
             val list = try {
+                val searchable = searchActivities()
+                val owner = userManager.getSerialNumberForUser(android.os.Process.myUserHandle())
                 userManager.userProfiles.flatMap { user ->
                     val serial = userManager.getSerialNumberForUser(user)
                     launcherApps.getActivityList(null, user).map { info ->
@@ -62,6 +64,7 @@ class AppRepository(private val context: Context) {
                             packageName = info.componentName.packageName,
                             className = info.componentName.className,
                             userSerial = serial,
+                            searchActivity = if (serial == owner) searchable[info.componentName.packageName] else null,
                         )
                     }
                 }
@@ -75,6 +78,14 @@ class AppRepository(private val context: Context) {
             _loaded.value = true
         }
     }
+
+    /** Apps that accept a search from any other app, by package. */
+    private fun searchActivities(): Map<String, String> = runCatching {
+        context.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEARCH), 0)
+            .mapNotNull { it.activityInfo }
+            .filter { it.exported && it.permission == null }
+            .associate { it.packageName to it.name }
+    }.getOrDefault(emptyMap())
 
     fun find(packageName: String, className: String? = null): AppEntry? =
         _apps.value.firstOrNull { it.packageName == packageName && (className == null || it.className == className) }
