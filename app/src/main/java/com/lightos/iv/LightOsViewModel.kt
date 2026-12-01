@@ -398,7 +398,8 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Focus & notes ---------------------------------------------------------------------
     fun startFocus(minutes: Int) {
         focusCtl.start(minutes)
-        whisper("Focus set for $minutes minutes")
+        // On Focus itself, the running time already says so.
+        if (_screen.value != Screen.Focus) whisper("Focus set for $minutes minutes")
     }
 
     fun stopFocus() = focusCtl.stop()

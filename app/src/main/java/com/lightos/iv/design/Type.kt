@@ -37,13 +37,13 @@ private fun serif(weight: Int, opticalSize: Float, drawn: Int = weight) = Font(
  * Styles only ask for 300, 400 and 500. Android's bold text setting adds 300 to each, so
  * 600, 700 and 800 are only ever asked for then, and must be here or Android fakes them.
  * Large text draws them lighter (`drawn`), which keeps its hierarchy; [PublicSansSmall]
- * draws them in full, where the setting helps reading most.
+ * draws them up to a full bold, 700, where the setting helps reading most.
  */
 val PublicSans = FontFamily(
     sans(300), sans(400), sans(500),
     sans(600, drawn = 450), sans(700, drawn = 550), sans(800, drawn = 600),
 )
-val PublicSansSmall = FontFamily(sans(300), sans(400), sans(500), sans(600), sans(700), sans(800))
+val PublicSansSmall = FontFamily(sans(300), sans(400), sans(500), sans(600), sans(700), sans(800, drawn = 700))
 val NewsreaderDisplay = FontFamily(serif(400, 48f), serif(700, 48f, drawn = 600))
 val NewsreaderText = FontFamily(
     serif(400, 16f), serif(500, 16f),
@@ -58,6 +58,7 @@ private val Rhythm = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeigh
 @Immutable
 data class LightType(
     val clock: TextStyle,
+    val timer: TextStyle,
     val word: TextStyle,
     val title: TextStyle,
     val item: TextStyle,
@@ -70,6 +71,11 @@ data class LightType(
 
 val DefaultType = LightType(
     clock = TextStyle(
+        fontFamily = PublicSans, fontWeight = FontWeight(300),
+        fontSize = 60.sp, lineHeight = 64.sp, letterSpacing = (-0.035).em, lineHeightStyle = Rhythm,
+    ),
+    // The clock's figures, all one width: these change every second and mustn't jitter.
+    timer = TextStyle(
         fontFamily = PublicSans, fontWeight = FontWeight(300),
         fontSize = 60.sp, lineHeight = 64.sp, letterSpacing = (-0.035).em,
         fontFeatureSettings = TABULAR, lineHeightStyle = Rhythm,

@@ -62,14 +62,15 @@ fun paletteFor(surface: Surface): Palette = when (surface) {
     )
     Surface.Glass -> Palette(
         surface = surface,
-        ground = Color.Black.copy(alpha = 0.40f),
+        // Dark enough that every text role passes 4.5:1 on a pure white wallpaper.
+        ground = Color.Black.copy(alpha = 0.64f),
         // Solid: home's words must never show through a sheet's own.
         raised = Color(0xFF141413),
         ink = Color.White,
-        inkSoft = Color.White.copy(alpha = 0.82f),
-        inkFaint = Color.White.copy(alpha = 0.66f),
-        signal = Color(0xFFFFC266),
-        danger = Color(0xFFFFB4AC),
+        inkSoft = Color.White.copy(alpha = 0.88f),
+        inkFaint = Color.White.copy(alpha = 0.78f),
+        signal = Color(0xFFFFD08A),
+        danger = Color(0xFFFFCFC9),
         scrim = DarkScrim,
         isLight = false,
         textShadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 6f),

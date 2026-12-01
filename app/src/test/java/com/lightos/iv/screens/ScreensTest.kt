@@ -8,13 +8,21 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.CalendarContract.Instances
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
@@ -155,6 +163,62 @@ class ScreensTest {
         shot("home-swipe")
     }
 
+    @Test fun allAppsWithoutAGesture() = open {
+        compose.onNodeWithContentDescription("All apps").performSemanticsAction(SemanticsActions.OnClick)
+        shot("drawer-by-button")
+        compose.onNodeWithText("Calculator").assertIsDisplayed()
+    }
+
+    @Test fun layoutChoicesSayWhichIsOn() = open {
+        vm.openSheet(Sheet.HomeCustomize)
+        compose.onNodeWithText("Center").assertIsSelected()
+        compose.onNodeWithText("Left").assertIsNotSelected()
+        compose.onNodeWithText("Date").assertIsOn()
+    }
+
+    @Test fun homeLongNames() = open(
+        words = listOf("Configuración", "Calculadora", "Correo electrónico", "Mensajes de la familia").map { HomeSlot.App(it, "test.phone", "Main") },
+    ) { shot("home-long-names") }
+
+    @Test fun wordThatWasRenamed() = open {
+        vm.openSheet(Sheet.Word(2))
+        shot("sheet-word-renamed")
+    }
+
+    @Test fun assistantSetup() = open {
+        vm.open(Screen.Settings)
+        compose.onNodeWithText("Set up").performScrollTo().performClick()
+        compose.onNodeWithText("Save assistant").performScrollTo()
+        shot("settings-assistant")
+    }
+
+    @Test fun focusLargestText() = open(fontScale = 2f) {
+        vm.open(Screen.Focus)
+        shot("focus-200")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    fun smallPhone() = open {
+        shot("small-home")
+        vm.open(Screen.Focus)
+        shot("small-focus")
+        vm.open(Screen.Today)
+        shot("small-today")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    fun smallPhoneLargeText() = open(fontScale = 1.3f) {
+        shot("small-home-130")
+        vm.openSheet(Sheet.HomeCustomize)
+        shot("small-layout-130")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-320dpi")
+    fun smallPhoneLargestText() = open(fontScale = 2f) { shot("small-home-200") }
+
     @Test fun homeEmpty() = open(words = emptyList()) { shot("home-empty") }
 
     @Test fun boldText() = open(bold = true) {
@@ -236,7 +300,7 @@ class ScreensTest {
     @Test fun settings() = open {
         vm.open(Screen.Settings)
         shot("settings-1")
-        repeat(3) {
+        repeat(1) {
             compose.onRoot().performTouchInput { swipeUp(startY = height * 0.85f, endY = height * 0.15f, durationMillis = 600) }
             shot("settings-${it + 2}")
         }

@@ -78,13 +78,12 @@ import com.lightos.iv.design.rememberHaptics
 import com.lightos.iv.home.toAndroid
 
 /** Something to try before typing. [fill] goes into the field; with [example], it runs. */
-internal class Starter(val label: String, val fill: String, val example: String = "")
+internal class Starter(val label: String, val detail: String, val fill: String = label, val example: String = "")
 
 /** Each teaches one thing the command line does. Tapping one only fills the field. */
 internal val STARTERS = listOf(
-    Starter("Focus 25", "Focus 25"),
-    Starter("Note", "Note ", example = "buy milk"),
-    Starter("84 / 4", "84 / 4"),
+    Starter("Focus 25", "Start a 25-minute timer"),
+    Starter("84 / 4", "Work out a sum"),
 )
 
 private const val MAX_ROWS = 5
@@ -200,7 +199,7 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState) {
             }
         } else if (!talking) {
             STARTERS.forEach { starter ->
-                SuggestionRow(title = starter.label, detail = null, primary = false) {
+                SuggestionRow(title = starter.label, detail = starter.detail, primary = false) {
                     field = TextFieldValue(starter.fill, TextRange(starter.fill.length))
                 }
             }
@@ -254,7 +253,11 @@ private fun CommandField(
         keyboardActions = KeyboardActions(onAny = { onSubmit() }),
         decorationBox = { inner ->
             Box(Modifier.fillMaxWidth().heightIn(min = Space.row), contentAlignment = Alignment.CenterStart) {
-                if (text.isEmpty()) LText("Search or ask", style, color = p.inkFaint, maxLines = 1)
+                if (text.isEmpty()) LText(
+                        "Search or ask", style, color = p.inkFaint, maxLines = 1,
+                        // Clear of the cursor, which would otherwise cut through the S.
+                        modifier = Modifier.padding(start = Space.s4),
+                    )
                 if (completion.isNotEmpty() && value.selection.end == text.length) {
                     // The owner's text is laid out again, unseen, so the rest starts where it ends.
                     BasicText(

@@ -33,6 +33,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
@@ -57,6 +60,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -100,6 +108,7 @@ fun Modifier.pressable(
     origin: TransformOrigin = TransformOrigin.Center,
     enabled: Boolean = true,
     onLongPress: (() -> Unit)? = null,
+    role: Role? = Role.Button,
     onClick: () -> Unit,
 ): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
@@ -125,6 +134,7 @@ fun Modifier.pressable(
         interactionSource = interaction,
         indication = null,
         enabled = enabled,
+        role = role,
         onLongClick = onLongPress?.let { lp -> { haptics.hold(); lp() } },
         onClick = onClick,
     )
@@ -141,7 +151,8 @@ fun Rule(modifier: Modifier = Modifier) {
 
 /**
  * A list row: `item` title, optional caption, optional trailing text. 56dp minimum. With
- * [onTrailing], the trailing text is its own action, apart from the row's.
+ * [onTrailing], the trailing text is its own action, apart from the row's. With [checked],
+ * the row is a switch, and screen readers say whether it's on.
  */
 @Composable
 fun LRow(
@@ -149,6 +160,9 @@ fun LRow(
     modifier: Modifier = Modifier,
     detail: String? = null,
     trailing: String? = null,
+    trailingColor: Color = Light.palette.inkSoft,
+    titleLines: Int = 1,
+    checked: Boolean? = null,
     titleColor: Color = Light.palette.ink,
     horizontalPadding: androidx.compose.ui.unit.Dp = Space.gutterTool,
     onLongPress: (() -> Unit)? = null,
@@ -157,7 +171,16 @@ fun LRow(
 ) {
     val p = Light.palette
     val t = Light.type
-    val clickMod = if (onClick != null) Modifier.pressable(PressStyle.Overlay, onLongPress = onLongPress, onClick = onClick) else Modifier
+    val clickMod = if (onClick != null) {
+        Modifier
+            .then(if (checked != null) Modifier.semantics { toggleableState = ToggleableState(checked) } else Modifier)
+            .pressable(
+                PressStyle.Overlay,
+                onLongPress = onLongPress,
+                role = if (checked != null) Role.Switch else Role.Button,
+                onClick = onClick,
+            )
+    } else Modifier
     Row(
         modifier
             .fillMaxWidth()
@@ -172,14 +195,15 @@ fun LRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            LText(title, t.item, color = titleColor, maxLines = 1)
-            if (detail != null) LText(detail, t.caption, color = p.inkSoft, maxLines = 2)
+            LText(title, t.item, color = titleColor, maxLines = titleLines)
+            // Never cut short: at large text sizes the end is often the part that matters.
+            if (detail != null) LText(detail, t.caption, color = p.inkSoft)
         }
         if (trailing != null && onTrailing != null) {
             TextAction(trailing, onClick = onTrailing)
         } else if (trailing != null) {
             Spacer(Modifier.padding(start = Space.s16))
-            LText(trailing, t.label, color = p.inkSoft, maxLines = 1)
+            LText(trailing, t.label, color = trailingColor, maxLines = 1)
         }
     }
 }
@@ -233,6 +257,8 @@ fun Field(
     secret: Boolean = false,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     minLines: Int = 1,
+    /** Stays visible once there's text, where a placeholder can't. */
+    label: String? = null,
 ) {
     val p = Light.palette
     var focused by remember { mutableStateOf(false) }
@@ -257,6 +283,9 @@ fun Field(
         keyboardActions = KeyboardActions(onAny = { onSubmit?.invoke() }),
         decorationBox = { inner ->
             Column {
+                if (label != null) {
+                    LText(label, Light.type.caption, color = p.inkSoft, modifier = Modifier.padding(top = Space.s12))
+                }
                 Box(Modifier.fillMaxWidth().heightIn(min = Space.action).padding(vertical = Space.s12), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) LText(placeholder, style, color = p.inkFaint, maxLines = 1)
                     inner()
@@ -309,6 +338,8 @@ fun <T : Any> SheetHost(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                // Even the tallest sheet stops below the status bar.
+                .windowInsetsPadding(WindowInsets.statusBars)
                 .onSizeChanged { state.travel = it.height.coerceAtLeast(1).toFloat() }
                 .graphicsLayer {
                     translationY = ((1f - state.progress) * size.height).coerceAtLeast(0f)
@@ -334,6 +365,16 @@ fun <T : Any> SheetHost(
             content(shown)
         }
     }
+}
+
+/** For a sheet's content: scrolls when large text makes it taller than the screen. */
+@Composable
+fun ColumnScope.SheetScroll(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Space.s4),
+        content = content,
+    )
 }
 
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectTapOnly(onTap: () -> Unit) {
@@ -363,7 +404,10 @@ fun Whisper(text: String?, modifier: Modifier = Modifier) {
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     LText(
         text, Light.type.caption, color = Light.palette.inkSoft,
-        modifier = modifier.padding(horizontal = Space.gutterTool).padding(top = Space.s24, bottom = Space.s4),
+        modifier = modifier
+            .semantics { heading() }
+            .padding(horizontal = Space.gutterTool)
+            .padding(top = Space.s24, bottom = Space.s4),
     )
 }
 
@@ -378,7 +422,10 @@ fun ToolFrame(title: String?, modifier: Modifier = Modifier, content: @Composabl
         if (title != null) {
             LText(
                 title, Light.type.title,
-                modifier = Modifier.padding(horizontal = Space.gutterTool).padding(top = Space.s24, bottom = Space.s16),
+                modifier = Modifier
+                    .semantics { heading() }
+                    .padding(horizontal = Space.gutterTool)
+                    .padding(top = Space.s24, bottom = Space.s16),
             )
         } else {
             Spacer(Modifier.height(Space.s24))

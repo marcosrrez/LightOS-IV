@@ -36,7 +36,8 @@ sealed interface Suggestion {
 
     data class Ask(val text: String, val assistantReady: Boolean) : Suggestion {
         override val title get() = if (assistantReady) "Ask the assistant" else "Search the web"
-        override val detail get() = text
+        // Quoted, so it can't be mistaken for an app's name like the lines around it.
+        override val detail get() = "“$text”"
     }
 }
 

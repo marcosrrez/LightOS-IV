@@ -41,7 +41,8 @@ fun LightOsRoot(vm: LightOsViewModel) {
     val screen by vm.screen.collectAsState()
     val whisper by vm.whisper.collectAsState()
     val layout by vm.homeLayout.collectAsState()
-    val whisperAlign = when (layout.align) {
+    // Tools read from the left whatever home does, and so does what's said over them.
+    val whisperAlign = if (screen != Screen.Home) Alignment.BottomStart else when (layout.align) {
         HomeAlign.Left -> Alignment.BottomStart
         HomeAlign.Center -> Alignment.BottomCenter
         HomeAlign.Right -> Alignment.BottomEnd

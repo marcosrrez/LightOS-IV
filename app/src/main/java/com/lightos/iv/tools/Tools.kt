@@ -4,8 +4,6 @@ import android.Manifest
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,11 +29,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -59,12 +63,12 @@ import com.lightos.iv.design.PressStyle
 import com.lightos.iv.design.PrimaryAction
 import com.lightos.iv.design.Rule
 import com.lightos.iv.design.SectionLabel
-import com.lightos.iv.design.Shapes
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.TextAction
 import com.lightos.iv.design.ToolFrame
 import com.lightos.iv.design.pressable
 import com.lightos.iv.design.rememberHaptics
+import com.lightos.iv.home.OptionPillRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.time.Instant
@@ -197,30 +201,40 @@ fun FocusScreen(vm: LightOsViewModel) {
     var minutes by remember { mutableIntStateOf(25) }
 
     ToolFrame("Focus") {
+        // The time holds still between ready and running; what you tap stays by the thumb.
         Column(
-            Modifier.fillMaxSize().padding(horizontal = Space.gutterTool),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = Space.gutterTool),
             verticalArrangement = Arrangement.Center,
         ) {
             val shown = if (focus.running) focus.remainingMs else minutes * 60_000L
             val totalSec = (shown + 999) / 1000
             LText(
-                "%d:%02d".format(totalSec / 60, totalSec % 60), t.clock,
+                "%d:%02d".format(totalSec / 60, totalSec % 60), t.timer, maxLines = 1,
                 color = if (focus.running) p.ink else p.inkSoft,
             )
-            if (focus.running) {
-                val ends = DateFormat.getTimeFormat(context).format(Date(focus.endsAt))
-                LText("Ends at $ends", t.caption, color = p.signal, modifier = Modifier.padding(top = Space.s8))
-            } else {
-                Row(Modifier.padding(top = Space.s16)) {
-                    listOf(15, 25, 45, 60).forEach { m ->
-                        TextAction("$m min", color = if (m == minutes) p.ink else p.inkSoft) { minutes = m }
-                    }
-                }
-            }
-            Box(Modifier.padding(top = Space.s32)) {
-                if (focus.running) PrimaryAction("Stop") { vm.stopFocus() }
-                else PrimaryAction("Start focus") { vm.startFocus(minutes) }
-            }
+            LText(
+                if (focus.running) "Ends at ${DateFormat.getTimeFormat(context).format(Date(focus.endsAt))}" else "Ready when you are",
+                t.caption,
+                color = if (focus.running) p.signal else p.inkSoft,
+                modifier = Modifier.padding(top = Space.s8),
+            )
+        }
+        if (!focus.running) {
+            SectionLabel("Minutes")
+            OptionPillRow(
+                options = listOf(15, 25, 45, 60).map { it to "$it" },
+                selected = minutes,
+                onSelect = { minutes = it },
+            )
+        }
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = Space.gutterTool, vertical = Space.s16),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Starting is the point of this screen. Stopping early isn't, so it's quieter.
+            if (focus.running) TextAction("Stop focus", Modifier.fillMaxWidth()) { vm.stopFocus() }
+            else PrimaryAction("Start focus", Modifier.fillMaxWidth()) { vm.startFocus(minutes) }
         }
     }
 }
@@ -285,7 +299,10 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     Column(Modifier.fillMaxSize()) {
         ToolFrame(title = null) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                LText(greeting, t.display, modifier = Modifier.padding(horizontal = Space.gutterTool))
+                LText(
+                    greeting, t.display,
+                    modifier = Modifier.semantics { heading() }.padding(horizontal = Space.gutterTool),
+                )
                 LText(
                     listOfNotNull(date, edition?.label).joinToString(" · "),
                     t.caption, color = p.inkSoft,
@@ -332,6 +349,7 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                             LRow(
                                 "Done today · ${evening.done.size}",
                                 trailing = if (showDone) "Hide" else "Show",
+                                trailingColor = p.ink,
                                 titleColor = p.inkSoft,
                                 onClick = { showDone = !showDone },
                             )
@@ -387,6 +405,7 @@ private fun EventRow(vm: LightOsViewModel, event: CalEvent, now: Long, underAllD
     val link = place.link?.takeIf { !over }
     LRow(
         event.title,
+        titleLines = 2,
         detail = listOfNotNull(time, place.text, place.link?.name).joinToString(" · ").ifEmpty { null },
         trailing = link?.let { if (it.isMeeting) "Join" else "Open" },
         titleColor = if (over) p.inkSoft else p.ink,
@@ -427,12 +446,12 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: String) 
                 .fillMaxWidth()
                 .heightIn(min = Space.row)
                 .semantics {
-                    role = Role.Checkbox
                     toggleableState = ToggleableState(done)
                 }
                 .pressable(
                     PressStyle.Overlay,
                     onLongPress = { vm.openSheet(Sheet.RitualMenu(ritual.id)) },
+                    role = Role.Checkbox,
                 ) {
                     if (!done) haptics.commit()
                     vm.toggleRitual(ritual.id)
@@ -440,13 +459,27 @@ private fun Rituals(vm: LightOsViewModel, rituals: List<Ritual>, today: String) 
                 .padding(horizontal = Space.gutterTool, vertical = Space.s8),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The ring fills when the ritual is done.
+            // The ring fills and gains a check when the ritual is done. A dot would read as a choice.
             Box(
                 Modifier
-                    .size(20.dp)
-                    .border(1.5.dp, if (done) p.ink else p.inkFaint, Shapes.pill)
-                    .padding(4.dp)
-                    .background(if (done) p.ink else p.ink.copy(alpha = 0f), Shapes.pill),
+                    .size(24.dp)
+                    .drawBehind {
+                        val line = 1.5.dp.toPx()
+                        if (done) {
+                            drawCircle(p.ink)
+                            val check = Path().apply {
+                                moveTo(size.width * 0.29f, size.height * 0.52f)
+                                lineTo(size.width * 0.44f, size.height * 0.67f)
+                                lineTo(size.width * 0.72f, size.height * 0.36f)
+                            }
+                            drawPath(
+                                check, if (p.isLight) p.raised else Color.Black,
+                                style = Stroke(line * 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                            )
+                        } else {
+                            drawCircle(p.inkFaint, radius = (size.minDimension - line) / 2f, style = Stroke(line))
+                        }
+                    },
             )
             Spacer(Modifier.size(Space.s16))
             LText(ritual.title, Light.type.item, color = if (done) p.inkSoft else p.ink, maxLines = 2)

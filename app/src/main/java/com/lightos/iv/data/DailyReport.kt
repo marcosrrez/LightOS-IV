@@ -54,7 +54,9 @@ object DailyReport {
             total == 0 -> null
             done == total -> if (total == 1) "your ritual is done" else "all your rituals are done"
             total == 1 -> "your ritual is still to do"
-            else -> "$done of $total rituals ${if (done == 1) "is" else "are"} done"
+            done == 0 -> "your rituals are still to do"
+            total - done == 1 -> "one ritual is left"
+            else -> "${total - done} rituals are left"
         }
         return listOfNotNull(schedule, rituals)
             .takeIf { it.isNotEmpty() }

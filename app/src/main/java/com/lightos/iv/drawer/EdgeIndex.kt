@@ -37,7 +37,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -143,7 +146,8 @@ fun rememberIndexState(): IndexState {
 /**
  * Touch the edge of home or the drawer and everything else recedes; the names under each
  * letter appear beside the thumb. Letting go keeps them there and never launches anything.
- * [restAlpha] is how visible the rail is untouched: 0 on home, 1 in the drawer.
+ * A screen reader can't scrub, so to it this is a button for every app, while there's
+ * [onOpenAll]. [restAlpha] is how visible the rail is untouched: 0 on home, 1 in the drawer.
  */
 @Composable
 fun EdgeIndex(
@@ -152,6 +156,7 @@ fun EdgeIndex(
     entries: AppIndex,
     onLeft: Boolean,
     restAlpha: () -> Float,
+    onOpenAll: (() -> Unit)?,
     onLetter: (Char) -> Unit,
 ) {
     BackHandler(enabled = index.open) { index.dismiss() }
@@ -168,6 +173,7 @@ fun EdgeIndex(
             topPx = with(LocalDensity.current) { railTop.toPx() },
             onLeft = onLeft,
             restAlpha = restAlpha,
+            onOpenAll = onOpenAll,
             onLetter = onLetter,
             modifier = Modifier
                 .align(if (onLeft) Alignment.TopStart else Alignment.TopEnd)
@@ -234,6 +240,7 @@ private fun Rail(
     topPx: Float,
     onLeft: Boolean,
     restAlpha: () -> Float,
+    onOpenAll: (() -> Unit)?,
     onLetter: (Char) -> Unit,
     modifier: Modifier,
 ) {
@@ -251,7 +258,14 @@ private fun Rail(
 
     Box(
         modifier
-            .semantics { contentDescription = "App index" }
+            .then(
+                if (onOpenAll == null) Modifier
+                else Modifier.semantics {
+                    contentDescription = "All apps"
+                    role = Role.Button
+                    onClick { onOpenAll(); true }
+                }
+            )
             .pointerInput(letters, topPx) {
                 awaitEachGesture {
                     val down = awaitFirstDown()

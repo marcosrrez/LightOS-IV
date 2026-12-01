@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.lightos.iv.LightOsViewModel
@@ -48,6 +55,7 @@ import com.lightos.iv.design.PrimaryAction
 import com.lightos.iv.design.SectionLabel
 import com.lightos.iv.design.Shapes
 import com.lightos.iv.design.SheetHost
+import com.lightos.iv.design.SheetScroll
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.Surface
 import com.lightos.iv.design.TextAction
@@ -62,9 +70,9 @@ fun SheetLayer(vm: LightOsViewModel) {
     // A sheet left behind when LightOS was hidden is gone on return, not seen closing.
     key(resets) { SheetHost(item = sheet, onDismiss = vm::closeSheet) { s ->
         when (s) {
-            Sheet.HomeMenu -> HomeMenu(vm)
-            Sheet.HomeCustomize -> HomeCustomizeSheet(vm)
-            is Sheet.Word -> WordMenu(vm, s.index)
+            Sheet.HomeMenu -> SheetScroll { HomeMenu(vm) }
+            Sheet.HomeCustomize -> SheetScroll { HomeCustomizeSheet(vm) }
+            is Sheet.Word -> SheetScroll { WordMenu(vm, s.index) }
             is Sheet.PickSlot -> PickSlot(vm, s.index)
             is Sheet.RitualMenu -> {
                 // Kept, so the title doesn't change while the sheet closes after a removal.
@@ -95,7 +103,7 @@ fun SheetLayer(vm: LightOsViewModel) {
 @Composable
 fun SheetTitle(text: String, detail: String? = null) {
     Column(Modifier.padding(horizontal = Space.gutterTool).padding(bottom = Space.s8)) {
-        LText(text, Light.type.title, maxLines = 1)
+        LText(text, Light.type.title, maxLines = 1, modifier = Modifier.semantics { heading() })
         if (detail != null) LText(detail, Light.type.caption, color = Light.palette.inkSoft)
     }
 }
@@ -156,6 +164,7 @@ fun HomeLayoutControls(vm: LightOsViewModel, layout: HomeLayoutConfig) {
         "Time",
         detail = "Tap it for your alarms",
         trailing = if (layout.showClock) "Shown" else "Hidden",
+        checked = layout.showClock,
         titleColor = if (layout.showClock) p.ink else p.inkSoft,
         onClick = { vm.setShowClock(!layout.showClock) },
     )
@@ -163,6 +172,7 @@ fun HomeLayoutControls(vm: LightOsViewModel, layout: HomeLayoutConfig) {
         "Date",
         detail = "Tap it for Today",
         trailing = if (layout.showDate) "Shown" else "Hidden",
+        checked = layout.showDate,
         titleColor = if (layout.showDate) p.ink else p.inkSoft,
         onClick = { vm.setShowDate(!layout.showDate) },
     )
@@ -170,6 +180,7 @@ fun HomeLayoutControls(vm: LightOsViewModel, layout: HomeLayoutConfig) {
         "Focus countdown",
         detail = "Minutes left, only while a timer runs",
         trailing = if (layout.showFocus) "Shown" else "Hidden",
+        checked = layout.showFocus,
         titleColor = if (layout.showFocus) p.ink else p.inkSoft,
         onClick = { vm.setShowFocus(!layout.showFocus) },
     )
@@ -177,6 +188,7 @@ fun HomeLayoutControls(vm: LightOsViewModel, layout: HomeLayoutConfig) {
         "Search or ask",
         detail = "When hidden, tapping the bottom still opens it",
         trailing = if (layout.showSearch) "Shown" else "Hidden",
+        checked = layout.showSearch,
         titleColor = if (layout.showSearch) p.ink else p.inkSoft,
         onClick = { vm.setShowSearch(!layout.showSearch) },
     )
@@ -200,9 +212,11 @@ fun <T> OptionPillRow(
             Box(
                 Modifier
                     .weight(1f)
+                    .heightIn(min = Space.action)
+                    .semantics { this.selected = isSelected }
                     .border(if (isSelected) 2.dp else 1.dp, if (isSelected) p.ink else p.rule, Shapes.pill)
                     .background(if (isSelected) p.ink.copy(alpha = 0.12f) else p.ground.copy(alpha = 0f), Shapes.pill)
-                    .pressable { onSelect(value) }
+                    .pressable(role = Role.RadioButton) { onSelect(value) }
                     .padding(vertical = Space.s12),
                 contentAlignment = Alignment.Center,
             ) {
@@ -221,15 +235,24 @@ fun <T> OptionPillRow(
 @Composable
 fun SurfacePicker(current: Surface, onPick: (Surface) -> Unit) {
     val p = Light.palette
+    val density = LocalDensity.current
+    // At large text sizes five names can't share the width, so they scroll sideways instead.
+    val large = density.fontScale > 1.3f
+    val sample = with(density) { 12.5.dp.toSp() }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Space.gutterTool, vertical = Space.s8),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        Modifier
+            .fillMaxWidth()
+            .then(if (large) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+            .padding(horizontal = Space.gutterTool, vertical = Space.s8),
+        horizontalArrangement = if (large) Arrangement.spacedBy(Space.s24) else Arrangement.SpaceBetween,
     ) {
         Surface.entries.forEach { s ->
             val sp = paletteFor(s)
             val selected = s == current
             Column(
-                Modifier.pressable { onPick(s) },
+                Modifier
+                    .semantics { this.selected = selected }
+                    .pressable(role = Role.RadioButton) { onPick(s) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -244,7 +267,11 @@ fun SurfacePicker(current: Surface, onPick: (Surface) -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     // Not LText: the current surface's shadow doesn't belong on another's swatch.
-                    BasicText("Aa", style = Light.type.caption.merge(TextStyle(color = sp.ink)))
+                    BasicText(
+                        "Aa",
+                        style = Light.type.caption.merge(TextStyle(color = sp.ink, fontSize = sample)),
+                        modifier = Modifier.clearAndSetSemantics { },
+                    )
                 }
                 LText(
                     s.label, Light.type.caption,
@@ -263,7 +290,14 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
     var renaming by remember(index) { mutableStateOf(false) }
     var name by remember(index) { mutableStateOf(slot.label) }
 
-    SheetTitle(slot.label, if (slot is HomeSlot.Tool) "LightOS tool" else null)
+    val apps by vm.apps.collectAsState()
+    // A word can be called anything, so say what it opens.
+    val opens = when (slot) {
+        is HomeSlot.Tool -> "LightOS tool"
+        is HomeSlot.App -> apps.firstOrNull { it.packageName == slot.packageName && (slot.className == null || it.className == slot.className) }
+            ?.name?.takeIf { it != slot.label }?.let { "Opens $it" }
+    }
+    SheetTitle(slot.label, opens)
     if (renaming) {
         val fr = remember { FocusRequester() }
         LaunchedEffect(Unit) { fr.requestFocus() }
@@ -279,7 +313,7 @@ private fun WordMenu(vm: LightOsViewModel, index: Int) {
             }
         }
     } else {
-        LRow("Change", onClick = { vm.openSheet(Sheet.PickSlot(index)) })
+        LRow("Change app", onClick = { vm.openSheet(Sheet.PickSlot(index)) })
         LRow("Rename", onClick = { renaming = true })
         if (index > 0) LRow("Move up", onClick = { vm.moveSlot(index, -1); vm.openSheet(Sheet.Word(index - 1)) })
         if (index < slots.lastIndex) LRow("Move down", onClick = { vm.moveSlot(index, 1); vm.openSheet(Sheet.Word(index + 1)) })
@@ -296,22 +330,24 @@ private fun PickSlot(vm: LightOsViewModel, index: Int?) {
     }
     val ranked = remember(apps, query) { AppSearch.rank(query, apps) }
 
-    SheetTitle(if (index == null) "Add a word" else "Change word")
+    SheetTitle(if (index == null) "Add a word" else "Choose an app")
     Column(Modifier.fillMaxHeight(0.8f)) {
         Box(Modifier.padding(horizontal = Space.gutterTool)) {
             Field(value = query, onValueChange = { query = it }, placeholder = "Search apps and tools", style = Light.type.body)
         }
         LazyColumn(Modifier.weight(1f)) {
-            items(tools.size) { i ->
-                val tool = tools[i]
-                LRow(tool.listName, detail = "LightOS tool", onClick = {
-                    vm.putSlot(index, HomeSlot.Tool(tool)); vm.closeSheet()
-                })
-            }
             items(ranked.size, key = { ranked[it].key }) { i ->
                 val app = ranked[i]
                 LRow(app.name, onClick = {
                     vm.putSlot(index, HomeSlot.App(app.name, app.packageName, app.className)); vm.closeSheet()
+                })
+            }
+            // Your apps come first.
+            if (tools.isNotEmpty()) item { SectionLabel("LightOS tools") }
+            items(tools.size) { i ->
+                val tool = tools[i]
+                LRow(tool.listName, onClick = {
+                    vm.putSlot(index, HomeSlot.Tool(tool)); vm.closeSheet()
                 })
             }
         }

@@ -29,7 +29,9 @@ class DailyReportTest {
     @Test fun summarySaysOnlyWhatIsKnown() {
         assertNull(DailyReport.summary(null, 0, 0))
         assertEquals("Nothing is on your schedule today.", DailyReport.summary(0, 0, 0))
-        assertEquals("1 of 3 rituals is done.", DailyReport.summary(null, 1, 3))
+        assertEquals("2 rituals are left.", DailyReport.summary(null, 1, 3))
+        assertEquals("One ritual is left.", DailyReport.summary(null, 2, 3))
+        assertEquals("Your rituals are still to do.", DailyReport.summary(null, 0, 3))
         assertEquals(
             "2 things are on your schedule today, and all your rituals are done.",
             DailyReport.summary(2, 3, 3),

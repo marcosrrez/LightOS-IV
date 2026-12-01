@@ -31,7 +31,6 @@ import com.lightos.iv.BuildConfig
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.Sheet
 import com.lightos.iv.data.AgentConfig
-import com.lightos.iv.data.HomeSlot
 import com.lightos.iv.data.MAX_HOME_WORDS
 import com.lightos.iv.data.NotesProblem
 import com.lightos.iv.design.Field
@@ -42,8 +41,8 @@ import com.lightos.iv.design.PrimaryAction
 import com.lightos.iv.design.SectionLabel
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.ToolFrame
-import com.lightos.iv.home.HomeLayoutControls
 import com.lightos.iv.home.SurfacePicker
+import com.lightos.iv.home.visibleElementsSummary
 import java.time.LocalDate
 
 @Composable
@@ -57,6 +56,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
     val autoReport by vm.autoReport.collectAsState()
     val cfg by vm.agentConfig.collectAsState()
 
+    var editing by remember { mutableStateOf(false) }
     var baseUrl by remember(cfg) { mutableStateOf(cfg.baseUrl) }
     var model by remember(cfg) { mutableStateOf(cfg.model) }
     var apiKey by remember(cfg) { mutableStateOf(cfg.apiKey) }
@@ -77,24 +77,26 @@ fun SettingsScreen(vm: LightOsViewModel) {
             SectionLabel("Surface")
             SurfacePicker(current = surface, onPick = vm::setSurface)
 
-            HomeLayoutControls(vm = vm, layout = layout)
-
-            SectionLabel("Home words")
-            slots.forEachIndexed { i, slot ->
+            SectionLabel("Home")
+            LRow(
+                "Layout",
+                detail = "${layout.align.label} · ${layout.placement.label} · ${visibleElementsSummary(layout)}",
+                onClick = { vm.openSheet(Sheet.HomeCustomize) },
+            )
+            if (slots.size < MAX_HOME_WORDS) {
                 LRow(
-                    slot.label,
-                    detail = if (slot is HomeSlot.Tool) "LightOS tool" else null,
-                    trailing = "Edit",
-                    onClick = { vm.openSheet(Sheet.Word(i)) },
+                    "Add a word",
+                    detail = "To change or remove a word, long-press it on your home screen",
+                    onClick = { vm.openSheet(Sheet.PickSlot(null)) },
                 )
             }
-            if (slots.size < MAX_HOME_WORDS) LRow("Add a word", titleColor = p.inkSoft, onClick = { vm.openSheet(Sheet.PickSlot(null)) })
 
             SectionLabel("Daily report")
             LRow(
-                "Open by itself",
-                detail = "Today opens once each morning and once each evening",
+                "Open Today automatically",
+                detail = "Once each morning and once each evening",
                 trailing = if (autoReport) "On" else "Off",
+                checked = autoReport,
                 titleColor = if (autoReport) p.ink else p.inkSoft,
                 onClick = { vm.setAutoReport(!autoReport) },
             )
@@ -119,16 +121,28 @@ fun SettingsScreen(vm: LightOsViewModel) {
             )
 
             SectionLabel("Assistant")
-            Column(Modifier.padding(horizontal = Space.gutterTool), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
-                LText(
-                    "Any OpenAI-compatible provider. Requests you send to the assistant, with the context it needs (time, battery, your next event), go to this address.",
-                    t.caption, color = p.inkSoft,
-                )
-                Field(baseUrl, { baseUrl = it }, "Provider address", capitalization = KeyboardCapitalization.None)
-                Field(model, { model = it }, "Model", capitalization = KeyboardCapitalization.None)
-                Field(apiKey, { apiKey = it }, "API key (blank for a local server)", secret = true, capitalization = KeyboardCapitalization.None)
-                Row(Modifier.fillMaxWidth().padding(top = Space.s8), horizontalArrangement = Arrangement.End) {
-                    PrimaryAction("Save") { vm.setAgentConfig(AgentConfig(baseUrl.trim(), model.trim(), apiKey.trim())) }
+            LRow(
+                "Assistant",
+                detail = if (cfg.isReady) "Uses ${cfg.model}" else "Optional. Search works without it.",
+                trailing = if (editing) "Close" else if (cfg.isReady) "Edit" else "Set up",
+                trailingColor = p.ink,
+                onClick = { editing = !editing },
+            )
+            if (editing) {
+                Column(Modifier.padding(horizontal = Space.gutterTool), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
+                    LText(
+                        "Works with any OpenAI-compatible service. What you ask is sent there, along with basic phone details and your next event. If your request needs them, so are your app list, today's schedule or recent notes.",
+                        t.caption, color = p.inkSoft,
+                    )
+                    Field(baseUrl, { baseUrl = it }, "https://", label = "Service address", capitalization = KeyboardCapitalization.None)
+                    Field(model, { model = it }, "Model name", label = "Model", capitalization = KeyboardCapitalization.None)
+                    Field(apiKey, { apiKey = it }, "Not needed on this phone", label = "API key", secret = true, capitalization = KeyboardCapitalization.None)
+                    Row(Modifier.fillMaxWidth().padding(top = Space.s8), horizontalArrangement = Arrangement.End) {
+                        PrimaryAction("Save assistant") {
+                            vm.setAgentConfig(AgentConfig(baseUrl.trim(), model.trim(), apiKey.trim()))
+                            editing = false
+                        }
+                    }
                 }
             }
 
@@ -158,6 +172,8 @@ private fun PermissionRow(title: String, detail: String, permission: String, gra
         title,
         detail = detail,
         trailing = if (granted) "Allowed" else "Allow",
+        // Something to tap is in ink; something already settled isn't.
+        trailingColor = if (granted) Light.palette.inkSoft else Light.palette.ink,
         onClick = if (granted) null else ({ onAsk(permission) }),
     )
 }

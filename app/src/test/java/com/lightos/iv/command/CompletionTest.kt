@@ -30,7 +30,6 @@ class CompletionTest {
     @Test fun everyStarterWorks() {
         val best = STARTERS.map { Resolver.resolve(it.fill + it.example, emptyList(), false).first() }
         assertTrue(best[0] is Suggestion.StartFocus)
-        assertTrue(best[1] is Suggestion.SaveNote)
-        assertEquals("21", (best[2] as Suggestion.Calculate).result)
+        assertEquals("21", (best[1] as Suggestion.Calculate).result)
     }
 }

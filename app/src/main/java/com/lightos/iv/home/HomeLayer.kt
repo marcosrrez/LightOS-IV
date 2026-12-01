@@ -221,6 +221,7 @@ fun HomeLayer(
         entries = entries,
         onLeft = railOnLeft,
         restAlpha = { drawer.progress },
+        onOpenAll = { drawer.settleTo(1f) }.takeIf { drawer.goal == 0f },
         onLetter = { letter ->
             // In the drawer, the list waits at the same letter behind the matches.
             if (drawer.goal == 1f) items.headerAt[letter]?.let { row -> scope.launch { list.scrollToItem(row) } }
@@ -297,7 +298,12 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
                         )
                     }
                     if (words.isEmpty()) {
-                        LText("Long-press here to choose your words.", t.body, color = p.inkFaint)
+                        LText(
+                            "Choose your first word", t.title,
+                            modifier = Modifier
+                                .pressable(origin = origin) { vm.openSheet(Sheet.PickSlot(null)) }
+                                .padding(vertical = Space.s12),
+                        )
                     }
                     Spacer(Modifier.weight(layout.placement.bottomWeight))
                 }
@@ -309,6 +315,13 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = Space.row)
+                // Named even when its label is hidden. Long-press isn't the only way to these.
+                .semantics {
+                    contentDescription = "Search or ask"
+                    customActions = listOf(
+                        CustomAccessibilityAction("Home options") { vm.openSheet(Sheet.HomeMenu); true },
+                    )
+                }
                 .pressable(origin = origin) {
                     pages.openWord = null
                     vm.openCommand()
