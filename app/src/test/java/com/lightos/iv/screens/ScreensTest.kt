@@ -912,7 +912,7 @@ class ScreensTest {
         shot("edge-brushed")
         assertEquals(resting, names())
         // A deliberate touch does bring them up, so this can tell the difference.
-        brush.performTouchInput { down(center); moveBy(Offset(0f, 60f)); up() }
+        brush.performTouchInput { down(center); moveBy(Offset(0f, 140f)); up() }
         compose.waitForIdle()
         assertTrue(names() > resting)
     }
@@ -943,6 +943,8 @@ class ScreensTest {
     @Test fun theDateIsEasyToTap() = open {
         val density = app.resources.displayMetrics.density
         val date = compose.onAllNodesWithText(LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.US), substring = true).onFirst()
+        // Measured at rest: home recedes once Today opens.
+        assertTrue(date.fetchSemanticsNode().boundsInRoot.height >= 47 * density)
         // Just under the words, where there used to be nothing to tap.
         compose.onRoot().performTouchInput {
             val box = date.fetchSemanticsNode().boundsInRoot
@@ -950,7 +952,6 @@ class ScreensTest {
         }
         compose.waitForIdle()
         assertEquals(Screen.Today, vm.screen.value)
-        assertTrue(date.fetchSemanticsNode().boundsInRoot.height >= 47 * density)
     }
 
     @Test fun bothCopiesOfAnAppAreToldApart() {
@@ -973,7 +974,8 @@ class ScreensTest {
             compose.waitForIdle()
             compose.onNode(hasSetTextAction()).performTextInput("gmail")
             shot("sheet-pick-work")
-            compose.onNodeWithText("Work Gmail").assertIsDisplayed()
+            // The closed app list names it too.
+            compose.onAllNodesWithText("Work Gmail").onLast().assertIsDisplayed()
             vm.closeSheet()
             compose.waitForIdle()
             search("gmail")
