@@ -6,7 +6,9 @@ in the same frame, and an assistant that can act through real Android tools when
 to.
 
 It rests until touched, does what you picked up the phone for, then gets out of the way.
-Nothing on it counts, scores or tries to bring you back.
+Nothing on it counts, scores or tries to bring you back. Where Gemini helps you do more on
+your phone, LightOS helps you need it less: it shows who's waiting on you and lets you answer
+them without opening the apps built to keep you there.
 
 Design rules live in [`DESIGN.md`](DESIGN.md), which is the source of truth for how
 everything looks, moves and reads. This README covers what the app does and how it's
@@ -25,6 +27,7 @@ built.
   shortcuts (favorite contacts in Phone, "New message"), or what a LightOS tool can do.
 - **Swipe up** for the next page, then the app list. **Touch the side edge** for a
   letter index beside your thumb, on home or in the list.
+- **Who's waiting** (off by default): "Ana wrote" under the date, names only, never a count.
 - **Pause first** (off by default, per app): "Open Maps?" with **Not now** and **Open**.
   No timer, no reason asked, no record kept.
 
@@ -40,6 +43,8 @@ Everything below is resolved **on the phone, on every keystroke**, with no netwo
 - directions and nearby places
 - searches inside apps that accept them
 - notes (`note …`) and focus timers (`focus 25`, "set a timer for 10 minutes")
+- replies to someone waiting: `tell ana on my way` becomes **Reply to Ana**, sent through
+  the app she wrote in once you confirm it
 
 **Online answers happen only on a tap or Enter**, and only the subject is sent:
 
@@ -64,17 +69,28 @@ steps.
   OpenAI, OpenRouter, Groq and so on, over HTTPS. Plain `http://` is allowed only for a
   server running on the phone itself (`localhost`, `127.0.0.1`, or `10.0.2.2` in the
   emulator).
-- **17 tools** (`agent/tools/`): list, search and open apps; customize home; focus timer;
-  take and list notes; today's calendar; open the dialer; call; text; directions; web search;
-  torch; device status; change surface; read aloud.
-- **Calls and texts always ask first**, in a sheet that shows the exact number and message.
+- **23 tools** (`agent/tools/`): list, search and open apps; customize home; focus timer;
+  take and list notes; today's calendar; open the dialer; call; text; directions; web results;
+  torch; device status; change surface; read aloud; **find a contact; read what's waiting;
+  reply through the app it came from; control what's playing; Wikipedia; the weather.**
+- **Calls, texts and replies always ask first**, in a sheet that shows the exact message and
+  who it goes to: "Call Ana López?" when the number is one of your contacts.
   The app asks, not the model. **Stop** halts the agent mid-turn, and anything cut off part way is
   reported as possibly not done.
 
+### Waiting for you
+
+With notification access (Settings → Today → Messages), Today shows **Waiting for you**: each
+person who wrote, by name, with their last words, the app and when. **Reply** answers in
+place through the app's own notification, as Android's inline reply does, so you never see
+the chat list. Apps are named once ("Also from Bank and Uber"), never counted. Anything
+ongoing, like music, calls, navigation and downloads, is left out. Notifications are read on
+the phone, kept only in memory, and never dismissed or marked read (`inbox/`).
+
 ### Today, Notes, Focus
 
-- **Today** is the daily report: a greeting, one true sentence about the day, today's
-  calendar, your rituals and your latest note. It can open by itself once each morning and
+- **Today** is the daily report: a greeting, one true sentence about the day, who's waiting
+  for you, today's calendar, your rituals and your latest note. It can open by itself once each morning and
   evening (off until you turn it on).
 - **Rituals** are small habits of your own, up to seven, each tied to something you already
   do ("After I pour my coffee"). A week of dots, no streaks or percentages.
@@ -97,7 +113,9 @@ for the interface and Newsreader for reading, both bundled in the APK.
   (`data/SecretStore.kt`). **Turn off assistant** removes the key.
 - Saved data that can't be read is set aside, never overwritten, and one damaged item never
   costs the rest (`data/SafeStore.kt`).
-- Today's calendar is read when Today opens and kept only in memory.
+- Today's calendar is read when Today opens and kept only in memory. So are notifications,
+  which are read only once you allow it, and contacts, which are read only when you ask the
+  assistant to reach someone or a call or text is being confirmed.
 - Network: HTTPS only, except a model server on the phone
   (`res/xml/network_security_config.xml`).
 
@@ -115,10 +133,12 @@ app/src/main/java/com/lightos/iv/
   agent/                  ClaudeAgent (Anthropic SDK), Agent + LlmClient (OpenAI-compatible),
                           system prompt, tool interface, and tools/ (the 17 tools)
   answers/                Wikipedia, Open-Meteo and Brave Search
+  inbox/                  the notification listener, what's waiting (in memory only),
+                          replies through apps' own notifications, and media controls
   command/                the on-device search: Resolver, app index and search,
-                          completion, math, conversions, destinations, the command panel
+                          completion, math, conversions, destinations, replies, the command panel
   data/                   settings, notes, rituals, apps, calendar, device state,
-                          the daily report, SafeStore and SecretStore
+                          contacts, the daily report, SafeStore and SecretStore
   design/                 DESIGN.md in code: palette, type, motion, layers, components
   drawer/                 the app list and the edge index
   home/                   home pages, words, search placement, sheets
@@ -172,11 +192,11 @@ means the screen could be drawn.
 
 ## Status and caveats
 
-Version 10.24. This is a personal project that's used daily, but it hasn't been audited.
+Version 10.27. This is a personal project that's used daily, but it hasn't been audited.
 Don't hand it to other people as a finished product.
 
-- **No contacts lookup.** The assistant can call or text a number, but can't yet turn "Mom"
-  into one.
+- **Replies depend on the app.** Most messaging apps take a reply from their notification;
+  a few don't offer one, and then LightOS opens the conversation instead.
 - **No voice input** of its own; the keyboard's microphone works.
 - **Replies aren't streamed.** The assistant answers when its turn is done.
 - **Local models** have to run on the phone itself. A server elsewhere on your network needs

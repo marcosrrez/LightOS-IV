@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,7 +73,8 @@ internal fun WaitingSection(vm: LightOsViewModel, arrivals: Int) {
             modifier = Modifier.padding(horizontal = Space.gutterTool, vertical = Space.s8),
         )
     }
-    people.take(MOST_SHOWN).forEach { WaitingRow(vm, it) }
+    // Keyed, so a reply being written stays with its person when the list changes.
+    people.take(MOST_SHOWN).forEach { w -> key(w.key) { WaitingRow(vm, w) } }
 
     val apps = inbox.apps
     val also = InboxSort.alsoFrom(apps.map { it.app }) ?: return

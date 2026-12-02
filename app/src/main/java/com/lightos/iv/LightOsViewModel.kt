@@ -305,7 +305,9 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     val replyDrafts = mutableMapOf<String, String>()
 
     fun openMessagesAccess() {
-        leaveTo(Inbox.settingsIntent(getApplication()), "Notification access couldn’t be opened.")
+        // Not every phone has the page for one app; then the list of them.
+        val opened = runCatching { start(Inbox.settingsIntent(getApplication())) }.isSuccess
+        if (!opened) leaveTo(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "Notification access couldn’t be opened.")
     }
 
     /** Opens the conversation in its app, or the app itself once the notification has gone. */
