@@ -30,6 +30,8 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -1272,19 +1274,24 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNodeWithText("How it looks at the bottom of home").performScrollTo().performClick()
         shot("sheet-search")
-        compose.onNodeWithText("Text").assertIsSelected()
-        compose.onNodeWithText("Icon").performClick()
+        option("Text").assertIsSelected()
+        option("Icon").performClick()
         compose.waitForIdle()
         assertEquals(SearchStyle.Icon, vm.homeLayout.value.searchStyle)
-        compose.onNodeWithText("Center").assertIsSelected()
+        option("Center").assertIsSelected()
         shot("sheet-search-icon")
-        compose.onNodeWithText("Right").performScrollTo().performClick()
+        option("Right").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(SearchSpot(x = 1f), vm.homeLayout.value.searchSpot)
-        compose.onNodeWithText("Hidden").performScrollTo().performClick()
+        option("Hidden").performScrollTo().performClick()
         shot("sheet-search-hidden")
         assertEquals(false, vm.homeLayout.value.showSearch)
     }
+
+    private fun option(label: String) = compose.onNode(
+        hasText(label, substring = false) and
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
+    )
 
     @Test fun theSearchIconMovesOnlyOnceHeld() = open {
         vm.setSearchStyle(SearchStyle.Icon)
