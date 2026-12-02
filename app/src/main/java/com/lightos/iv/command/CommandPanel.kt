@@ -151,9 +151,11 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
     val talking = events.isNotEmpty() || thinking
     val heard = remember { events.size }
     // Once looked up, the lookup itself isn't offered again: what's left is to look further.
-    val suggestions = remember(input, apps, names, home, weatherPlace, searchKey, cfg, answer != null) {
+    val inbox by vm.inbox.collectAsState()
+    val suggestions = remember(input, apps, names, home, weatherPlace, searchKey, cfg, answer != null, inbox.waiting) {
         val all = Resolver.resolve(
             input, apps, cfg.isReady, names, home = home, weatherPlace = weatherPlace, webResults = searchKey != null,
+            waiting = inbox.waiting,
         )
         // One row for Enter, and one quieter way out: the network's next choice.
         val shown = if (answer == null) all else all.filter { it is Suggestion.Ask || it is Suggestion.SearchWeb }

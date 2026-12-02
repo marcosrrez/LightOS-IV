@@ -63,6 +63,9 @@ import com.lightos.iv.data.Ritual
 import com.lightos.iv.data.ToolId
 import com.lightos.iv.data.WORDS_PER_PAGE
 import com.lightos.iv.design.Surface
+import com.lightos.iv.inbox.Inbox
+import com.lightos.iv.inbox.InboxState
+import com.lightos.iv.inbox.Waiting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -286,7 +289,70 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         onStart = ::start,
         onDone = { feel(Feel.Commit) },
         onWebResults = { webResultsFor(it) },
+        contacts = la.contactsRepo,
+        onLookUp = { lookup -> remembered("look:$lookup") { findAnswer(lookup) } },
+        weatherPlace = { settingsRepo.weatherPlace.value },
+        onReply = { key, text -> sendReply(key, text) },
     )
+
+    // ---- Waiting for you -----------------------------------------------------------------
+    /** Messages and notifications waiting on the phone. Only ever in memory. */
+    val inbox: StateFlow<InboxState> = Inbox.state
+
+    fun messagesAllowed(): Boolean = Inbox.allowed(getApplication())
+
+    /** Replies being written in Today, by conversation. Only in memory, like what they answer. */
+    val replyDrafts = mutableMapOf<String, String>()
+
+    fun openMessagesAccess() {
+        leaveTo(Inbox.settingsIntent(getApplication()), "Notification access couldn’t be opened.")
+    }
+
+    /** Opens the conversation in its app, or the app itself once the notification has gone. */
+    fun openWaiting(w: Waiting) {
+        val app = getApplication<Application>()
+        val opened = unlessPaused(w.packageName, { w.app }) {
+            Inbox.open(app, w.key) || runCatching {
+                val intent = appRepo.launchIntentFor(w.packageName) ?: return@runCatching false
+                app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            }.getOrDefault(false)
+        }
+        if (!opened && _pause.value == null) warn("${w.app} couldn’t be opened.")
+    }
+
+    /**
+     * Sends a reply the owner wrote in Today. Their own words, typed and sent with a tap, so
+     * there's nothing to confirm. True when the app took it.
+     */
+    fun replyInPlace(w: Waiting, text: String): Boolean {
+        val clean = text.trim()
+        if (clean.isEmpty()) return false
+        val sent = sendReply(w.key, clean)
+        if (sent) whisper("Sent to ${w.replyTo}")
+        else warn("${w.app} didn’t take the reply. Open the conversation to answer.")
+        return sent
+    }
+
+    /** A reply worked out from what was typed in search: shown in full and asked about first. */
+    private fun replyFromSearch(s: Suggestion.Reply) {
+        viewModelScope.launch {
+            val w = Inbox.find(s.key)
+            if (w == null) {
+                warn("That conversation is no longer waiting. Nothing was sent.")
+                return@launch
+            }
+            val sure = confirm(ConfirmRequest("Reply to ${w.replyTo}?", "In ${w.app}\n\n${s.text}", "Send"))
+            if (!sure) return@launch
+            if (sendReply(w.key, s.text)) {
+                closeCommand()
+                whisper("Sent to ${w.replyTo}")
+            } else warn("${w.app} didn’t take the reply. Open the conversation to answer.")
+        }
+    }
+
+    private fun sendReply(key: String, text: String): Boolean =
+        Inbox.reply(getApplication(), key, text).also { if (it) feel(Feel.Commit) }
 
     init {
         viewModelScope.launch {
@@ -796,6 +862,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             Suggestion.ChooseWeatherPlace -> openSheet(Sheet.WeatherPlace(ask = true))
             is Suggestion.Ask -> if (s.assistantReady) ask(s.text) else webSearch(s.text)
             is Suggestion.SearchWeb -> webSearch(s.text)
+            is Suggestion.Reply -> replyFromSearch(s)
         }
     }
 

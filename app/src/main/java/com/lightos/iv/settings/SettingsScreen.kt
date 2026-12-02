@@ -103,6 +103,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
     val arrivals by vm.arrivals.collectAsState()
 
     val look = refresh + arrivals
+    val inbox by vm.inbox.collectAsState()
     @Composable
     fun Access(title: String, detail: String, permission: String) {
         val allowed = remember(look) { granted(permission) }
@@ -149,6 +150,16 @@ fun SettingsScreen(vm: LightOsViewModel) {
                 "Calendar access",
                 "Shows your events in Today. The assistant can use them if you set it up.",
                 Manifest.permission.READ_CALENDAR,
+            )
+            val messages = remember(look, inbox.listening) { vm.messagesAllowed() }
+            LRow(
+                "Messages",
+                detail = "Shows who wrote in Today, and lets you reply there or from search. " +
+                    "Notifications are read on this phone and never kept.",
+                trailing = if (messages) "Allowed" else "Allow",
+                trailingColor = if (messages) p.inkSoft else p.ink,
+                clickLabel = "open phone settings",
+                onClick = vm::openMessagesAccess,
             )
 
             Heading("Apps")
@@ -267,6 +278,13 @@ fun SettingsScreen(vm: LightOsViewModel) {
             }
             if (cfg.isReady || remember(look) { granted(Manifest.permission.SEND_SMS) }) {
                 Access("Text messages", "Only after you confirm each text", Manifest.permission.SEND_SMS)
+            }
+            if (cfg.isReady || remember(look) { granted(Manifest.permission.READ_CONTACTS) }) {
+                Access(
+                    "Contacts",
+                    "Lets the assistant find who you mean, and shows their name before a call or text",
+                    Manifest.permission.READ_CONTACTS,
+                )
             }
 
             Heading("Notes")

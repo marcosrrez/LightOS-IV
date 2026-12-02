@@ -2,6 +2,7 @@ package com.lightos.iv.command
 
 import com.lightos.iv.data.AppEntry
 import com.lightos.iv.data.ToolId
+import com.lightos.iv.inbox.Waiting
 
 /** Something the command line can do right now, without the network. */
 sealed interface Suggestion {
@@ -93,6 +94,12 @@ sealed interface Suggestion {
         override val detail get() = "“$text”"
     }
 
+    /** A reply to [to], who wrote in [app] and is waiting. Asked about before it's sent. */
+    data class Reply(val key: String, val to: String, val app: String, val text: String) : Suggestion {
+        override val title get() = "Reply to $to"
+        override val detail get() = "In $app: “$text”"
+    }
+
     data class Ask(val text: String, val assistantReady: Boolean) : Suggestion {
         override val reachesOut get() = true
         override val title get() = if (assistantReady) "Ask the assistant" else "Search the web"
@@ -121,12 +128,14 @@ object Resolver {
         home: AppSearch.HomeOrder = AppSearch.HomeOrder(),
         weatherPlace: String? = null,
         webResults: Boolean = false,
+        waiting: List<Waiting> = emptyList(),
     ): List<Suggestion> {
         val raw = input.trim()
         if (raw.isEmpty()) return emptyList()
         val out = mutableListOf<Suggestion>()
 
         NOTE.matchEntire(raw)?.let { out += Suggestion.SaveNote(it.groupValues[1].trim()) }
+        ReplyText.parse(raw, waiting)?.let { out += it }
 
         val focusMinutes = Destinations.focusMinutes(raw)
         if (focusMinutes != null && focusMinutes in 1..600) out += Suggestion.StartFocus(focusMinutes)

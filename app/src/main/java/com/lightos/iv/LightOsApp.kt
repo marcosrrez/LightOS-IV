@@ -4,6 +4,7 @@ import android.app.Application
 import com.lightos.iv.agent.tools.allTools
 import com.lightos.iv.data.AppRepository
 import com.lightos.iv.data.CalendarRepository
+import com.lightos.iv.data.ContactsRepository
 import com.lightos.iv.data.DeviceRepository
 import com.lightos.iv.data.FormDrafts
 import com.lightos.iv.data.Kept
@@ -25,6 +26,8 @@ class LightOsApp : Application() {
         private set
     lateinit var deviceRepo: DeviceRepository
         private set
+    lateinit var contactsRepo: ContactsRepository
+        private set
     lateinit var settingsRepo: SettingsRepository
         private set
     lateinit var focus: FocusController
@@ -43,6 +46,7 @@ class LightOsApp : Application() {
         appRepo = AppRepository(this).also { it.start() }
         calendarRepo = CalendarRepository(this)
         deviceRepo = DeviceRepository(this)
+        contactsRepo = ContactsRepository(this)
         focus = FocusController(this, settingsRepo)
         formDrafts = Kept(
             this, "lightos_form_drafts", FormDrafts.serializer(), FormDrafts(),

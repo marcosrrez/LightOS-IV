@@ -1,10 +1,13 @@
 package com.lightos.iv.agent
 
+import com.lightos.iv.answers.Answer
 import com.lightos.iv.answers.Link
+import com.lightos.iv.command.Lookup
 import android.content.Context
 import android.content.Intent
 import com.lightos.iv.data.AppRepository
 import com.lightos.iv.data.CalendarRepository
+import com.lightos.iv.data.ContactsRepository
 import com.lightos.iv.data.DeviceRepository
 import com.lightos.iv.data.HomeLayoutConfig
 import com.lightos.iv.data.NotesRepository
@@ -41,8 +44,19 @@ class ToolHost(
     private val onDone: () -> Unit,
     /** The owner's web results for a query, or null when they aren't set up. */
     private val onWebResults: suspend (String) -> List<Link>? = { null },
+    /** The phone's contacts. Null in tests that don't need them. */
+    val contacts: ContactsRepository? = null,
+    /** An article or forecast, or null when there's no sure one. Throws when offline. */
+    private val onLookUp: suspend (Lookup) -> Answer? = { null },
+    /** The place the owner chose for the weather, if any. */
+    private val weatherPlace: () -> String? = { null },
+    /** Sends a reply through the app's own notification; false when it can't. */
+    private val onReply: suspend (key: String, text: String) -> Boolean = { _, _ -> false },
 ) {
     suspend fun webResults(query: String): List<Link>? = onWebResults(query)
+    suspend fun lookUp(lookup: Lookup): Answer? = onLookUp(lookup)
+    fun weatherPlace(): String? = weatherPlace.invoke()
+    suspend fun reply(key: String, text: String): Boolean = onReply(key, text)
 
     /** False when the owner paused this app and is being asked first. Throws if nothing can open it. */
     fun start(intent: Intent): Boolean = onStart(intent)
@@ -76,6 +90,12 @@ interface Tool {
 
     /** Exactly what the owner is approving, never shortened. Null if it can't be used. */
     fun confirmation(args: JsonObject): Confirmation? = null
+
+    /** The same, when it needs the phone: a contact's name, or the conversation it answers. */
+    suspend fun confirmation(args: JsonObject, host: ToolHost): Confirmation? = confirmation(args)
+
+    /** Why the details can't be used, for the assistant to say or ask about. Null for the usual reason. */
+    suspend fun whyNot(args: JsonObject, host: ToolHost): String? = null
 
     suspend fun run(args: JsonObject, host: ToolHost): ToolResult
 }

@@ -21,4 +21,10 @@ fun allTools(): List<Tool> = listOf(
     SetSurfaceTool(),
     CustomizeHomeTool(),
     ReadAloudTool(),
+    FindContactTool(),
+    ReadMessagesTool(),
+    ReplyToMessageTool(),
+    ControlMediaTool(),
+    LookUpTool(),
+    GetWeatherTool(),
 )

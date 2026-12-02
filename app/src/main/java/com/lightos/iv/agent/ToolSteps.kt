@@ -13,8 +13,8 @@ class ToolSteps(private val tools: List<Tool>) {
         return try {
             if (tool.requiresConfirmation) {
                 // Nothing that needs a yes ever runs without one.
-                val question = tool.confirmation(args)
-                    ?: return ToolResult.err("Those details can't be used. Ask the owner for them.")
+                val question = tool.confirmation(args, host)
+                    ?: return ToolResult.err(tool.whyNot(args, host) ?: "Those details can't be used. Ask the owner for them.")
                 val approved = host.confirm(question)
                 currentCoroutineContext().ensureActive()
                 if (!approved) ToolResult.ok("User declined to run this action.")

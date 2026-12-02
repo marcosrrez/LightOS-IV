@@ -14,6 +14,8 @@ import com.lightos.iv.agent.ToolResult
 import com.lightos.iv.data.CalendarDay
 import com.lightos.iv.agent.int
 import com.lightos.iv.agent.str
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -154,6 +156,14 @@ class MakeDirectCallTool : Tool {
         return Confirmation("Call ${PhoneText.readable(number)}?", PhoneText.UNCHECKED, "Call")
     }
 
+    // With the contact's name when it's theirs: then there's nothing left to check.
+    override suspend fun confirmation(args: JsonObject, host: ToolHost): Confirmation? {
+        val plain = confirmation(args) ?: return null
+        val number = args.str("number")?.trim().orEmpty()
+        val name = contactName(host, number) ?: return plain
+        return Confirmation("Call $name?", PhoneText.readable(number), "Call")
+    }
+
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val number = args.str("number")?.trim().orEmpty()
         if (number.isBlank()) return ToolResult.err("number is required")
@@ -193,6 +203,14 @@ class SendSmsTool : Tool {
         return Confirmation("Send this text?", "To ${PhoneText.readable(number)}\n\n$body", "Send", PhoneText.UNCHECKED)
     }
 
+    override suspend fun confirmation(args: JsonObject, host: ToolHost): Confirmation? {
+        val plain = confirmation(args) ?: return null
+        val number = args.str("number")?.trim().orEmpty()
+        val body = args.str("body")?.trim().orEmpty()
+        val name = contactName(host, number) ?: return plain
+        return Confirmation("Send this text to $name?", "To $name · ${PhoneText.readable(number)}\n\n$body", "Send")
+    }
+
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val number = args.str("number")?.trim().orEmpty()
         val body = args.str("body")?.trim().orEmpty()
@@ -209,3 +227,13 @@ class SendSmsTool : Tool {
         } catch (e: Exception) { ToolResult.err("Could not send SMS: ${e.message}") }
     }
 }
+
+/** The contact's own name for [number], when LightOS may read contacts and it's one of theirs. */
+internal suspend fun contactName(host: ToolHost, number: String): String? =
+    withContext(Dispatchers.IO) { runCatching { host.contacts?.nameFor(number) }.getOrNull() }
+        ?.let(::plainName)
+
+/** A name without the invisible marks that can reorder what's shown around it. */
+internal fun plainName(name: String): String? =
+    name.filterNot { it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' || it == '\u200E' || it == '\u200F' }
+        .trim().takeIf { it.isNotEmpty() }

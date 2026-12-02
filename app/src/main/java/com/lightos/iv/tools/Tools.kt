@@ -375,6 +375,8 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                         )
                     }
 
+                    WaitingSection(vm, arrivals)
+
                     val list = events
                     if (list.isNullOrEmpty() || evening == null) SectionLabel("Schedule")
                     when {
