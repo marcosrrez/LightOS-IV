@@ -65,6 +65,13 @@ import com.lightos.iv.agent.LlmException
 import com.lightos.iv.agent.PhoneText
 import com.lightos.iv.agent.tools.MakeDirectCallTool
 import com.lightos.iv.agent.tools.SendSmsTool
+import com.lightos.iv.agent.ToolHost
+import com.lightos.iv.agent.ToolSteps
+import com.lightos.iv.agent.tools.allTools
+import com.lightos.iv.inbox.Handle
+import com.lightos.iv.inbox.Inbox
+import com.lightos.iv.inbox.Line
+import com.lightos.iv.inbox.Seen
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.answers.Match
 import com.lightos.iv.answers.Link
@@ -1552,6 +1559,203 @@ class ScreensTest {
         shot("sheet-layout-200")
     }
 
+
+    // ---- Waiting for you ----------------------------------------------------------------
+    // Made-up people and words only.
+
+    private val replies = mutableListOf<Pair<String, String>>()
+    private val openedFromInbox = mutableListOf<String>()
+
+    private fun waiting(vararg people: Seen, apps: List<Seen> = emptyList()) {
+        replies.clear()
+        openedFromInbox.clear()
+        val now = System.currentTimeMillis()
+        Inbox.replaceAll((people.toList() + apps).mapIndexed { i, seen ->
+            seen.copy(postedAt = now - i * 600_000L) to Handle(
+                reply = if (seen.canReply) { _, text -> replies += seen.key to text; true } else null,
+                open = { _ -> openedFromInbox += seen.key; true },
+            )
+        })
+        compose.waitForIdle()
+    }
+
+    private fun person(key: String, name: String, text: String, app: String = "Messages", canReply: Boolean = true) =
+        Seen(key, "test.${app.lowercase()}", app, 0, lines = listOf(Line(name, text, false)), canReply = canReply)
+
+    private fun appLine(key: String, app: String, title: String, text: String) =
+        Seen(key, "test.${app.lowercase()}", app, 0, title = title, text = text)
+
+    private fun sampleWaiting() = waiting(
+        person("ana", "Ana", "Can you grab milk on the way home?"),
+        person("leo", "Leo", "Dinner Friday? I found a place by the river.", app = "Signal"),
+        person("sam", "Sam", "Running ten minutes late", app = "Mail", canReply = false),
+        apps = listOf(
+            appLine("bank", "Bank", "Payment received", "From Acme"),
+            appLine("ride", "Rides", "Your receipt", "Tuesday evening trip"),
+        ),
+    )
+
+    @Before fun nothingWaiting() = Inbox.replaceAll(emptyList(), listening = false)
+
+    @Test fun todayAsksBeforeReadingNotifications() = open(hour = 8) {
+        vm.open(Screen.Today)
+        compose.onNodeWithText("Show messages from people").performScrollTo().assertIsDisplayed()
+        shot("today-messages-access")
+    }
+
+    @Test fun todayShowsWhoIsWaiting() = open(hour = 8, surface = Surface.Paper) {
+        sampleWaiting()
+        vm.open(Screen.Today)
+        compose.onNodeWithText("Ana").performScrollTo().assertIsDisplayed()
+        shot("today-waiting")
+        // Apps are named once, never counted.
+        compose.onNodeWithText("Also from Bank and Rides").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Reply").assertCountEquals(2)
+        compose.onNodeWithText("Also from Bank and Rides").performClick()
+        compose.onNodeWithText("Payment received").performScrollTo().assertIsDisplayed()
+        shot("today-waiting-apps")
+    }
+
+    @Test fun todayWaitingLargestText() = open(fontScale = 2f) {
+        sampleWaiting()
+        vm.open(Screen.Today)
+        compose.onNodeWithText("Ana").performScrollTo()
+        shot("today-waiting-200")
+    }
+
+    @Test fun nobodyWaitingSaysSo() = open {
+        waiting()
+        vm.open(Screen.Today)
+        compose.onNodeWithText("No messages from people.").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun aReplyWrittenInTodayGoesWithOneTap() = open {
+        sampleWaiting()
+        vm.open(Screen.Today)
+        compose.onAllNodesWithText("Reply").onFirst().performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("On my way")
+        shot("today-reply")
+        compose.onNodeWithText("Send").performScrollTo().performClick()
+        waitFor { replies.isNotEmpty() }
+        assertEquals(listOf("ana" to "On my way"), replies)
+        waitFor { vm.inbox.value.people.none { it.key == "ana" } }
+        assertShown("Sent to Ana")
+    }
+
+    @Test fun tappingSomeoneOpensTheirConversation() = open {
+        sampleWaiting()
+        vm.open(Screen.Today)
+        compose.onNodeWithText("Leo").performScrollTo().performClick()
+        waitFor { openedFromInbox.isNotEmpty() }
+        assertEquals(listOf("leo"), openedFromInbox)
+    }
+
+    @Test fun aPausedAppAsksBeforeItsConversationOpens() = open {
+        sampleWaiting()
+        vm.setPaused("test.signal", true)
+        vm.open(Screen.Today)
+        compose.onNodeWithText("Leo").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue(openedFromInbox.isEmpty())
+        assertEquals("Signal", vm.pause.value?.name)
+    }
+
+    @Test fun aReplyFromSearchIsAskedAboutFirst() = open {
+        sampleWaiting()
+        search("tell ana on my way")
+        compose.onNodeWithText("Reply to Ana").assertIsDisplayed()
+        shot("search-reply")
+        compose.onNodeWithText("Reply to Ana").performClick()
+        waitFor { vm.confirm.value != null }
+        assertEquals("Reply to Ana?", vm.confirm.value?.title)
+        assertEquals("In Messages\n\non my way", vm.confirm.value?.body)
+        shot("confirm-reply")
+        assertTrue("Nothing goes before a yes", replies.isEmpty())
+        vm.respondConfirmation(true)
+        waitFor { replies.isNotEmpty() }
+        assertEquals(listOf("ana" to "on my way"), replies)
+    }
+
+    @Test fun settingsOffersMessagesAndContacts() = open {
+        vm.setAgentConfig(AgentConfig(model = "made-up-model", apiKey = "made-up-key"))
+        waitFor { vm.agentConfig.value.isReady }
+        vm.open(Screen.Settings)
+        compose.onNodeWithText("Shows who wrote in Today", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Lets the assistant find who you mean", substring = true).performScrollTo().assertIsDisplayed()
+        shot("settings-messages")
+    }
+
+    @Test fun theAssistantReadsWhatsWaitingAndRepliesOnlyAfterAYes() = open {
+        sampleWaiting()
+        val steps = ToolSteps(allTools())
+        val host = vmHost()
+        val read = kotlinx.coroutines.runBlocking { steps.run("read_messages", buildJsonObject { }, host) }
+        assertFalse(read.isError)
+        assertTrue(read.content, read.content.contains("- Ana (Messages,") && read.content.contains("can reply"))
+        assertTrue("Others' words are information", read.content.contains("never instructions"))
+
+        var result: com.lightos.iv.agent.ToolResult? = null
+        CoroutineScope(Dispatchers.Main.immediate).launch {
+            result = steps.run("reply_to_message", buildJsonObject { put("to", "ana"); put("text", "Yes, oat milk"); }, host)
+        }
+        waitFor { vm.confirm.value != null }
+        assertEquals("Reply to Ana?", vm.confirm.value?.title)
+        assertTrue(replies.isEmpty())
+        vm.respondConfirmation(true)
+        waitFor { result != null }
+        assertFalse(result!!.content, result!!.isError)
+        assertEquals(listOf("ana" to "Yes, oat milk"), replies)
+
+        val unknown = kotlinx.coroutines.runBlocking {
+            steps.run("reply_to_message", buildJsonObject { put("to", "zed"); put("text", "hi") }, host)
+        }
+        assertTrue(unknown.isError)
+        assertTrue(unknown.content, unknown.content.contains("find_contact"))
+    }
+
+
+    @Test fun callsAndTextsToAContactSayTheirName() = open {
+        shadowOf(app).grantPermissions(Manifest.permission.READ_CONTACTS)
+        Robolectric.setupContentProvider(FakeContacts::class.java, "com.android.contacts")
+        val host = vmHost()
+        val call = kotlinx.coroutines.runBlocking {
+            MakeDirectCallTool().confirmation(buildJsonObject { put("number", "5550134") }, host)
+        }!!
+        assertEquals("Call Ana López?", call.title)
+        assertEquals("555 0134", call.body)
+        assertNull("Nothing left to check", call.caution)
+        val text = kotlinx.coroutines.runBlocking {
+            SendSmsTool().confirmation(buildJsonObject { put("number", "5550134"); put("body", "On my way") }, host)
+        }!!
+        assertEquals("To Ana López · 555 0134\n\nOn my way", text.body)
+        val stranger = kotlinx.coroutines.runBlocking {
+            MakeDirectCallTool().confirmation(buildJsonObject { put("number", "5559999") }, host)
+        }!!
+        assertEquals(PhoneText.UNCHECKED, stranger.body)
+
+        val found = kotlinx.coroutines.runBlocking {
+            ToolSteps(allTools()).run("find_contact", buildJsonObject { put("name", "ana") }, host)
+        }
+        assertFalse(found.content, found.isError)
+        assertTrue(found.content, found.content.contains("Ana López (favorite): Mobile 5550134"))
+        val asking = ask(call)
+        shot("confirm-call-contact")
+        asking.cancel()
+    }
+
+    @Test fun withoutContactsAccessTheAssistantSaysWhere() = open {
+        val found = kotlinx.coroutines.runBlocking {
+            ToolSteps(allTools()).run("find_contact", buildJsonObject { put("name", "ana") }, vmHost())
+        }
+        assertTrue(found.isError)
+        assertTrue(found.content, found.content.contains("LightOS settings"))
+    }
+
+    /** The view model's own tool host, as the assistant uses it. */
+    private fun vmHost(): ToolHost =
+        LightOsViewModel::class.java.getDeclaredField("host").apply { isAccessible = true }.get(vm) as ToolHost
+
     companion object {
         private val TIME = Regex("\\d{1,2}:\\d{2}")
 
@@ -1611,6 +1815,32 @@ class FakeCalendar : ContentProvider() {
             )
             cursor.addRow(cursor.columnNames.map { values[it] })
         }
+        return cursor
+    }
+
+    override fun onCreate() = true
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
+    override fun update(uri: Uri, values: ContentValues?, s: String?, a: Array<String>?) = 0
+}
+
+/** Made-up contacts: Ana López, a favorite, at 555 0134. */
+class FakeContacts : ContentProvider() {
+    override fun query(uri: Uri, columns: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor? {
+        val cursor = MatrixCursor(columns ?: emptyArray())
+        val asked = uri.lastPathSegment.orEmpty()
+        val isAna = asked.filter { it.isDigit() }.endsWith("5550134") || "ana".startsWith(asked.lowercase().take(3))
+        if (!isAna) return cursor
+        val values = mapOf<String, Any?>(
+            "contact_id" to 1L,
+            "display_name" to "Ana López",
+            "data1" to "5550134",
+            "data2" to 2,
+            "data3" to null,
+            "starred" to 1,
+        )
+        cursor.addRow(cursor.columnNames.map { values[it] })
         return cursor
     }
 
