@@ -399,7 +399,8 @@ private fun AnswerView(state: AnswerState, modifier: Modifier, onSource: (String
                 Thinking("Looking it up")
             } else {
                 LText(answer.title, t.title, modifier = Modifier.semantics { heading() })
-                LText(answer.text, t.reading, modifier = Modifier.padding(top = Space.s8))
+                answer.detail?.let { LText(it, t.caption, color = soft, modifier = Modifier.padding(top = Space.s4)) }
+                LText(answer.text, t.reading, modifier = Modifier.padding(top = Space.s12))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = Space.s8), verticalAlignment = Alignment.CenterVertically) {
@@ -407,7 +408,15 @@ private fun AnswerView(state: AnswerState, modifier: Modifier, onSource: (String
                 if (answer != null) Box(
                     Modifier.heightIn(min = Space.action).pressable { onSource(answer.url) },
                     contentAlignment = Alignment.CenterStart,
-                ) { LText("From ${answer.source}", t.label, color = soft) }
+                ) {
+                    // An article has more to read; other sources are only credited.
+                    val more = answer.source == "Wikipedia"
+                    LText(
+                        if (more) "Read more on ${answer.source}" else "From ${answer.source}",
+                        t.label,
+                        color = if (more) Light.palette.ink else soft,
+                    )
+                }
             }
             TextAction("Close", color = soft, onClick = onClose)
         }

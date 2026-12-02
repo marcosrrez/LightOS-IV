@@ -378,7 +378,7 @@ class ScreensTest {
     @Test fun answersInPlace() = open {
         vm.findAnswer = { lookup ->
             when (lookup) {
-                is Lookup.About -> Answer("Ada Lovelace", "Ada Lovelace was an English mathematician and writer, known for her work on Charles Babbage’s proposed computer, the Analytical Engine.", "Wikipedia", "https://example.com")
+                is Lookup.About -> Answer("Ada Lovelace", "Ada Lovelace was an English mathematician and writer, known for her work on Charles Babbage’s proposed computer, the Analytical Engine.", "Wikipedia", "https://example.com", "English mathematician (1815–1852)")
                 is Lookup.Weather -> Answer("Denver, Colorado, United States", "44° now, mostly clear.\nToday: high 62°, low 24°, 0% chance of rain or snow.\nTomorrow: high 56°, low 33°, 10% chance of rain or snow.", "Open-Meteo", "https://example.com")
             }
         }
@@ -386,7 +386,10 @@ class ScreensTest {
         shot("search-question")
         compose.onNodeWithText("Look it up").performClick()
         shot("answer-article")
-        compose.onNodeWithText("From Wikipedia").assertIsDisplayed()
+        compose.onNodeWithText("English mathematician (1815–1852)").assertIsDisplayed()
+        compose.onNodeWithText("Read more on Wikipedia").performClick()
+        compose.waitForIdle()
+        assertEquals("https://example.com", shadowOf(app).nextStartedActivity?.dataString)
         compose.onNode(hasSetTextAction()).performTextReplacement("weather in Denver")
         compose.waitForIdle()
         assertNull("A new question clears the old answer", vm.answer.value)

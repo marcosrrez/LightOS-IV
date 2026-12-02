@@ -24,8 +24,14 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
 
-/** A short answer, always with where it came from. */
-data class Answer(val title: String, val text: String, val source: String, val url: String)
+/** A short answer, always with where it came from. [detail] is a few words saying what it is. */
+data class Answer(
+    val title: String,
+    val text: String,
+    val source: String,
+    val url: String,
+    val detail: String? = null,
+)
 
 /** Reads the sources' replies. Anything unsure is null: no answer beats a wrong one. */
 internal object AnswerParse {
@@ -44,11 +50,61 @@ internal object AnswerParse {
         val page = query.list("pages").firstOrNull() as? JsonObject ?: return null
         if (page.obj("pageprops")?.containsKey("disambiguation") == true) return null
         val title = page.text("title") ?: return null
-        val text = page.text("extract")?.trim() ?: return null
+        val text = page.text("extract")?.let(::tidy)?.takeIf { it.isNotBlank() } ?: return null
         val url = page.text("fullurl")?.takeIf { it.startsWith("https://") } ?: return null
         val redirects = query.list("redirects").mapNotNull { (it as? JsonObject)?.text("from") }
         if ((redirects + title).none { name(it) == name(subject) }) return null
-        return Answer(title, text, "Wikipedia", url)
+        val detail = page.text("description")?.trim()?.replaceFirstChar { it.uppercase() }
+        return Answer(title, text, "Wikipedia", url, detail)
+    }
+
+    /**
+     * An article's opening, made to read well in a few lines: whole sentences up to about
+     * [MOST] characters (always the first), proper quotes, and none of the empty brackets
+     * left behind where a pronunciation was taken out.
+     */
+    fun tidy(raw: String): String {
+        val plain = raw.trim()
+            .replace(Regex("""\(\s*\)"""), "")
+            .replace(Regex("""\(\s*[;,]\s*"""), "(")
+            .replace(Regex("""[ \t]{2,}"""), " ")
+            .replace(Regex("""\s+([,.;])"""), "$1")
+        val kept = StringBuilder()
+        for (sentence in sentences(plain)) {
+            if (kept.isNotEmpty() && kept.length + 1 + sentence.length > MOST) break
+            if (kept.isNotEmpty()) kept.append(' ')
+            kept.append(sentence)
+        }
+        return curly(kept.toString())
+    }
+
+    private const val MOST = 400
+
+    /** Splits after . ! or ? followed by a capital, but not after an initial or short abbreviation. */
+    private fun sentences(text: String): List<String> {
+        val out = mutableListOf<String>()
+        var start = 0
+        Regex("""[.!?]\s+(?=["“¿¡]?\p{Lu})""").findAll(text).forEach { end ->
+            val word = text.substring(start, end.range.first).substringAfterLast(' ')
+            if (word.count { it.isLetter() } < 3 && word.none { it.isDigit() || it == ')' }) return@forEach
+            out += text.substring(start, end.range.first + 1).trim()
+            start = end.range.last + 1
+        }
+        if (start < text.length) out += text.substring(start).trim()
+        return out.filter { it.isNotBlank() }
+    }
+
+    private fun curly(text: String) = buildString {
+        text.forEachIndexed { i, c ->
+            val opens = i == 0 || text[i - 1].isWhitespace() || text[i - 1] in "([{—–-/"
+            append(
+                when (c) {
+                    '"' -> if (opens) '“' else '”'
+                    '\'' -> if (opens) '‘' else '’'
+                    else -> c
+                },
+            )
+        }
     }
 
     private fun name(s: String) = AppSearch.normalize(s).removePrefix("the ")
@@ -153,7 +209,7 @@ class AnswerClient {
                 .addQueryParameter("generator", "prefixsearch")
                 .addQueryParameter("gpssearch", lookup.subject)
                 .addQueryParameter("gpslimit", "1")
-                .addQueryParameter("prop", "extracts|info|pageprops")
+                .addQueryParameter("prop", "extracts|info|pageprops|description")
                 .addQueryParameter("exintro", "1")
                 .addQueryParameter("explaintext", "1")
                 .addQueryParameter("exsentences", "3")

@@ -26,6 +26,35 @@ class AnswerParseTest {
         }
     }
 
+    @Test fun saysWhatItIs() {
+        val raw = article("Spike Lee", ""","description":"american filmmaker (born 1957)"""")
+        assertEquals("American filmmaker (born 1957)", AnswerParse.article(raw, "spike lee")?.detail)
+        assertNull(AnswerParse.article(article("Ada Lovelace"), "ada lovelace")?.detail)
+    }
+
+    @Test fun readsWellInAFewLines() {
+        assertEquals(
+            "Shelton Jackson “Spike” Lee (born March 20, 1957) is an American filmmaker.",
+            AnswerParse.tidy("Shelton Jackson \"Spike\" Lee (born March 20, 1957) is an American filmmaker."),
+        )
+        assertEquals("Empty brackets go", "Ada Lovelace (born 1815) was a mathematician.", AnswerParse.tidy("Ada Lovelace ( ; born 1815) was a mathematician."))
+        assertEquals("Paris is the capital.", AnswerParse.tidy("Paris ( ) is the capital."))
+        assertEquals("It’s Bob’s.", AnswerParse.tidy("It's Bob's."))
+        val long = "A".repeat(150) + " is first. " + "B".repeat(150) + " is second. " + "C".repeat(150) + " is third."
+        assertEquals("Whole sentences, up to about 400 characters", 2, AnswerParse.tidy(long).split(". ").size)
+        val one = "D".repeat(500) + " is only one."
+        assertEquals("The first always stays", one, AnswerParse.tidy(one))
+        assertEquals(
+            "Initials and short abbreviations don't end a sentence",
+            "Martin Luther King Jr. was born in Atlanta. He led the U.S. civil rights movement.",
+            AnswerParse.tidy("Martin Luther King Jr. was born in Atlanta. He led the U.S. civil rights movement."),
+        )
+        assertEquals(
+            "Dr. Who",
+            AnswerParse.tidy("Dr. Who is a show. " + "E".repeat(390) + " is long.").substringBefore(" is"),
+        )
+    }
+
     @Test fun saysWhichPlace() {
         fun portland(state: String) =
             """{"name":"Portland","latitude":1.5,"longitude":2.5,"admin1":"$state","country":"United States","country_code":"US"}"""

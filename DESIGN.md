@@ -275,7 +275,8 @@ it on, in the app's sheet or its word's.
 - **Online, only on a tap or Enter:** an article from Wikipedia or weather from
   Open-Meteo. Only the subject or place is sent. The answer shows in place with its
   source, which opens it. An article is used only if it, or a redirect to it, has the
-  name asked for. With no sure answer it goes on to the assistant, or else the web.
+  name asked for. It shows its few-word description under the name, then whole sentences
+  up to about 400 characters with proper quotes, and ends with "Read more on Wikipedia". With no sure answer it goes on to the assistant, or else the web.
 - **Searching the web** goes straight to the results in one step, from search or the
   assistant. It never stops at another search box unless nothing can open the results page.
 - **Tapping the word** in the field opens it when its whole name is there, typed or
