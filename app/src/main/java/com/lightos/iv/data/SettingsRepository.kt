@@ -89,6 +89,7 @@ data class AgentConfig(
 class SettingsRepository(context: Context) {
     private val store = safePreferences(context, "lightos_settings", mustKeepCopy = false)
     private val secrets = SecretStore(context)
+    private val searchSecrets = SecretStore(context, "search_key")
     private val keyLock = Mutex()
     private var keyReplaced = false
     // With no space left, a change lasts until LightOS restarts. It must never crash home.
@@ -128,13 +129,17 @@ class SettingsRepository(context: Context) {
     private val _weatherPlace = MutableStateFlow(initial[WEATHER_PLACE])
     val weatherPlace: StateFlow<String?> = _weatherPlace.asStateFlow()
 
-    /** The owner's own SearXNG server, for web results shown in LightOS. Null shows them in the browser. */
-    private val _searchServer = MutableStateFlow(initial[SEARCH_SERVER])
-    val searchServer: StateFlow<String?> = _searchServer.asStateFlow()
+    /** The owner's Brave Search API key, for web results shown in LightOS. Null shows them in the browser. */
+    private val _searchKey = MutableStateFlow<String?>(null)
+    val searchKey: StateFlow<String?> = _searchKey.asStateFlow()
 
-    fun setSearchServer(address: String?) {
-        _searchServer.value = address
-        scope.launch { store.edit { if (address == null) it.remove(SEARCH_SERVER) else it[SEARCH_SERVER] = address } }
+    /** False when it couldn't be saved securely; it then lasts until LightOS restarts. Null removes it. */
+    @Volatile private var searchKeyReplaced = false
+
+    suspend fun setSearchKey(key: String?): Boolean = withContext(Dispatchers.IO + NonCancellable) {
+        searchKeyReplaced = true
+        _searchKey.value = key
+        searchSecrets.write(key.orEmpty())
     }
 
     /** Null or blank forgets it. */
@@ -200,6 +205,11 @@ class SettingsRepository(context: Context) {
             scope.launch { store.edit { if (it[AUTO_REPORT] == null) it[AUTO_REPORT] = start } }
         }
         scope.launch { keyLock.withLock { if (!keyReplaced) loadKey() } }
+        scope.launch {
+            val saved = searchSecrets.read()
+            if (!searchKeyReplaced) _searchKey.value = saved
+            if (initial[SEARCH_SERVER] != null) store.edit { it.remove(SEARCH_SERVER) }
+        }
     }
 
     private suspend fun loadKey() {
@@ -285,6 +295,7 @@ class SettingsRepository(context: Context) {
         private val LAST_REPORT = stringPreferencesKey("last_report")
         private val REFUSED = stringSetPreferencesKey("refused_permissions")
         private val WEATHER_PLACE = stringPreferencesKey("weather_place")
+        /** 10.23.0 only: a SearXNG address, replaced by a Brave key. */
         private val SEARCH_SERVER = stringPreferencesKey("search_server")
         private val PAUSED = stringSetPreferencesKey("paused_apps")
         private val HOME_LAYOUT = stringPreferencesKey("home_layout_v1")

@@ -82,7 +82,7 @@ sealed interface Suggestion {
         override val detail get() = "Choose your place first"
     }
 
-    /** Web results from the owner's own search server, shown in LightOS. */
+    /** Web results from Brave Search with the owner’s key, shown in LightOS. */
     data class SearchWeb(val text: String) : Suggestion {
         override val title get() = "Search the web"
         override val detail get() = "“$text”"
@@ -114,7 +114,7 @@ object Resolver {
         maxApps: Int = 4,
         home: AppSearch.HomeOrder = AppSearch.HomeOrder(),
         weatherPlace: String? = null,
-        searchServer: Boolean = false,
+        webResults: Boolean = false,
     ): List<Suggestion> {
         val raw = input.trim()
         if (raw.isEmpty()) return emptyList()
@@ -155,8 +155,8 @@ object Resolver {
         if (namesAnApp) out += openable + places else out += places + openable
 
         out += Suggestion.Ask(raw, assistantReady)
-        // With the assistant set up, Ask goes to it; the owner's own server still searches.
-        if (assistantReady && searchServer) out += Suggestion.SearchWeb(raw)
+        // With the assistant set up, Ask goes to it; web results still show here.
+        if (assistantReady && webResults) out += Suggestion.SearchWeb(raw)
         return out
     }
 

@@ -431,12 +431,12 @@ class ScreensTest {
         assertNull("Clear empties the question for a new one", vm.answer.value)
     }
 
-    @Test fun webResultsShowHereFromTheOwnersServer() = open {
+    @Test fun webResultsShowHereWithTheOwnersBraveKey() = open {
         var asked: Pair<String, String>? = null
-        vm.findWeb = { server, q ->
-            asked = server to q
+        vm.findWeb = { key, q ->
+            asked = key to q
             Answer(
-                q, "", "search.example.com", "https://search.example.com/search?q=x",
+                q, "", "Brave Search", "https://search.brave.com/search?q=x",
                 links = listOf(
                     Link("Arsenal 2–1 Chelsea: match report", "https://example.com/report", "example.com", "Arsenal came from behind to win at the Emirates on Saturday…"),
                     Link("Fixtures and results", "https://example.org/fixtures", "example.org", "Every match this season, with scores and dates."),
@@ -444,11 +444,11 @@ class ScreensTest {
                 ),
             )
         }
-        app.settingsRepo.setSearchServer("https://search.example.com")
+        kotlinx.coroutines.runBlocking { app.settingsRepo.setSearchKey("made-up-key") }
         search("arsenal result")
         compose.onNodeWithText("Search the web").performClick()
         compose.waitForIdle()
-        assertEquals("https://search.example.com" to "arsenal result", asked)
+        assertEquals("made-up-key" to "arsenal result", asked)
         shot("answer-web")
         compose.onNodeWithText("See all results").assertIsDisplayed()
         compose.onNodeWithText("arsenal result").assertIsDisplayed()
@@ -458,18 +458,23 @@ class ScreensTest {
         assertEquals("https://example.org/fixtures", shadowOf(app).nextStartedActivity?.dataString)
     }
 
-    @Test fun choosingASearchServer() = open {
-        vm.openSheet(Sheet.SearchServer)
+    @Test fun choosingABraveKey() = open {
+        vm.openSheet(Sheet.SearchKey)
         compose.waitForIdle()
-        compose.onNode(hasSetTextAction()).performTextInput("http://search.example.com")
+        shot("sheet-search-key")
+        compose.onNode(hasSetTextAction()).performTextInput("made-up-key")
         compose.onNodeWithText("Save").performClick()
         compose.waitForIdle()
-        shot("sheet-search-server-wrong")
-        assertNull(vm.searchServer.value)
-        compose.onNode(hasSetTextAction()).performTextReplacement("search.example.com")
-        compose.onNodeWithText("Save").performClick()
+        Thread.sleep(200)
         compose.waitForIdle()
-        assertEquals("https://search.example.com", vm.searchServer.value)
+        assertEquals("made-up-key", vm.searchKey.value)
+        vm.openSheet(Sheet.SearchKey)
+        compose.waitForIdle()
+        compose.onNodeWithText("Remove").performClick()
+        compose.waitForIdle()
+        Thread.sleep(200)
+        compose.waitForIdle()
+        assertNull(vm.searchKey.value)
     }
 
     @Test fun nothingIsLookedUpWhileTyping() = open {

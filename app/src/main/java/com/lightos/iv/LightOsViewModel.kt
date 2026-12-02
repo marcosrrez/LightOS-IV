@@ -35,7 +35,7 @@ import com.lightos.iv.agent.phoneState
 import com.lightos.iv.agent.buildSystemPrompt
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.answers.Match
-import com.lightos.iv.answers.SearchServer
+import com.lightos.iv.answers.BraveSearch
 import com.lightos.iv.answers.AnswerClient
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.command.PhonePage
@@ -99,7 +99,7 @@ sealed interface Sheet {
     data object PausedApps : Sheet
     /** [ask] when it was opened by asking for the weather, which then goes ahead. */
     data class WeatherPlace(val ask: Boolean) : Sheet
-    data object SearchServer : Sheet
+    data object SearchKey : Sheet
     data class Word(val index: Int) : Sheet
     data class PickSlot(val index: Int?) : Sheet // null = add a new word
     data class AppMenu(val app: AppEntry) : Sheet
@@ -160,21 +160,20 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     val rituals: StateFlow<List<Ritual>> = settingsRepo.rituals
     val paused: StateFlow<Set<String>> = settingsRepo.paused
     val weatherPlace: StateFlow<String?> = settingsRepo.weatherPlace
-    val searchServer: StateFlow<String?> = settingsRepo.searchServer
+    val searchKey: StateFlow<String?> = settingsRepo.searchKey
 
-    /** False when it isn't an HTTPS address. */
-    fun saveSearchServer(typed: String): Boolean {
-        val clean = SearchServer.clean(typed) ?: return false
-        settingsRepo.setSearchServer(clean)
+    /** Blank removes it, and web results open in the browser again. */
+    fun saveSearchKey(typed: String) {
+        val key = typed.trim().takeIf { it.isNotEmpty() }
         closeSheet()
-        whisper("Search server saved")
-        return true
-    }
-
-    fun clearSearchServer() {
-        settingsRepo.setSearchServer(null)
-        closeSheet()
-        whisper("Web results open in the browser again")
+        viewModelScope.launch {
+            val kept = settingsRepo.setSearchKey(key)
+            when {
+                !kept -> warn("The key couldn’t be saved securely. It works until LightOS restarts.")
+                key == null -> whisper("Web results open in the browser again")
+                else -> whisper("Brave Search key saved")
+            }
+        }
     }
     val refused: StateFlow<Set<String>> = settingsRepo.refused
     val autoReport: StateFlow<Boolean> = settingsRepo.autoReport
@@ -218,7 +217,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private var answerJob: Job? = null
     /** Replaced in tests, which never go online. */
     internal var findAnswer: suspend (Lookup) -> Answer? = AnswerClient()::find
-    internal var findWeb: suspend (server: String, q: String) -> Answer? = AnswerClient()::web
+    internal var findWeb: suspend (key: String, q: String) -> Answer? = AnswerClient()::web
 
     private val _homeSignals = MutableSharedFlow<HomeSignal>(extraBufferCapacity = 8)
     val homeSignals: SharedFlow<HomeSignal> = _homeSignals.asSharedFlow()
@@ -875,19 +874,31 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         _answer.value = null
     }
 
-    /** On the owner's own server when there is one, shown here; else in the browser. */
+    /** With the owner's Brave key, shown here; else in the browser. */
     private fun webSearch(q: String) {
-        val server = settingsRepo.searchServer.value ?: return openWebSearch(q)
+        val key = settingsRepo.searchKey.value ?: return openWebSearch(q)
         lastLookup = null
         _answer.value = AnswerState()
         answerJob = viewModelScope.launch {
             val found = try {
-                findWeb(server, q)
+                findWeb(key, q)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: BraveSearch.Refused) {
+                _answer.value = null
+                warn(
+                    if (e.badKey) "Brave didn’t accept your key. Check it in Settings, under Web results."
+                    else "Brave says that’s enough searches for now. Opening the browser instead.",
+                    tapped = false,
+                )
+                if (!e.badKey) openWebSearch(q)
+                return@launch
+            } catch (_: IOException) {
+                _answer.value = null
+                warn("Couldn’t connect. Check your internet and try again.", tapped = false)
+                return@launch
             } catch (_: Exception) {
                 _answer.value = null
-                warn("Couldn’t reach your search server. Opening the browser instead.", tapped = false)
                 openWebSearch(q)
                 return@launch
             }

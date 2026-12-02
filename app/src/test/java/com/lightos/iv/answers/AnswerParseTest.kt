@@ -86,32 +86,26 @@ class AnswerParseTest {
     }
 
     @Test fun readsWebResults() {
-        val raw = """{"query":"arsenal","results":[
-            {"url":"https://www.arsenal.com/","title":"Arsenal.com","content":"Official site of Arsenal FC …Read more"},
-            {"url":"https://www.arsenal.com","title":"Arsenal again","content":"Same page"},
-            {"url":"https://en.m.wikipedia.org/wiki/Arsenal_F.C.","title":"Arsenal F.C. - Wikipedia","content":""},
-            {"url":"javascript:alert(1)","title":"Bad"},
-            {"title":"No address"}]}"""
+        val raw = """{"type":"search","web":{"type":"search","results":[
+            {"title":"<strong>Arsenal</strong> 2&ndash;1 Chelsea","url":"https://www.example.com/report","description":"<strong>Arsenal</strong> came from behind &amp; won it&#x27;s &quot;derby&quot;."},
+            {"title":"Same page","url":"https://www.example.com/report/","description":"Again"},
+            {"title":"Fixtures","url":"https://example.org/fixtures"},
+            {"title":"Bad","url":"javascript:alert(1)"},
+            {"title":"","url":"https://example.net"}]}}"""
         assertEquals(
             listOf(
-                Link("Arsenal.com", "https://www.arsenal.com/", "arsenal.com", "Official site of Arsenal FC…"),
-                Link("Arsenal F.C. - Wikipedia", "https://en.m.wikipedia.org/wiki/Arsenal_F.C.", "en.m.wikipedia.org", null),
+                Link("Arsenal 2–1 Chelsea", "https://www.example.com/report", "example.com", "Arsenal came from behind & won it's \"derby\"."),
+                Link("Fixtures", "https://example.org/fixtures", "example.org", null),
             ),
             AnswerParse.web(raw),
         )
-        assertEquals(emptyList<Link>(), AnswerParse.web("""{"results":[]}"""))
+        assertEquals(emptyList<Link>(), AnswerParse.web("""{"type":"search"}"""))
         assertEquals(emptyList<Link>(), AnswerParse.web("not json"))
     }
 
-    @Test fun keepsOnlyTheServersAddress() {
-        listOf("search.example.com", "https://search.example.com/", "https://search.example.com/search", " Search.Example.com ").forEach {
-            assertEquals(it, "https://search.example.com", SearchServer.clean(it))
-        }
-        assertEquals("https://example.com:8443/searx", SearchServer.clean("https://example.com:8443/searx/search"))
-        listOf("", "http://search.example.com", "https://me:pw@search.example.com", "https://search.example.com/?q=x", "ftp://x.com").forEach {
-            assertNull(it, SearchServer.clean(it))
-        }
-        assertEquals("https://search.example.com/search?q=did%20arsenal%20win", SearchServer.page("https://search.example.com", "did arsenal win"))
+    @Test fun linksToBravesOwnPage() {
+        assertEquals("https://search.brave.com/search?q=did%20arsenal%20win", BraveSearch.page("did arsenal win"))
+        assertEquals("a < b & c", AnswerParse.plainHtml("a &lt; <b>b</b> &amp;  c"))
     }
 
     @Test fun saysWhichPlace() {

@@ -42,24 +42,18 @@ data class Answer(
 /** A web result: its title, its address, the site it's on, and a line about it. */
 data class Link(val title: String, val url: String, val site: String, val snippet: String?)
 
-/** The owner's own SearXNG server. Only HTTPS, and only its address: no path, query or sign-in. */
-object SearchServer {
-    /** "search.example.com" or "https://search.example.com/search" become "https://search.example.com". */
-    fun clean(typed: String): String? {
-        var s = typed.trim().trimEnd('/')
-        if (s.isEmpty()) return null
-        if ("://" !in s) s = "https://$s"
-        val url = s.toHttpUrlOrNull() ?: return null
-        if (url.scheme != "https" || url.username.isNotEmpty() || url.password.isNotEmpty()) return null
-        if (url.query != null || url.fragment != null) return null
-        val path = url.encodedPath.trimEnd('/').removeSuffix("/search")
-        return "https://${url.host}${if (url.port != 443) ":${url.port}" else ""}$path"
-    }
+/** Brave Search, with the owner's own API key. */
+object BraveSearch {
+    const val API = "https://api.search.brave.com/res/v1/web/search"
 
-    /** The server's own page of results, to see them all. */
-    fun page(server: String, q: String): String =
-        "$server/search".toHttpUrl().newBuilder().addQueryParameter("q", q).build().toString()
+    /** Brave's own page of results, to see them all. */
+    fun page(q: String): String =
+        "https://search.brave.com/search".toHttpUrl().newBuilder().addQueryParameter("q", q).build().toString()
+
+    /** Brave said no to the key, or to more searches for now. */
+    class Refused(val badKey: Boolean) : IOException(if (badKey) "Key not accepted" else "Too many searches")
 }
+
 /** One thing a name could mean: an article's title and its few-word description. */
 data class Match(val title: String, val detail: String?)
 
@@ -163,21 +157,31 @@ internal object AnswerParse {
             .distinctBy { it.title }
             .take(most)
 
-    /** A SearXNG reply's first few results, each once, with "Read more" and the like left out. */
+    /** A Brave reply's first few web results, each once, as plain words. */
     fun web(raw: String, most: Int = 6): List<Link> =
-        root(raw)?.list("results").orEmpty()
+        root(raw)?.obj("web")?.list("results").orEmpty()
             .filterIsInstance<JsonObject>()
             .mapNotNull { r ->
                 val url = r.text("url")?.toHttpUrlOrNull()?.takeIf { it.isHttps || it.scheme == "http" } ?: return@mapNotNull null
-                val title = r.text("title")?.trim() ?: return@mapNotNull null
-                val snippet = r.text("content")?.trim()
-                    ?.replace(Regex("""\s*(?:…|\.\.\.)?\s*Read more\s*$"""), "…")
-                    ?.replace(Regex("""\s+"""), " ")
-                    ?.takeIf { it.isNotBlank() && it != "…" }
-                Link(title, url.toString(), url.host.removePrefix("www.").removePrefix("m."), snippet)
+                val title = r.text("title")?.let(::plainHtml)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val snippet = r.text("description")?.let(::plainHtml)?.takeIf { it.isNotBlank() }
+                Link(title, url.toString(), url.host.removePrefix("www."), snippet)
             }
             .distinctBy { it.url.trimEnd('/') }
             .take(most)
+
+    /** Brave marks matches with tags like <strong>, and escapes some characters. */
+    fun plainHtml(s: String): String = s
+        .replace(Regex("<[^>]*>"), "")
+        .replace(Regex("&#(x[0-9a-fA-F]+|[0-9]+);")) { m ->
+            val code = m.groupValues[1]
+            val n = if (code.startsWith("x")) code.drop(1).toIntOrNull(16) else code.toIntOrNull()
+            n?.takeIf { Character.isValidCodePoint(it) }?.let { String(Character.toChars(it)) } ?: m.value
+        }
+        .replace("&quot;", "\"").replace("&ndash;", "–").replace("&mdash;", "—").replace("&hellip;", "…")
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&amp;", "&")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
 
     private fun name(s: String) = AppSearch.normalize(s).removePrefix("the ")
 
@@ -270,14 +274,44 @@ class AnswerClient {
         OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build()
     }
 
-    /** Asks the owner's own search server. Null when it found nothing. */
-    suspend fun web(server: String, q: String): Answer? {
-        val url = "$server/search".toHttpUrl().newBuilder()
+    /** Asks Brave Search with the owner's key. Null when it found nothing. */
+    suspend fun web(key: String, q: String): Answer? {
+        val url = BraveSearch.API.toHttpUrl().newBuilder()
             .addQueryParameter("q", q)
-            .addQueryParameter("format", "json")
+            .addQueryParameter("count", "8")
             .build()
-        val links = AnswerParse.web(get(url) ?: throw IOException("No reply")).takeIf { it.isNotEmpty() } ?: return null
-        return Answer(q, "", url.host, SearchServer.page(server, q), links = links)
+        val request = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("X-Subscription-Token", key)
+            .build()
+        val links = AnswerParse.web(send(request)).takeIf { it.isNotEmpty() } ?: return null
+        return Answer(q, "", "Brave Search", BraveSearch.page(q), links = links)
+    }
+
+    /** The reply's text; Brave's refusals are told apart so the owner knows which. */
+    private suspend fun send(request: Request): String = suspendCancellableCoroutine { waiting ->
+        val call = http.newCall(request)
+        waiting.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (waiting.isActive) waiting.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val body = runCatching {
+                    response.use {
+                        when {
+                            it.isSuccessful -> it.peekBody(MAX_BYTES).string()
+                            it.code == 401 || it.code == 403 || it.code == 422 -> throw BraveSearch.Refused(badKey = true)
+                            it.code == 429 -> throw BraveSearch.Refused(badKey = false)
+                            else -> throw IOException("HTTP ${it.code}")
+                        }
+                    }
+                }
+                if (!waiting.isActive) return
+                body.fold({ waiting.resume(it) }, { waiting.resumeWithException(it) })
+            }
+        })
     }
 
     suspend fun find(lookup: Lookup): Answer? = when (lookup) {

@@ -102,7 +102,7 @@ fun SheetLayer(vm: LightOsViewModel, onCover: (() -> Float) -> Unit) {
             Sheet.Gestures -> SheetScroll { Gestures() }
             Sheet.PausedApps -> SheetScroll { PausedApps(vm) }
             is Sheet.WeatherPlace -> SheetScroll { WeatherPlace(vm, s.ask) }
-            Sheet.SearchServer -> SheetScroll { SearchServerSheet(vm) }
+            Sheet.SearchKey -> SheetScroll { SearchKeySheet(vm) }
             is Sheet.Word -> SheetScroll { WordMenu(vm, s.index) }
             is Sheet.PickSlot -> PickSlot(vm, s.index)
             is Sheet.EditRitual -> SheetScroll { EditRitual(vm, s.id) }
@@ -382,45 +382,46 @@ private fun Swatch(s: Surface, selected: Boolean, modifier: Modifier, onPick: ()
     }
 }
 
-/** The owner's own SearXNG server. Its results then show in LightOS instead of the browser. */
+/** The owner's Brave Search key. Web results then show in LightOS instead of the browser. */
 @Composable
-private fun SearchServerSheet(vm: LightOsViewModel) {
-    val saved = remember { vm.searchServer.value.orEmpty() }
-    var address by remember { mutableStateOf(saved) }
-    var wrong by remember { mutableStateOf(false) }
+private fun SearchKeySheet(vm: LightOsViewModel) {
+    val saved = remember { vm.searchKey.value.orEmpty() }
+    var key by remember { mutableStateOf(saved) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    fun save() { wrong = !vm.saveSearchServer(address) }
 
-    SheetTitle("Search server")
+    SheetTitle("Web results")
     Column(Modifier.padding(horizontal = Space.gutterTool), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
         Field(
-            value = address,
-            onValueChange = { address = it; wrong = false },
-            placeholder = "search.example.com",
-            label = "Your SearXNG address",
+            value = key,
+            onValueChange = { key = it },
+            placeholder = "From Brave’s API dashboard",
+            label = "Brave Search API key",
             style = Light.type.body,
             focusRequester = focus,
+            secret = true,
             capitalization = KeyboardCapitalization.None,
-            onSubmit = ::save,
+            onSubmit = { if (key.isNotBlank()) vm.saveSearchKey(key) },
         )
         LText(
-            if (wrong) "Use an https:// address, with no sign-in in it."
-            else "Web results then show here as words, and each opens its page. What you search for is sent only to this server, and only when you search. Its JSON format has to be turned on.",
-            Light.type.caption, color = if (wrong) Light.palette.ink else Light.palette.inkSoft,
+            "Web results then show here as words, and each opens its page. What you search for goes to Brave only when you search. The key stays on this phone, encrypted.",
+            Light.type.caption, color = Light.palette.inkSoft,
             modifier = Modifier.padding(top = Space.s4),
         )
+        TextAction("Get a key", Modifier.offset(x = -Space.s12)) {
+            vm.openLink("https://api-dashboard.search.brave.com/app/keys")
+        }
         Row(
-            Modifier.fillMaxWidth().padding(top = Space.s12),
+            Modifier.fillMaxWidth().padding(top = Space.s4),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (saved.isNotEmpty()) {
-                TextAction("Remove", Modifier.offset(x = -Space.s12)) { vm.clearSearchServer() }
+                TextAction("Remove", Modifier.offset(x = -Space.s12)) { vm.saveSearchKey("") }
             }
             Spacer(Modifier.weight(1f))
             TextAction("Cancel", color = Light.palette.inkSoft) { vm.closeSheet() }
             Spacer(Modifier.size(Space.s8))
-            if (address.isNotBlank()) PrimaryAction("Save", onClick = ::save)
+            if (key.isNotBlank() && key != saved) PrimaryAction("Save") { vm.saveSearchKey(key) }
             else LText(
                 "Save", Light.type.label, color = Light.palette.inkFaint,
                 modifier = Modifier

@@ -12,12 +12,12 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * The assistant's API key, encrypted with a key that never leaves Android's Keystore. It's
+ * An API key (the assistant's, or Brave Search's in [name]), encrypted with a key that never leaves Android's Keystore. It's
  * kept in the no-backup folder, so it's never backed up or moved to another phone.
  * Keystore calls can be slow: keep them off the main thread.
  */
-class SecretStore(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "assistant_key"))
+class SecretStore(context: Context, name: String = "assistant_key") {
+    private val file = AtomicFile(File(context.noBackupFilesDir, name))
 
     fun read(): String? = runCatching {
         val bytes = file.readFully()
