@@ -23,7 +23,7 @@ class DestinationsTest {
     @Test fun forgivesASlip() {
         assertEquals("Spotify", app("spotfy"))
         assertEquals("Spotify", app("sptoify"))
-        assertTrue(first("sxyzify") is Suggestion.Ask)
+        assertTrue("No app: a short name goes online", first("sxyzify").reachesOut)
         assertTrue(first("map of the world") is Suggestion.Ask)
         assertFalse(AppSearch.isSlip("gaps", "maps"))
     }

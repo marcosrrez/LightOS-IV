@@ -279,6 +279,13 @@ it on, in the app's sheet or its word's.
   up to about 400 characters with proper quotes, and ends with "Read more on Wikipedia". With no sure answer it goes on to the assistant, or else the web.
 - **Searching the web** goes straight to the results in one step, from search or the
   assistant. It never stops at another search box unless nothing can open the results page.
+- **One way for Enter.** Above the field there are two rows at most: the one Enter takes, and
+  a quieter way out (the network's next choice). On the phone first (apps, math, timers,
+  commands), then: several actions or the owner's own day go to the assistant, as do open
+  questions (how, why, which is better); a short name is an article; the rest is web results,
+  with the assistant after them. An article that isn't sure goes on to web results, else the
+  assistant, else the browser. Answers found are kept 15 minutes, so looking again is free.
+  The assistant's own web search reads the same results and answers in words, naming sources.
 - **Web results with the owner's Brave Search key** (Settings > Web results, kept encrypted
   like the assistant's key) show in place: each a title, then its site and a line about it,
   opening the page on a tap, with "See all results" for Brave's own page. The query goes to
@@ -370,6 +377,8 @@ Look again on every return.
 
 ### Answers and conversations
 
+- A conversation keeps its controls by the thumb: **Stop** while it thinks, then **Start over**
+  (it still asks first) beside **Close**. The owner's turns are `inkSoft`, the assistant's `ink`.
 - An answer, or a lookup under way, has **Clear** beside the question (it empties it for a new
   one; tapping the question edits it) and **Close** beside its source. A name with several
   meanings shows the likeliest few as words with their descriptions, each opening its article,

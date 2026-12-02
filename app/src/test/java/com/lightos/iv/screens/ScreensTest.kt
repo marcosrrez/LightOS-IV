@@ -1084,11 +1084,13 @@ class ScreensTest {
         )
         vm.openCommand()
         shot("assistant-working")
-        val startOver = compose.onNodeWithText("Start over").fetchSemanticsNode().boundsInRoot
+        // Stop and Start over share the thumb's place, one at a time: a late Stop can't clear.
+        compose.onAllNodesWithText("Start over").assertCountEquals(0)
+        val stop = compose.onNodeWithText("Stop").fetchSemanticsNode().boundsInRoot
         compose.onNodeWithText("Stop").performClick()
         shot("assistant-stopped")
         compose.onAllNodesWithText("Stop").assertCountEquals(0)
-        assertEquals("It never moves", startOver, compose.onNodeWithText("Start over").fetchSemanticsNode().boundsInRoot)
+        assertTrue("By the field", compose.onNodeWithText("Start over").fetchSemanticsNode().boundsInRoot.top >= stop.top - 1)
         assertEquals("Stopped. You can ask again.", vm.events.value.last().text)
 
         converse(asked, AgentEvent.Kind.Answer to "Maps is open, and your 20-minute focus has started.")
@@ -1479,9 +1481,9 @@ class ScreensTest {
                 .filter { i -> runCatching { all[i].assertIsDisplayed() }.isSuccess }
                 .maxOf { i -> all[i].fetchSemanticsNode().boundsInRoot.top }
         }
-        listOf("Calculator", "Calendar", "Chrome").forEach {
-            assertTrue("Camera is nearer the thumb than $it", top("Camera") > top(it))
-        }
+        // Two rows only: the home word is the one Enter opens, and the other is a way out.
+        assertTrue(top("Camera") > 0f)
+        assertEquals(vm.slots.value.first().label, "Camera")
     }
 
     @Test fun bothCopiesOfAnAppAreToldApart() {

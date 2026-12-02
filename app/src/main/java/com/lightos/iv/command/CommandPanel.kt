@@ -107,7 +107,6 @@ internal val STARTERS = listOf(
     Starter("10 miles in km", "Convert, or do the math"),
 )
 
-private const val MAX_ROWS = 5
 
 /** Longer than a name is a question or a note: it steps down so more of it fits. */
 private const val NAME_LENGTH = 16
@@ -156,8 +155,11 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
         val all = Resolver.resolve(
             input, apps, cfg.isReady, names, home = home, weatherPlace = weatherPlace, webResults = searchKey != null,
         )
-        val asks = all.takeLastWhile { it is Suggestion.Ask || it is Suggestion.SearchWeb }
-        Completion.rows(if (answer == null) all else asks, MAX_ROWS, keep = asks.size.coerceAtLeast(1))
+        // One row for Enter, and one quieter way out: the network's next choice.
+        val shown = if (answer == null) all else all.filter { it is Suggestion.Ask || it is Suggestion.SearchWeb }
+        val first = shown.firstOrNull()
+        val other = shown.drop(1).firstOrNull { it.reachesOut } ?: shown.getOrNull(1)
+        listOfNotNull(first, other)
     }
     val best = suggestions.firstOrNull()
     val bounds = remember { mutableMapOf<Int, Rect>() }
@@ -206,16 +208,6 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
         if (shown != null) {
             AnswerView(shown, Modifier.weight(1f), onSource = { vm.openLink(it) }, onMatch = vm::lookUpMatch, onClose = { state.dismiss() })
         } else if (talking) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = Space.gutter - Space.s12, end = Space.s12, top = Space.s8),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // At opposite ends, and never in each other's place: a late Stop can't clear.
-                TextAction("Start over", color = p.inkSoft) { vm.startOver() }
-                if (thinking) TextAction("Stop") { vm.stopAsking() }
-            }
-
             // Conversation (newest at the bottom, nearest the input).
             val convo = rememberLazyListState()
             LaunchedEffect(events.size, thinking) {
@@ -225,7 +217,7 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
             LazyColumn(
                 state = convo,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(Space.s12, Alignment.Bottom),
+                verticalArrangement = Arrangement.spacedBy(Space.s24, Alignment.Bottom),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Space.gutter, vertical = Space.s16),
             ) {
                 items(events.size) { i -> EventLine(events[i]) }
@@ -283,7 +275,9 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
                     focusRequester = focusRequester,
                     modifier = Modifier.weight(1f).padding(end = Space.s12).semantics { traversalIndex = 0f },
                 )
-                if (answer != null) {
+                if (thinking) {
+                    TextAction("Stop", Modifier.semantics { traversalIndex = 98f }) { vm.stopAsking() }
+                } else if (answer != null) {
                     TextAction("Clear", Modifier.semantics { traversalIndex = 99f }, color = p.inkSoft) {
                         vm.clearAnswer()
                         field = TextFieldValue()
@@ -291,6 +285,8 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
                         keyboard?.show()
                     }
                 } else if (input.isEmpty()) {
+                    // Within the thumb's reach, beside Close; it still asks first.
+                    if (talking) TextAction("Start over", Modifier.semantics { traversalIndex = 99f }, color = p.inkSoft) { vm.startOver() }
                     TextAction("Close", Modifier.semantics { traversalIndex = 100f }, color = p.inkSoft) { state.dismiss() }
                 }
             }
@@ -518,7 +514,7 @@ private fun EventLine(ev: AgentEvent) {
     val p = Light.palette
     val t = Light.type
     when (ev.kind) {
-        AgentEvent.Kind.Question -> Turn("You", AnnotatedString(ev.text), p.ink)
+        AgentEvent.Kind.Question -> Turn("You", AnnotatedString(ev.text), p.inkSoft)
         AgentEvent.Kind.Answer, AgentEvent.Kind.Error -> Turn("Assistant", Prose.of(ev.text), p.ink)
         AgentEvent.Kind.Note -> Turn("Assistant", Prose.of(ev.text), p.inkSoft)
         AgentEvent.Kind.Tool, AgentEvent.Kind.Stopped -> LText(ev.text, t.caption, color = p.inkSoft)
