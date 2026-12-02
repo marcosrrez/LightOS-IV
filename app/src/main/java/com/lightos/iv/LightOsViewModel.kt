@@ -530,6 +530,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     fun setShowClock(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showClock = show) }
     fun setShowDate(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showDate = show) }
     fun setShowFocus(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showFocus = show) }
+    fun setShowWaiting(show: Boolean) = settingsRepo.updateHomeLayout { it.copy(showWaiting = show) }
     /** Null hides it. */
     fun setSearchStyle(style: SearchStyle?) = settingsRepo.updateHomeLayout {
         if (style == null) it.copy(showSearch = false) else it.copy(showSearch = true, searchStyle = style)

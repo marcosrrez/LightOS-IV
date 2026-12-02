@@ -96,6 +96,14 @@ class InboxSortTest {
         assertEquals("Also from Bank, Uber, Gmail and others", InboxSort.alsoFrom(listOf("Bank", "Uber", "Gmail", "News", "Shop")))
     }
 
+    @Test fun homeNamesWhoWroteNeverHowMany() {
+        fun w(name: String) = Waiting(name, "p", "Messages", name, null, null, "hi", 1, true)
+        assertNull(InboxSort.wroteLine(emptyList()))
+        assertEquals("Ana wrote", InboxSort.wroteLine(listOf(w("Ana"), w("Ana"))))
+        assertEquals("Ana and Leo wrote", InboxSort.wroteLine(listOf(w("Ana"), w("Leo"))))
+        assertEquals("Ana, Leo and others wrote", InboxSort.wroteLine(listOf(w("Ana"), w("Leo"), w("Sam"), w("Bo"))))
+    }
+
     @Test fun textIsOneTidyLine() {
         assertEquals("Two lines", InboxSort.tidy("Two\n  lines "))
         assertNull(InboxSort.tidy("   "))

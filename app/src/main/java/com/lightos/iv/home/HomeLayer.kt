@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
 import com.lightos.iv.LightOsViewModel
+import com.lightos.iv.inbox.InboxSort
 import com.lightos.iv.Screen
 import com.lightos.iv.Sheet
 import com.lightos.iv.WordAction
@@ -278,7 +279,11 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
             .padding(horizontal = Space.gutter),
     ) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = horizontalAlign) {
-        val hasHeader = layout.showClock || layout.showDate || (layout.showFocus && focus.running)
+        val inbox by vm.inbox.collectAsState()
+        val focusShown = layout.showFocus && focus.running
+        // Names only, in the space kept for the Focus line, so nothing moves when it comes or goes.
+        val wrote = if (layout.showWaiting && !focusShown) InboxSort.wroteLine(inbox.people) else null
+        val hasHeader = layout.showClock || layout.showDate || focusShown || wrote != null
         if (hasHeader) {
             Spacer(Modifier.height(Space.s24))
             Clock(
@@ -288,7 +293,8 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
                 onShowAlarms = vm::openAlarms,
                 onShowToday = { vm.open(Screen.Today) },
                 onShowFocus = { vm.open(Screen.Focus) },
-                focusMinutes = if (layout.showFocus && focus.running) focus.remainingMinutes else null,
+                focusMinutes = if (focusShown) focus.remainingMinutes else null,
+                wrote = wrote,
             )
         }
 
@@ -297,7 +303,7 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
             val density = LocalDensity.current
             // Room for the Focus line is always kept, so starting one never moves a word's page.
             val kept = with(density) {
-                if (!layout.showFocus || focus.running) 0.dp
+                if (!(layout.showFocus || layout.showWaiting) || focusShown || wrote != null) 0.dp
                 // With nothing above it, the line brings the top margin too.
                 else (if (layout.showClock || layout.showDate) Space.s8 else Space.s24) + t.caption.lineHeight.toDp()
             }
@@ -620,6 +626,7 @@ private fun Clock(
     onShowToday: () -> Unit,
     onShowFocus: () -> Unit,
     focusMinutes: Int?,
+    wrote: String? = null,
 ) {
     val p = Light.palette
     val t = Light.type
@@ -657,7 +664,7 @@ private fun Clock(
                     .movesWhen(horizontalAlign)
                     .padding(top = if (layout.showClock) Space.s4 else 0.dp)
                     // 48dp with the space below. A running Focus shares that space.
-                    .reach(above = Space.s12, below = if (focusMinutes == null) 20.dp else Space.s4) {
+                    .reach(above = Space.s12, below = if (focusMinutes == null && wrote == null) 20.dp else Space.s4) {
                         Modifier.pressable(origin = origin, onClick = onShowToday)
                     },
             )
@@ -670,6 +677,16 @@ private fun Clock(
                     .padding(top = if (layout.showClock || layout.showDate) Space.s8 else 0.dp)
                     .reach(above = Space.s4, below = 28.dp) {
                         Modifier.pressable(origin = origin, onClick = onShowFocus)
+                    },
+            )
+        } else if (wrote != null) {
+            LText(
+                wrote, t.caption, color = p.inkSoft, maxLines = 1,
+                modifier = Modifier
+                    .movesWhen(horizontalAlign)
+                    .padding(top = if (layout.showClock || layout.showDate) Space.s8 else 0.dp)
+                    .reach(above = Space.s4, below = 28.dp) {
+                        Modifier.pressable(origin = origin, onClick = onShowToday)
                     },
             )
         }

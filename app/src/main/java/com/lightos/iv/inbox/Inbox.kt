@@ -62,10 +62,11 @@ object Inbox {
 
     @Synchronized
     internal fun posted(seen: Seen, handle: Handle) {
-        shown.remove(seen.key)
+        val before = shown.remove(seen.key)
         handles.remove(seen.key)
         keep(seen, handle)
-        publish()
+        // A download's progress or a song changing posts often, and is never shown.
+        if (before != shown[seen.key]) publish()
     }
 
     @Synchronized

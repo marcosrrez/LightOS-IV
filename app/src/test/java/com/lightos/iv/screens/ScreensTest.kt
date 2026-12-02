@@ -1623,6 +1623,24 @@ class ScreensTest {
         shot("today-waiting-200")
     }
 
+    @Test fun homeNamesWhoWroteOnlyWhenAsked() = open {
+        sampleWaiting()
+        compose.onAllNodesWithText("Ana and Leo wrote").assertCountEquals(0)
+        val before = compose.onAllNodesWithText("Phone").onFirst().fetchSemanticsNode().boundsInRoot
+        vm.setShowWaiting(true)
+        compose.waitForIdle()
+        assertShown("Ana and Leo wrote")
+        assertEquals("Nothing moves", before, compose.onAllNodesWithText("Phone").onFirst().fetchSemanticsNode().boundsInRoot)
+        shot("home-waiting")
+        compose.onNodeWithText("Ana and Leo wrote").performClick()
+        waitFor { vm.screen.value == Screen.Today }
+        vm.goHome(instant = true)
+        vm.startFocus(25)
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Ana and Leo wrote").assertCountEquals(0)
+        vm.stopFocus()
+    }
+
     @Test fun nobodyWaitingSaysSo() = open {
         waiting()
         vm.open(Screen.Today)
@@ -1640,7 +1658,8 @@ class ScreensTest {
         waitFor { replies.isNotEmpty() }
         assertEquals(listOf("ana" to "On my way"), replies)
         waitFor { vm.inbox.value.people.none { it.key == "ana" } }
-        assertShown("Sent to Ana")
+        waitFor { vm.whisper.value?.text == "Sent to Ana" }
+        shot("today-replied")
     }
 
     @Test fun tappingSomeoneOpensTheirConversation() = open {

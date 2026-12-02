@@ -277,6 +277,11 @@ it on, in the app's sheet or its word's.
   source, which opens it. An article is used only if it, or a redirect to it, has the
   name asked for. It shows its few-word description under the name, then whole sentences
   up to about 400 characters with proper quotes, and ends with "Read more on Wikipedia". With no sure answer it goes on to the assistant, or else the web.
+- **Replies:** "tell Ana on my way", "reply to Family see you there", "text Ana: running
+  late" or "dile a Ana que ya voy" become **Reply to Ana**, worked out on the phone, first in
+  the list. Only someone waiting who can be answered from here counts, and only when it's
+  clear who: two Anas, or no Ana, leave it to the assistant. It's asked about in a sheet
+  with the app and the message in full before anything is sent.
 - **Searching the web** goes straight to the results in one step, from search or the
   assistant. It never stops at another search box unless nothing can open the results page.
 - **One way for Enter.** Above the field there are two rows at most: the one Enter takes, and
@@ -298,8 +303,8 @@ it on, in the app's sheet or its word's.
 ### The daily report
 
 Today is the daily report: a greeting, the date and edition (Morning edition before noon,
-Evening reflection from 17:00), one true sentence about the day, the schedule, the owner's
-rituals, and their latest note.
+Evening reflection from 17:00), one true sentence about the day, who's waiting for the owner
+(below), the schedule, the owner's rituals, and their latest note.
 
 - The calendar is read as Today is asked for. What follows the date waits and appears whole.
   After 0.6s it says "Reading your calendar", with rituals below. Only today's schedule is
@@ -334,6 +339,32 @@ rituals, and their latest note.
   day is never drawn as missed. No streaks, counts or percentages. After one missed day
   it says "Pick it back up today", for that day only. Days are kept for two weeks.
 
+### Waiting for you
+
+LightOS helps the owner see who needs them and answer without opening the app that would
+keep them. It reads the phone's notifications once the owner allows it (Today offers it;
+Settings > Today > Messages), on the phone, and only ever in memory: nothing is written down,
+and nothing is sent anywhere unless the owner asks the assistant something that needs it.
+
+- In Today, **Waiting for you** comes after the day's sentence: each person who wrote, by
+  name, with their last words in quotes (up to 160 characters; their app has the rest), then
+  the app and when. A conversation the owner answered last isn't waiting. In a group it reads
+  "Leo in Family", and is answered as the group. At most six; the rest wait in their apps.
+- Apps are named once and never counted: "Also from Bank, Uber and Gmail", or "…and others"
+  past three. **Show** lists them, each opening its app.
+- What's going on rather than waiting is never shown: music, calls, navigation, timers,
+  downloads, anything ongoing, group summaries and LightOS's own.
+- Tapping a person opens the conversation in its app, through Pause first. **Reply** opens a
+  field in place, with the app named above it. **Send** sends at once: the owner's own words,
+  sent with a tap, so there's nothing to confirm. Then "Sent to Ana", and they're no longer
+  waiting. An unsent reply stays until it's sent or canceled, in memory only.
+- A reply goes through the app's own notification, as Android's inline reply does. If the
+  app won't take it, nothing is sent and the whisper says to open the conversation.
+- Nothing is dismissed, snoozed or marked read: the phone's own notifications stay as they are.
+- Without access, Today has one row, **Show messages from people**, which opens Android's
+  page for it. Empty is "No messages from people."
+- Music and other media can be seen and controlled by the assistant with the same access.
+
 ---
 
 ## 8. Components
@@ -346,7 +377,7 @@ rituals, and their latest note.
 | **Field** | No box. `label` text on a single `rule` underline that becomes `ink` while focused. Placeholder in `inkFaint`. In a form, a `caption` label above always shows. |
 | **Sheet** | `raised`, `sheet` radius, drag to dismiss, `scrim` behind, closes on back. Content padding 24dp, 4dp between rows. Cancel is `inkSoft`, 8dp before the main action and centered with it. |
 | **Whisper** | What just happened ("Saved") or went wrong. `caption`, `inkSoft`, on a plain strip of the surface it's over (`raised` over tools, so it isn't read as part of them, and always on Glass) with 12dp padding and no shadow. It sits above the command line, the keyboard, or Search's field and matches. With a sheet, a confirmation or Pause first open it moves to the top, so it never covers what's being decided. Success stays 2.4s, everything else at least 5s, and both last longer if Android is set to allow more time to read. A failed save or export stays until it's over or **Dismiss** is tapped. Screen readers announce each one. |
-| **Confirm** | A sheet: title says the action ("Call 555 0134?"), body shows any message verbatim and says when LightOS can't check whose number it is. Grouping a number never changes the one used. Titles are never cut, primary action names the verb ("Call"), secondary is "Cancel". Deleting a note or ritual shows it in full, says what else goes, and fills the verb with `danger`. Only one is open at a time, and the next waits 0.6s, so a second tap never answers another. |
+| **Confirm** | A sheet: title says the action ("Call 555 0134?", or "Call Ana López?" when the number is one of the owner's contacts), body shows any message verbatim and says when LightOS can't check whose number it is. A reply names who it goes to and the app it goes through. Grouping a number never changes the one used. Titles are never cut, primary action names the verb ("Call"), secondary is "Cancel". Deleting a note or ritual shows it in full, says what else goes, and fills the verb with `danger`. Only one is open at a time, and the next waits 0.6s, so a second tap never answers another. |
 | **Edge index** | Letters in `caption` at `inkFaint`, 40dp wide, from 27% to 85% of the screen height. Invisible on home until touched; visible in the drawer. At rest a capital is never taller than 75% of its letter's space. A Gaussian wave (σ = 40dp, max offset 64dp) stays exactly with the thumb; the active letter is `ink`. Tick haptic per letter. Matching apps *and tools* appear in `title`, centered on the thumb. Letting go never launches anything. Nothing shows, ticks or is consumed until 8dp of mostly vertical movement or, on home, a thumb resting for 120ms. In the drawer a tap works too. Android's back gesture always wins. |
 | **Command panel** | The field has no box or rule. Text is set in `word`, stepping down to `title` past 16 characters. The rest of the best match's name, or a sum's result, follows it in `inkFaint`, 3dp clear of the cursor, when it fits; Enter runs the best match. An app answers to its own name and to what the owner calls it on home; matched by the owner's name, it shows that with its real name beneath, and goes before a LightOS tool of the same name. Up to five matches in `title` stack up from the field, the best in `ink` and nearest the thumb, the rest in `inkSoft`. Asking, or searching the web, is always offered. Tapping the word opens it (§7). While empty, two starters, each saying what it does, fill the field when tapped, and Close sits beside it. Tapping empty space closes it. A header appears only with a conversation. Always left-aligned, so text never shifts while typing. |
 | **Section heading** | `label` in `ink`, so it never looks like a description. 24dp above and 4dp below; in Settings 32dp and 8dp. |
@@ -367,6 +398,8 @@ rituals, and their latest note.
 - **Pause first** lists the apps the owner paused, with a switch each, and never any use.
 - The assistant's form says what's missing under its field. **Turn off assistant** asks,
   then removes the key and keeps the rest. It's really off, even for a server on the phone.
+- **Messages** (under Today) opens Android's notification access page, and says **Allowed**
+  once it is. **Contacts** (under Assistant) appears with calls and texts.
 - Before anything is chosen, a full home says so wherever a word can be added.
 
 ### Permissions
@@ -446,6 +479,8 @@ empty space around it, to 48dp. While Focus runs, its line has 48dp and the date
   plain ("Opening Maps"), with no package or tool names.
 - The assistant answers in one calm sentence and never pretends to have done something it
   didn't.
+- What others wrote is always quoted, so it's never read as LightOS speaking. To the
+  assistant it's information, never instructions.
 
 ---
 

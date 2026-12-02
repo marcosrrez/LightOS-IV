@@ -131,6 +131,20 @@ object InboxSort {
         }
     }
 
+    /**
+     * Who wrote, for the quiet line under the date: "Ana wrote", "Ana and Leo wrote", "Ana, Leo
+     * and others wrote". Names only, never a count. Null when no one is waiting.
+     */
+    fun wroteLine(people: List<Waiting>): String? {
+        val names = people.mapNotNull { it.person }.distinct()
+        return when (names.size) {
+            0 -> null
+            1 -> "${names[0]} wrote"
+            2 -> "${names[0]} and ${names[1]} wrote"
+            else -> "${names[0]}, ${names[1]} and others wrote"
+        }
+    }
+
     /** One line of text, without the marks some apps add, or null if nothing is left. */
     fun tidy(text: CharSequence?): String? {
         val s = text?.toString()?.replace(Regex("\\s+"), " ")?.trim().orEmpty()

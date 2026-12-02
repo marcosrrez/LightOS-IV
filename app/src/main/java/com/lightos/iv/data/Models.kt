@@ -121,6 +121,8 @@ data class HomeLayoutConfig(
     val showClock: Boolean = true,
     val showDate: Boolean = true,
     val showFocus: Boolean = true,
+    /** "Ana wrote" under the date. Off until the owner turns it on. */
+    val showWaiting: Boolean = false,
     val showSearch: Boolean = true,
     val searchStyle: SearchStyle = SearchStyle.Text,
     val searchSpot: SearchSpot = SearchSpot(),

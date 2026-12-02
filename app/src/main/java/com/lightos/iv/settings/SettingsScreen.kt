@@ -120,6 +120,11 @@ fun SettingsScreen(vm: LightOsViewModel) {
             ShownRow("Time", "Tap it for your alarms", layout.showClock, vm::setShowClock)
             ShownRow("Date", "Tap it for Today", layout.showDate, vm::setShowDate)
             ShownRow("Focus countdown", "Minutes left, only while a timer runs", layout.showFocus, vm::setShowFocus)
+            ShownRow(
+                "Who’s waiting",
+                "Names who wrote, under the date, when Focus isn’t running. Needs Messages, under Today.",
+                layout.showWaiting, vm::setShowWaiting,
+            )
             LRow(
                 "Search or ask",
                 detail = "How it looks at the bottom of home",
@@ -199,7 +204,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
             Expand(editing) {
                 Column(Modifier.padding(horizontal = Space.gutterTool), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
                     LText(
-                        "Works with Claude, or any OpenAI-compatible service. What you ask is sent there, along with basic phone details and your next event. If your request needs them, so are your app list, today’s schedule or recent notes.",
+                        "Works with Claude, or any OpenAI-compatible service. What you ask is sent there, along with basic phone details and your next event. If your request needs them, so are your app list, today’s schedule, recent notes, the messages waiting for you or matching contacts.",
                         t.caption, color = p.inkSoft,
                     )
                     if (AgentConfig(baseUrl).isClaude) {
