@@ -181,7 +181,8 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
         if (s is Suggestion.LookUp || s is Suggestion.Ask || s is Suggestion.SearchWeb) keyboard?.hide()
         if (s is Suggestion.Ask) vm.clearAnswer()
         vm.run(s, view, bounds[index]?.toAndroid())
-        if (s is Suggestion.Ask || s is Suggestion.Calculate) field = TextFieldValue()
+        // A question to the assistant joins the conversation; a web search keeps its words.
+        if ((s is Suggestion.Ask && s.assistantReady) || s is Suggestion.Calculate) field = TextFieldValue()
     }
 
     Column(
@@ -259,7 +260,7 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
                             onClick = { run(i) },
                         )
                     }
-                } else if (!talking) {
+                } else if (!talking && answer == null) {
                     STARTERS.forEach { starter ->
                         SuggestionRow(title = starter.label, detail = starter.detail, primary = false) {
                             field = TextFieldValue(starter.fill, TextRange(starter.fill.length))

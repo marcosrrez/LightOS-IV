@@ -69,6 +69,7 @@ import com.lightos.iv.answers.Answer
 import com.lightos.iv.answers.Match
 import com.lightos.iv.answers.Link
 import com.lightos.iv.command.Lookup
+import com.lightos.iv.command.STARTERS
 import com.lightos.iv.command.WebSearch
 import com.lightos.iv.data.AgentConfig
 import com.lightos.iv.data.AppEntry
@@ -450,6 +451,8 @@ class ScreensTest {
         assertEquals("https://search.example.com" to "arsenal result", asked)
         shot("answer-web")
         compose.onNodeWithText("See all results").assertIsDisplayed()
+        compose.onNodeWithText("arsenal result").assertIsDisplayed()
+        compose.onAllNodesWithText(STARTERS.first().label).assertCountEquals(0)
         compose.onNodeWithText("Fixtures and results").performClick()
         compose.waitForIdle()
         assertEquals("https://example.org/fixtures", shadowOf(app).nextStartedActivity?.dataString)
