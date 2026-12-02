@@ -13,13 +13,38 @@ class ResolverTest {
 
     @Test fun empty() = assertTrue(Resolver.resolve("  ", apps, true).isEmpty())
 
-    @Test fun theOwnersServerStillSearchesBesideTheAssistant() {
-        val both = Resolver.resolve("arsenal score", apps, true, webResults = true)
-        assertEquals(Suggestion.SearchWeb("arsenal score"), both.last())
-        assertEquals(Suggestion.Ask("arsenal score", true), both[both.size - 2])
-        assertTrue(Resolver.resolve("arsenal score", apps, true).none { it is Suggestion.SearchWeb })
-        assertTrue("Without the assistant, Ask already searches", Resolver.resolve("arsenal score", apps, false, webResults = true).none { it is Suggestion.SearchWeb })
+    @Test fun enterGoesOneWayOnceNothingOnThePhoneAnswers() {
+        fun network(q: String) = Resolver.resolve(q, apps, true, webResults = true).filter { it.reachesOut }
+        assertEquals(
+            "A short name is an article, then the web, then the assistant",
+            listOf(Suggestion.LookUp(Lookup.About("Will Smith"), "Will Smith"), Suggestion.SearchWeb("Will Smith"), Suggestion.Ask("Will Smith", true)),
+            network("Will Smith"),
+        )
+        assertEquals(listOf(Suggestion.SearchWeb("did arsenal win"), Suggestion.Ask("did arsenal win", true)), network("did arsenal win"))
+        assertEquals(listOf(Suggestion.Ask("why is the sky blue", true), Suggestion.SearchWeb("why is the sky blue")), network("why is the sky blue"))
+        assertEquals(
+            "Without web results, the browser is the web",
+            listOf(Suggestion.Ask("did arsenal win", true), Suggestion.Ask("did arsenal win", false)).toSet(),
+            Resolver.resolve("did arsenal win", apps, true).filter { it.reachesOut }.toSet(),
+        )
+        assertEquals(listOf(Suggestion.Ask("arsenal score", false)), Resolver.resolve("arsenal score", apps, false).filter { it.reachesOut })
+        assertEquals("A name, not a question", Destinations.Need.Article, Destinations.need("Will Smith"))
         assertEquals(listOf(1, 2, 8, 9), Completion.rows((1..9).toList(), 4, keep = 2))
+    }
+
+    @Test fun knowsWhatKindOfQuestionItIs() {
+        mapOf(
+            "text Mom I'm late and start a 20 minute timer" to Destinations.Need.Assistant,
+            "open maps then start focus" to Destinations.Need.Assistant,
+            "what's on my schedule" to Destinations.Need.Assistant,
+            "how do magnets work" to Destinations.Need.Thinking,
+            "iphone vs pixel" to Destinations.Need.Thinking,
+            "Will Smith" to Destinations.Need.Article,
+            "spike lee" to Destinations.Need.Article,
+            "did arsenal win" to Destinations.Need.Web,
+            "arsenal score" to Destinations.Need.Web,
+            "pizza near downtown 5th street" to Destinations.Need.Web,
+        ).forEach { (q, need) -> assertEquals(q, need, Destinations.need(q)) }
     }
     @Test fun note() = assertEquals(Suggestion.SaveNote("buy milk"), first("note: buy milk"))
     @Test fun jot() = assertEquals(Suggestion.SaveNote("call the bank"), first("jot call the bank"))

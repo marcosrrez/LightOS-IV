@@ -35,6 +35,7 @@ import com.lightos.iv.agent.phoneState
 import com.lightos.iv.agent.buildSystemPrompt
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.answers.Match
+import com.lightos.iv.answers.Link
 import com.lightos.iv.answers.BraveSearch
 import com.lightos.iv.answers.AnswerClient
 import com.lightos.iv.command.Lookup
@@ -284,6 +285,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         onStatusBarLight = { },
         onStart = ::start,
         onDone = { feel(Feel.Commit) },
+        onWebResults = { webResultsFor(it) },
     )
 
     init {
@@ -850,7 +852,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         _answer.value = AnswerState()
         answerJob = viewModelScope.launch {
             val found = try {
-                findAnswer(s.lookup)
+                remembered("look:${s.lookup}") { findAnswer(s.lookup) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: IOException) {
@@ -864,7 +866,12 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 _answer.value = AnswerState(found)
             } else {
                 _answer.value = null
-                if (agentConfig.value.isReady) ask(s.typed) else webSearch(s.typed)
+                // No sure article: web results here if set up, else the assistant, else the browser.
+                when {
+                    settingsRepo.searchKey.value != null -> webSearch(s.typed)
+                    agentConfig.value.isReady -> ask(s.typed)
+                    else -> webSearch(s.typed)
+                }
             }
         }
     }
@@ -874,6 +881,26 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         _answer.value = null
     }
 
+    /** Answers already found, for 15 minutes: looking again at a score or a forecast is free. */
+    private val recent = LinkedHashMap<String, Pair<Long, Answer>>()
+
+    private suspend fun remembered(key: String, find: suspend () -> Answer?): Answer? {
+        val now = System.currentTimeMillis()
+        synchronized(recent) { recent[key] }?.let { (at, answer) -> if (now - at < REMEMBER_MS) return answer }
+        val found = find() ?: return null
+        synchronized(recent) {
+            recent[key] = now to found
+            if (recent.size > 40) recent.remove(recent.keys.first())
+        }
+        return found
+    }
+
+    /** For the assistant: the top results, or null when web results aren't set up. */
+    private suspend fun webResultsFor(q: String): List<Link>? {
+        val key = settingsRepo.searchKey.value ?: return null
+        return remembered("web:$q") { findWeb(key, q) }?.links.orEmpty()
+    }
+
     /** With the owner's Brave key, shown here; else in the browser. */
     private fun webSearch(q: String) {
         val key = settingsRepo.searchKey.value ?: return openWebSearch(q)
@@ -881,7 +908,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         _answer.value = AnswerState()
         answerJob = viewModelScope.launch {
             val found = try {
-                findWeb(key, q)
+                remembered("web:$q") { findWeb(key, q) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BraveSearch.Refused) {
@@ -1131,3 +1158,5 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_ACTIONS = 3
     }
 }
+
+private const val REMEMBER_MS = 15 * 60 * 1000L

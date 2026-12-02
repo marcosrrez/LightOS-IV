@@ -8,6 +8,9 @@ sealed interface Suggestion {
     val title: String
     val detail: String?
 
+    /** It goes online: an article, web results, or the assistant. */
+    val reachesOut: Boolean get() = false
+
     /** [alias] is the owner's own name for the app, when that's what matched. */
     data class OpenApp(val app: AppEntry, val alias: String? = null) : Suggestion {
         override val title get() = alias ?: app.fullName
@@ -66,6 +69,7 @@ sealed interface Suggestion {
 
     /** [typed] is what to search for instead if there's no sure answer. */
     data class LookUp(val lookup: Lookup, val typed: String) : Suggestion {
+        override val reachesOut get() = true
         override val title get() = when (lookup) {
             is Lookup.Weather -> "Weather"
             is Lookup.About -> "Look it up"
@@ -84,11 +88,13 @@ sealed interface Suggestion {
 
     /** Web results from Brave Search with the owner’s key, shown in LightOS. */
     data class SearchWeb(val text: String) : Suggestion {
+        override val reachesOut get() = true
         override val title get() = "Search the web"
         override val detail get() = "“$text”"
     }
 
     data class Ask(val text: String, val assistantReady: Boolean) : Suggestion {
+        override val reachesOut get() = true
         override val title get() = if (assistantReady) "Ask the assistant" else "Search the web"
         // Quoted, so it can't be mistaken for an app's name like the lines around it.
         override val detail get() = "“$text”"
@@ -154,10 +160,33 @@ object Resolver {
             ranked.firstOrNull()?.score == 0
         if (namesAnApp) out += openable + places else out += places + openable
 
-        out += Suggestion.Ask(raw, assistantReady)
-        // With the assistant set up, Ask goes to it; web results still show here.
-        if (assistantReady && webResults) out += Suggestion.SearchWeb(raw)
+        out += network(raw, text, assistantReady, webResults, looked = places.any { it is Suggestion.LookUp }, named = namesAnApp)
         return out
+    }
+
+    /**
+     * The network's rows, the one Enter should take first. The assistant takes several actions,
+     * the owner's own day and open questions; a short name is an article; the rest is a web
+     * search, with the assistant offered after it.
+     */
+    private fun network(
+        raw: String,
+        text: String,
+        assistantReady: Boolean,
+        webResults: Boolean,
+        looked: Boolean,
+        named: Boolean,
+    ): List<Suggestion> {
+        val web: Suggestion = if (webResults) Suggestion.SearchWeb(raw) else Suggestion.Ask(raw, false)
+        val ask = Suggestion.Ask(raw, true).takeIf { assistantReady }
+        val rows = when (Destinations.need(text)) {
+            Destinations.Need.Assistant, Destinations.Need.Thinking -> listOfNotNull(ask, web)
+            Destinations.Need.Article ->
+                if (looked || named) listOfNotNull(web, ask)
+                else listOfNotNull(Suggestion.LookUp(Lookup.About(raw.trim()), raw), web, ask)
+            Destinations.Need.Web -> listOfNotNull(web, ask)
+        }
+        return rows.distinct()
     }
 
     private fun openable(q: String, ranked: List<AppSearch.Match>, home: AppSearch.HomeOrder): List<Suggestion> {

@@ -181,6 +181,35 @@ object Destinations {
         return subject.trim().takeIf { it.any(Char::isLetter) && words.size <= 6 && words.none { w -> w in NOT_AN_ARTICLE } }
     }
 
+    /** What kind of question needs the network, to send Enter the right way. */
+    enum class Need { Assistant, Thinking, Article, Web }
+
+    private val COMPOUND = Regex("""\b(?:and then|then|and also|y luego)\b""", I)
+    private val ACTS = Regex("""^(?:text|call|message|start|open|set|turn|route|remind|send|play|switch)\b.*\band\b""", I)
+    private val PERSONAL = Regex("""\b(?:my|mis?)\s+(?:schedule|calendar|notes?|day|agenda|notas|calendario)\b""", I)
+    private val OPEN = Regex(
+        """^(?:how|why|should|could|would|can|which|explain|compare|c[oó]mo|por\s?qu[eé])\b|\b(?:difference between|vs\.?|versus|pros and cons)\b""",
+        I,
+    )
+    private val FRAMED = Regex("""^(?:who|what|when|where|did|does|do|is|are|was|were|qui[eé]n|qu[eé]|cu[aá]ndo|d[oó]nde)\b""", I)
+    private val NAME = Regex("""^[\p{L}][\p{L}.'’\-]*(?:\s+[\p{L}][\p{L}.'’\-]*){0,2}$""")
+
+    /**
+     * Where a question goes once nothing on the phone answers it: several actions or the
+     * owner's own day go to the assistant, as do open questions (how, why, which is better);
+     * a short name is an article; anything else is a web search.
+     */
+    fun need(text: String): Need {
+        val t = text.trim()
+        return when {
+            COMPOUND.containsMatchIn(t) || ACTS.containsMatchIn(t) || PERSONAL.containsMatchIn(t) -> Need.Assistant
+            OPEN.containsMatchIn(t) -> Need.Thinking
+            !FRAMED.containsMatchIn(t) && NAME.matches(t) &&
+                AppSearch.normalize(t).split(' ').none { it in NOT_AN_ARTICLE } -> Need.Article
+            else -> Need.Web
+        }
+    }
+
     private val ASKING = Regex("^(?:what's|what is|how much is|cu[aá]nto es)\\s+", I)
 
     /** "what is 15% of 80" without the asking. */

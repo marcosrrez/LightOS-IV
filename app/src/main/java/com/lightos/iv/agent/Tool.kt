@@ -1,5 +1,6 @@
 package com.lightos.iv.agent
 
+import com.lightos.iv.answers.Link
 import android.content.Context
 import android.content.Intent
 import com.lightos.iv.data.AppRepository
@@ -38,7 +39,11 @@ class ToolHost(
     private val onStatusBarLight: (Boolean) -> Unit,
     private val onStart: (Intent) -> Boolean,
     private val onDone: () -> Unit,
+    /** The owner's web results for a query, or null when they aren't set up. */
+    private val onWebResults: suspend (String) -> List<Link>? = { null },
 ) {
+    suspend fun webResults(query: String): List<Link>? = onWebResults(query)
+
     /** False when the owner paused this app and is being asked first. Throws if nothing can open it. */
     fun start(intent: Intent): Boolean = onStart(intent)
     /** A call or text the owner confirmed has gone out. */

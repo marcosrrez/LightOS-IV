@@ -1,5 +1,6 @@
 package com.lightos.iv.agent.tools
 
+import com.lightos.iv.answers.BraveSearch
 import android.content.Intent
 import android.hardware.camera2.CameraManager
 import android.net.Uri
@@ -126,7 +127,8 @@ class RouteToTool : Tool {
 class SearchWebTool : Tool {
     override val name = "search_web"
     override fun summarize(args: JsonObject, host: ToolHost): String = "Searching the web for “${args.str("query").orEmpty()}”"
-    override val description = "Open a web search in the browser."
+    override val description =
+        "Search the web. When the owner has web results set up, this returns the top results to read; answer from them. Otherwise it opens the browser."
 
     override fun parameters(): JsonObject = buildJsonObject {
         put("type", "object")
@@ -137,6 +139,24 @@ class SearchWebTool : Tool {
     override suspend fun run(args: JsonObject, host: ToolHost): ToolResult {
         val q = args.str("query")?.trim().orEmpty()
         if (q.isBlank()) return ToolResult.err("query is required")
+        val links = try {
+            host.webResults(q)
+        } catch (e: BraveSearch.Refused) {
+            return ToolResult.err(if (e.badKey) "Brave Search didn't accept the owner's key." else "Brave Search says no more searches for now.")
+        } catch (e: java.io.IOException) {
+            return ToolResult.err("Couldn't reach Brave Search: no connection.")
+        }
+        if (links != null) {
+            if (links.isEmpty()) return ToolResult.ok("No web results for \"$q\".")
+            val read = links.mapIndexed { i, l ->
+                "${i + 1}. ${l.title} (${l.site})" + (l.snippet?.let { "\n   $it" } ?: "") + "\n   ${l.url}"
+            }.joinToString("\n")
+            return ToolResult.ok(
+                "Web results for \"$q\" from Brave Search:\n$read\n\n" +
+                    "Answer from these in a few plain sentences. If they don't settle it, say so. " +
+                    "End with a line \"Sources:\" naming the sites you used.",
+            )
+        }
         return try {
             if (WebSearch.open(q, host::start)) ToolResult.ok("Opened web results for \"$q\".") else ASKED_FIRST
         } catch (e: Exception) {
