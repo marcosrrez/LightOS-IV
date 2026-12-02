@@ -279,6 +279,11 @@ it on, in the app's sheet or its word's.
   up to about 400 characters with proper quotes, and ends with "Read more on Wikipedia". With no sure answer it goes on to the assistant, or else the web.
 - **Searching the web** goes straight to the results in one step, from search or the
   assistant. It never stops at another search box unless nothing can open the results page.
+- **The owner's own search server** (SearXNG, HTTPS only, set in Settings > Web results) shows
+  web results in place instead: each a title, then its site and a line about it, opening the
+  page on a tap, with "See all results" for the server's own page. The query goes only to that
+  server, only on a tap or Enter. With the assistant set up, "Search the web" is offered after
+  "Ask the assistant". If the server can't be reached or finds nothing, the browser opens.
 - **Tapping the word** in the field opens it when its whole name is there, typed or
   completed, and the cursor is at its end. Long-press still selects.
 

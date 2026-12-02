@@ -14,6 +14,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -35,8 +36,30 @@ data class Answer(
     val url: String,
     val detail: String? = null,
     val matches: List<Match> = emptyList(),
+    val links: List<Link> = emptyList(),
 )
 
+/** A web result: its title, its address, the site it's on, and a line about it. */
+data class Link(val title: String, val url: String, val site: String, val snippet: String?)
+
+/** The owner's own SearXNG server. Only HTTPS, and only its address: no path, query or sign-in. */
+object SearchServer {
+    /** "search.example.com" or "https://search.example.com/search" become "https://search.example.com". */
+    fun clean(typed: String): String? {
+        var s = typed.trim().trimEnd('/')
+        if (s.isEmpty()) return null
+        if ("://" !in s) s = "https://$s"
+        val url = s.toHttpUrlOrNull() ?: return null
+        if (url.scheme != "https" || url.username.isNotEmpty() || url.password.isNotEmpty()) return null
+        if (url.query != null || url.fragment != null) return null
+        val path = url.encodedPath.trimEnd('/').removeSuffix("/search")
+        return "https://${url.host}${if (url.port != 443) ":${url.port}" else ""}$path"
+    }
+
+    /** The server's own page of results, to see them all. */
+    fun page(server: String, q: String): String =
+        "$server/search".toHttpUrl().newBuilder().addQueryParameter("q", q).build().toString()
+}
 /** One thing a name could mean: an article's title and its few-word description. */
 data class Match(val title: String, val detail: String?)
 
@@ -140,6 +163,22 @@ internal object AnswerParse {
             .distinctBy { it.title }
             .take(most)
 
+    /** A SearXNG reply's first few results, each once, with "Read more" and the like left out. */
+    fun web(raw: String, most: Int = 6): List<Link> =
+        root(raw)?.list("results").orEmpty()
+            .filterIsInstance<JsonObject>()
+            .mapNotNull { r ->
+                val url = r.text("url")?.toHttpUrlOrNull()?.takeIf { it.isHttps || it.scheme == "http" } ?: return@mapNotNull null
+                val title = r.text("title")?.trim() ?: return@mapNotNull null
+                val snippet = r.text("content")?.trim()
+                    ?.replace(Regex("""\s*(?:…|\.\.\.)?\s*Read more\s*$"""), "…")
+                    ?.replace(Regex("""\s+"""), " ")
+                    ?.takeIf { it.isNotBlank() && it != "…" }
+                Link(title, url.toString(), url.host.removePrefix("www.").removePrefix("m."), snippet)
+            }
+            .distinctBy { it.url.trimEnd('/') }
+            .take(most)
+
     private fun name(s: String) = AppSearch.normalize(s).removePrefix("the ")
 
     class Place(val name: String, val latitude: Double, val longitude: Double)
@@ -229,6 +268,16 @@ internal object AnswerParse {
 class AnswerClient {
     private val http by lazy {
         OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build()
+    }
+
+    /** Asks the owner's own search server. Null when it found nothing. */
+    suspend fun web(server: String, q: String): Answer? {
+        val url = "$server/search".toHttpUrl().newBuilder()
+            .addQueryParameter("q", q)
+            .addQueryParameter("format", "json")
+            .build()
+        val links = AnswerParse.web(get(url) ?: throw IOException("No reply")).takeIf { it.isNotEmpty() } ?: return null
+        return Answer(q, "", url.host, SearchServer.page(server, q), links = links)
     }
 
     suspend fun find(lookup: Lookup): Answer? = when (lookup) {

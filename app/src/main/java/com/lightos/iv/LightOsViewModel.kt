@@ -35,6 +35,7 @@ import com.lightos.iv.agent.phoneState
 import com.lightos.iv.agent.buildSystemPrompt
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.answers.Match
+import com.lightos.iv.answers.SearchServer
 import com.lightos.iv.answers.AnswerClient
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.command.PhonePage
@@ -98,6 +99,7 @@ sealed interface Sheet {
     data object PausedApps : Sheet
     /** [ask] when it was opened by asking for the weather, which then goes ahead. */
     data class WeatherPlace(val ask: Boolean) : Sheet
+    data object SearchServer : Sheet
     data class Word(val index: Int) : Sheet
     data class PickSlot(val index: Int?) : Sheet // null = add a new word
     data class AppMenu(val app: AppEntry) : Sheet
@@ -158,6 +160,22 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     val rituals: StateFlow<List<Ritual>> = settingsRepo.rituals
     val paused: StateFlow<Set<String>> = settingsRepo.paused
     val weatherPlace: StateFlow<String?> = settingsRepo.weatherPlace
+    val searchServer: StateFlow<String?> = settingsRepo.searchServer
+
+    /** False when it isn't an HTTPS address. */
+    fun saveSearchServer(typed: String): Boolean {
+        val clean = SearchServer.clean(typed) ?: return false
+        settingsRepo.setSearchServer(clean)
+        closeSheet()
+        whisper("Search server saved")
+        return true
+    }
+
+    fun clearSearchServer() {
+        settingsRepo.setSearchServer(null)
+        closeSheet()
+        whisper("Web results open in the browser again")
+    }
     val refused: StateFlow<Set<String>> = settingsRepo.refused
     val autoReport: StateFlow<Boolean> = settingsRepo.autoReport
     val slots: StateFlow<List<HomeSlot>> = settingsRepo.slots
@@ -200,6 +218,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     private var answerJob: Job? = null
     /** Replaced in tests, which never go online. */
     internal var findAnswer: suspend (Lookup) -> Answer? = AnswerClient()::find
+    internal var findWeb: suspend (server: String, q: String) -> Answer? = AnswerClient()::web
 
     private val _homeSignals = MutableSharedFlow<HomeSignal>(extraBufferCapacity = 8)
     val homeSignals: SharedFlow<HomeSignal> = _homeSignals.asSharedFlow()
@@ -775,6 +794,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
             is Suggestion.LookUp -> lookUp(s)
             Suggestion.ChooseWeatherPlace -> openSheet(Sheet.WeatherPlace(ask = true))
             is Suggestion.Ask -> if (s.assistantReady) ask(s.text) else webSearch(s.text)
+            is Suggestion.SearchWeb -> webSearch(s.text)
         }
     }
 
@@ -855,7 +875,31 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         _answer.value = null
     }
 
+    /** On the owner's own server when there is one, shown here; else in the browser. */
     private fun webSearch(q: String) {
+        val server = settingsRepo.searchServer.value ?: return openWebSearch(q)
+        lastLookup = null
+        _answer.value = AnswerState()
+        answerJob = viewModelScope.launch {
+            val found = try {
+                findWeb(server, q)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _answer.value = null
+                warn("Couldn’t reach your search server. Opening the browser instead.", tapped = false)
+                openWebSearch(q)
+                return@launch
+            }
+            if (found != null) _answer.value = AnswerState(found)
+            else {
+                _answer.value = null
+                openWebSearch(q)
+            }
+        }
+    }
+
+    private fun openWebSearch(q: String) {
         leavingFromCommand = runCatching { WebSearch.open(q, ::start) }
             .onFailure { warn("No app can search the web.") }
             .getOrDefault(false)

@@ -31,9 +31,9 @@ object Completion {
     private fun plain(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase()
 
-    /** At most [limit] rows, always keeping the last one: ask, or search the web. */
-    fun <T> rows(all: List<T>, limit: Int): List<T> =
-        if (all.size <= limit) all else all.take(limit - 1) + all.last()
+    /** At most [limit] rows, always keeping the last [keep]: ask, and search the web. */
+    fun <T> rows(all: List<T>, limit: Int, keep: Int = 1): List<T> =
+        if (all.size <= limit) all else all.take(limit - keep) + all.takeLast(keep)
 
     private val MARKS = Regex("\\p{Mn}+")
 }

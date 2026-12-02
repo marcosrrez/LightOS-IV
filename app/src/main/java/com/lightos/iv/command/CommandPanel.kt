@@ -138,6 +138,7 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
     val names = remember(slots, apps) { AppSearch.homeNames(slots, apps) }
     val home = remember(slots, apps) { AppSearch.homeOrder(slots, apps) }
     val weatherPlace by vm.weatherPlace.collectAsState()
+    val searchServer by vm.searchServer.collectAsState()
     val cfg by vm.agentConfig.collectAsState()
     val events by vm.events.collectAsState()
     val thinking by vm.thinking.collectAsState()
@@ -151,9 +152,12 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
     val talking = events.isNotEmpty() || thinking
     val heard = remember { events.size }
     // Once looked up, the lookup itself isn't offered again: what's left is to look further.
-    val suggestions = remember(input, apps, names, home, weatherPlace, cfg, answer != null) {
-        val all = Resolver.resolve(input, apps, cfg.isReady, names, home = home, weatherPlace = weatherPlace)
-        Completion.rows(if (answer == null) all else all.filter { it is Suggestion.Ask }, MAX_ROWS)
+    val suggestions = remember(input, apps, names, home, weatherPlace, searchServer, cfg, answer != null) {
+        val all = Resolver.resolve(
+            input, apps, cfg.isReady, names, home = home, weatherPlace = weatherPlace, searchServer = searchServer != null,
+        )
+        val asks = all.takeLastWhile { it is Suggestion.Ask || it is Suggestion.SearchWeb }
+        Completion.rows(if (answer == null) all else asks, MAX_ROWS, keep = asks.size.coerceAtLeast(1))
     }
     val best = suggestions.firstOrNull()
     val bounds = remember { mutableMapOf<Int, Rect>() }
@@ -174,7 +178,7 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
     fun run(index: Int) {
         val s = suggestions.getOrNull(index) ?: return
         // Room to read the answer or reply. Tapping the field brings the keyboard back.
-        if (s is Suggestion.LookUp || s is Suggestion.Ask) keyboard?.hide()
+        if (s is Suggestion.LookUp || s is Suggestion.Ask || s is Suggestion.SearchWeb) keyboard?.hide()
         if (s is Suggestion.Ask) vm.clearAnswer()
         vm.run(s, view, bounds[index]?.toAndroid())
         if (s is Suggestion.Ask || s is Suggestion.Calculate) field = TextFieldValue()
@@ -406,6 +410,27 @@ private fun AnswerView(
         Column(Modifier.padding(end = Space.gutter - Space.s12).semantics { liveRegion = LiveRegionMode.Polite }) {
             if (answer == null) {
                 Thinking("Looking it up")
+            } else if (answer.links.isNotEmpty()) {
+                // Web results as words: what each page is, and where. A tap opens it.
+                LText("“${answer.title}”", t.title, maxLines = 2, modifier = Modifier.semantics { heading() })
+                Column(Modifier.padding(top = Space.s8)) {
+                    answer.links.forEach { link ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Space.action)
+                                .pressable(origin = TransformOrigin(0f, 0.5f)) { onSource(link.url) }
+                                .padding(vertical = Space.s8),
+                            verticalArrangement = Arrangement.spacedBy(Space.s4),
+                        ) {
+                            LText(link.title, t.item, maxLines = 2)
+                            LText(
+                                link.snippet?.let { "${link.site} · $it" } ?: link.site,
+                                t.caption, color = soft, maxLines = 2,
+                            )
+                        }
+                    }
+                }
             } else if (answer.matches.isNotEmpty()) {
                 // A name with several meanings: the likeliest, as words to tap.
                 LText("“${answer.title}” could mean", t.title, modifier = Modifier.semantics { heading() })
@@ -441,11 +466,12 @@ private fun AnswerView(
                     LText(
                         when {
                             answer.matches.isNotEmpty() -> "See all on ${answer.source}"
+                            answer.links.isNotEmpty() -> "See all results"
                             more -> "Read more on ${answer.source}"
                             else -> "From ${answer.source}"
                         },
                         t.label,
-                        color = if (more) Light.palette.ink else soft,
+                        color = if (more || answer.links.isNotEmpty()) Light.palette.ink else soft,
                     )
                 }
             }

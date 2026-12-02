@@ -85,6 +85,35 @@ class AnswerParseTest {
         assertEquals(emptyList<Match>(), AnswerParse.matches("{}"))
     }
 
+    @Test fun readsWebResults() {
+        val raw = """{"query":"arsenal","results":[
+            {"url":"https://www.arsenal.com/","title":"Arsenal.com","content":"Official site of Arsenal FC …Read more"},
+            {"url":"https://www.arsenal.com","title":"Arsenal again","content":"Same page"},
+            {"url":"https://en.m.wikipedia.org/wiki/Arsenal_F.C.","title":"Arsenal F.C. - Wikipedia","content":""},
+            {"url":"javascript:alert(1)","title":"Bad"},
+            {"title":"No address"}]}"""
+        assertEquals(
+            listOf(
+                Link("Arsenal.com", "https://www.arsenal.com/", "arsenal.com", "Official site of Arsenal FC…"),
+                Link("Arsenal F.C. - Wikipedia", "https://en.m.wikipedia.org/wiki/Arsenal_F.C.", "en.m.wikipedia.org", null),
+            ),
+            AnswerParse.web(raw),
+        )
+        assertEquals(emptyList<Link>(), AnswerParse.web("""{"results":[]}"""))
+        assertEquals(emptyList<Link>(), AnswerParse.web("not json"))
+    }
+
+    @Test fun keepsOnlyTheServersAddress() {
+        listOf("search.example.com", "https://search.example.com/", "https://search.example.com/search", " Search.Example.com ").forEach {
+            assertEquals(it, "https://search.example.com", SearchServer.clean(it))
+        }
+        assertEquals("https://example.com:8443/searx", SearchServer.clean("https://example.com:8443/searx/search"))
+        listOf("", "http://search.example.com", "https://me:pw@search.example.com", "https://search.example.com/?q=x", "ftp://x.com").forEach {
+            assertNull(it, SearchServer.clean(it))
+        }
+        assertEquals("https://search.example.com/search?q=did%20arsenal%20win", SearchServer.page("https://search.example.com", "did arsenal win"))
+    }
+
     @Test fun saysWhichPlace() {
         fun portland(state: String) =
             """{"name":"Portland","latitude":1.5,"longitude":2.5,"admin1":"$state","country":"United States","country_code":"US"}"""

@@ -68,6 +68,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
 
     val paused by vm.paused.collectAsState()
     val weatherPlace by vm.weatherPlace.collectAsState()
+    val searchServer by vm.searchServer.collectAsState()
 
     var editing by remember { mutableStateOf(false) }
     var missing by remember { mutableStateOf<Pair<AgentConfig.Part, String>?>(null) }
@@ -168,6 +169,12 @@ fun SettingsScreen(vm: LightOsViewModel) {
                 detail = weatherPlace ?: "Used when you don’t name a place",
                 trailing = if (weatherPlace == null) "Choose" else "Change",
                 onClick = { vm.openSheet(Sheet.WeatherPlace(ask = false)) },
+            )
+            LRow(
+                "Web results",
+                detail = searchServer?.removePrefix("https://")?.let { "Shown here, from $it" } ?: "Open in the browser",
+                trailing = if (searchServer == null) "Use my server" else "Change",
+                onClick = { vm.openSheet(Sheet.SearchServer) },
             )
 
             Heading("Assistant")

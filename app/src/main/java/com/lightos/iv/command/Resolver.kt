@@ -82,6 +82,12 @@ sealed interface Suggestion {
         override val detail get() = "Choose your place first"
     }
 
+    /** Web results from the owner's own search server, shown in LightOS. */
+    data class SearchWeb(val text: String) : Suggestion {
+        override val title get() = "Search the web"
+        override val detail get() = "“$text”"
+    }
+
     data class Ask(val text: String, val assistantReady: Boolean) : Suggestion {
         override val title get() = if (assistantReady) "Ask the assistant" else "Search the web"
         // Quoted, so it can't be mistaken for an app's name like the lines around it.
@@ -108,6 +114,7 @@ object Resolver {
         maxApps: Int = 4,
         home: AppSearch.HomeOrder = AppSearch.HomeOrder(),
         weatherPlace: String? = null,
+        searchServer: Boolean = false,
     ): List<Suggestion> {
         val raw = input.trim()
         if (raw.isEmpty()) return emptyList()
@@ -148,6 +155,8 @@ object Resolver {
         if (namesAnApp) out += openable + places else out += places + openable
 
         out += Suggestion.Ask(raw, assistantReady)
+        // With the assistant set up, Ask goes to it; the owner's own server still searches.
+        if (assistantReady && searchServer) out += Suggestion.SearchWeb(raw)
         return out
     }
 

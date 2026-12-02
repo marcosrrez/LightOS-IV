@@ -128,6 +128,15 @@ class SettingsRepository(context: Context) {
     private val _weatherPlace = MutableStateFlow(initial[WEATHER_PLACE])
     val weatherPlace: StateFlow<String?> = _weatherPlace.asStateFlow()
 
+    /** The owner's own SearXNG server, for web results shown in LightOS. Null shows them in the browser. */
+    private val _searchServer = MutableStateFlow(initial[SEARCH_SERVER])
+    val searchServer: StateFlow<String?> = _searchServer.asStateFlow()
+
+    fun setSearchServer(address: String?) {
+        _searchServer.value = address
+        scope.launch { store.edit { if (address == null) it.remove(SEARCH_SERVER) else it[SEARCH_SERVER] = address } }
+    }
+
     /** Null or blank forgets it. */
     fun setWeatherPlace(place: String?) {
         val clean = place?.trim()?.takeIf { it.isNotEmpty() }
@@ -276,6 +285,7 @@ class SettingsRepository(context: Context) {
         private val LAST_REPORT = stringPreferencesKey("last_report")
         private val REFUSED = stringSetPreferencesKey("refused_permissions")
         private val WEATHER_PLACE = stringPreferencesKey("weather_place")
+        private val SEARCH_SERVER = stringPreferencesKey("search_server")
         private val PAUSED = stringSetPreferencesKey("paused_apps")
         private val HOME_LAYOUT = stringPreferencesKey("home_layout_v1")
     }

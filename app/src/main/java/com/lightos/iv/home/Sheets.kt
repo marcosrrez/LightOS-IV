@@ -102,6 +102,7 @@ fun SheetLayer(vm: LightOsViewModel, onCover: (() -> Float) -> Unit) {
             Sheet.Gestures -> SheetScroll { Gestures() }
             Sheet.PausedApps -> SheetScroll { PausedApps(vm) }
             is Sheet.WeatherPlace -> SheetScroll { WeatherPlace(vm, s.ask) }
+            Sheet.SearchServer -> SheetScroll { SearchServerSheet(vm) }
             is Sheet.Word -> SheetScroll { WordMenu(vm, s.index) }
             is Sheet.PickSlot -> PickSlot(vm, s.index)
             is Sheet.EditRitual -> SheetScroll { EditRitual(vm, s.id) }
@@ -378,6 +379,55 @@ private fun Swatch(s: Surface, selected: Boolean, modifier: Modifier, onPick: ()
             maxLines = 2,
             modifier = Modifier.padding(top = Space.s4),
         )
+    }
+}
+
+/** The owner's own SearXNG server. Its results then show in LightOS instead of the browser. */
+@Composable
+private fun SearchServerSheet(vm: LightOsViewModel) {
+    val saved = remember { vm.searchServer.value.orEmpty() }
+    var address by remember { mutableStateOf(saved) }
+    var wrong by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    fun save() { wrong = !vm.saveSearchServer(address) }
+
+    SheetTitle("Search server")
+    Column(Modifier.padding(horizontal = Space.gutterTool), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
+        Field(
+            value = address,
+            onValueChange = { address = it; wrong = false },
+            placeholder = "search.example.com",
+            label = "Your SearXNG address",
+            style = Light.type.body,
+            focusRequester = focus,
+            capitalization = KeyboardCapitalization.None,
+            onSubmit = ::save,
+        )
+        LText(
+            if (wrong) "Use an https:// address, with no sign-in in it."
+            else "Web results then show here as words, and each opens its page. What you search for is sent only to this server, and only when you search. Its JSON format has to be turned on.",
+            Light.type.caption, color = if (wrong) Light.palette.ink else Light.palette.inkSoft,
+            modifier = Modifier.padding(top = Space.s4),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = Space.s12),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (saved.isNotEmpty()) {
+                TextAction("Remove", Modifier.offset(x = -Space.s12)) { vm.clearSearchServer() }
+            }
+            Spacer(Modifier.weight(1f))
+            TextAction("Cancel", color = Light.palette.inkSoft) { vm.closeSheet() }
+            Spacer(Modifier.size(Space.s8))
+            if (address.isNotBlank()) PrimaryAction("Save", onClick = ::save)
+            else LText(
+                "Save", Light.type.label, color = Light.palette.inkFaint,
+                modifier = Modifier
+                    .semantics { disabled() }
+                    .padding(horizontal = Space.s24, vertical = Space.s16),
+            )
+        }
     }
 }
 

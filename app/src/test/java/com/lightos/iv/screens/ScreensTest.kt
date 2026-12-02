@@ -67,6 +67,7 @@ import com.lightos.iv.agent.tools.MakeDirectCallTool
 import com.lightos.iv.agent.tools.SendSmsTool
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.answers.Match
+import com.lightos.iv.answers.Link
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.command.WebSearch
 import com.lightos.iv.data.AgentConfig
@@ -427,6 +428,45 @@ class ScreensTest {
         compose.onNodeWithText("Clear").performClick()
         compose.waitForIdle()
         assertNull("Clear empties the question for a new one", vm.answer.value)
+    }
+
+    @Test fun webResultsShowHereFromTheOwnersServer() = open {
+        var asked: Pair<String, String>? = null
+        vm.findWeb = { server, q ->
+            asked = server to q
+            Answer(
+                q, "", "search.example.com", "https://search.example.com/search?q=x",
+                links = listOf(
+                    Link("Arsenal 2–1 Chelsea: match report", "https://example.com/report", "example.com", "Arsenal came from behind to win at the Emirates on Saturday…"),
+                    Link("Fixtures and results", "https://example.org/fixtures", "example.org", "Every match this season, with scores and dates."),
+                    Link("Arsenal F.C.", "https://example.net/arsenal", "example.net", null),
+                ),
+            )
+        }
+        app.settingsRepo.setSearchServer("https://search.example.com")
+        search("arsenal result")
+        compose.onNodeWithText("Search the web").performClick()
+        compose.waitForIdle()
+        assertEquals("https://search.example.com" to "arsenal result", asked)
+        shot("answer-web")
+        compose.onNodeWithText("See all results").assertIsDisplayed()
+        compose.onNodeWithText("Fixtures and results").performClick()
+        compose.waitForIdle()
+        assertEquals("https://example.org/fixtures", shadowOf(app).nextStartedActivity?.dataString)
+    }
+
+    @Test fun choosingASearchServer() = open {
+        vm.openSheet(Sheet.SearchServer)
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("http://search.example.com")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        shot("sheet-search-server-wrong")
+        assertNull(vm.searchServer.value)
+        compose.onNode(hasSetTextAction()).performTextReplacement("search.example.com")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        assertEquals("https://search.example.com", vm.searchServer.value)
     }
 
     @Test fun nothingIsLookedUpWhileTyping() = open {

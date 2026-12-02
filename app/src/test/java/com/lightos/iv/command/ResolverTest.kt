@@ -12,6 +12,15 @@ class ResolverTest {
     private fun first(q: String, ready: Boolean = true) = Resolver.resolve(q, apps, ready).first()
 
     @Test fun empty() = assertTrue(Resolver.resolve("  ", apps, true).isEmpty())
+
+    @Test fun theOwnersServerStillSearchesBesideTheAssistant() {
+        val both = Resolver.resolve("arsenal score", apps, true, searchServer = true)
+        assertEquals(Suggestion.SearchWeb("arsenal score"), both.last())
+        assertEquals(Suggestion.Ask("arsenal score", true), both[both.size - 2])
+        assertTrue(Resolver.resolve("arsenal score", apps, true).none { it is Suggestion.SearchWeb })
+        assertTrue("Without the assistant, Ask already searches", Resolver.resolve("arsenal score", apps, false, searchServer = true).none { it is Suggestion.SearchWeb })
+        assertEquals(listOf(1, 2, 8, 9), Completion.rows((1..9).toList(), 4, keep = 2))
+    }
     @Test fun note() = assertEquals(Suggestion.SaveNote("buy milk"), first("note: buy milk"))
     @Test fun jot() = assertEquals(Suggestion.SaveNote("call the bank"), first("jot call the bank"))
     @Test fun focusDefault() = assertEquals(Suggestion.StartFocus(25), first("focus"))
