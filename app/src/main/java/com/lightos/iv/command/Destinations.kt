@@ -187,7 +187,7 @@ object Destinations {
     private val COMPOUND = Regex("""\b(?:and then|then|and also|y luego)\b""", I)
     private val ACTS = Regex("""^(?:text|call|message|start|open|set|turn|route|remind|send|play|switch)\b.*\band\b""", I)
     private val PERSONAL = Regex("""\b(?:my|mis?)\s+(?:schedule|calendar|notes?|day|agenda|notas|calendario)\b""", I)
-    private val OPEN = Regex(
+    private val OPEN_QUESTION = Regex(
         """^(?:how|why|should|could|would|can|which|explain|compare|c[oó]mo|por\s?qu[eé])\b|\b(?:difference between|vs\.?|versus|pros and cons)\b""",
         I,
     )
@@ -203,7 +203,7 @@ object Destinations {
         val t = text.trim()
         return when {
             COMPOUND.containsMatchIn(t) || ACTS.containsMatchIn(t) || PERSONAL.containsMatchIn(t) -> Need.Assistant
-            OPEN.containsMatchIn(t) -> Need.Thinking
+            OPEN_QUESTION.containsMatchIn(t) -> Need.Thinking
             !FRAMED.containsMatchIn(t) && NAME.matches(t) &&
                 AppSearch.normalize(t).split(' ').none { it in NOT_AN_ARTICLE } -> Need.Article
             else -> Need.Web
