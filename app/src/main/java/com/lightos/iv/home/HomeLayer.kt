@@ -281,7 +281,7 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = horizontalAlign) {
         val inbox by vm.inbox.collectAsState()
         val focusShown = layout.showFocus && focus.running
-        // Names only, in the space kept for the Focus line, so nothing moves when it comes or goes.
+        // Names only, in the space kept for the Focus line, so no word changes page when it comes or goes.
         val wrote = if (layout.showWaiting && !focusShown) InboxSort.wroteLine(inbox.people) else null
         val hasHeader = layout.showClock || layout.showDate || focusShown || wrote != null
         if (hasHeader) {

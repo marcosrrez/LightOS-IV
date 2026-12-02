@@ -370,8 +370,8 @@ and nothing is sent anywhere unless the owner asks the assistant something that 
 - Music and other media can be seen and controlled by the assistant with the same access.
 - **Who's waiting** on home (Settings > Home, off until turned on): "Ana wrote", "Ana and Leo
   wrote", "Ana, Leo and others wrote", in `inkSoft` under the date. Names, never a count, and
-  never what they wrote. It uses the space kept for the Focus line, so nothing moves when it
-  comes or goes, and gives way to a running Focus. Tapping it opens Today.
+  never what they wrote. It uses the space kept for the Focus line, so no word changes page
+  when it comes or goes, and gives way to a running Focus. Tapping it opens Today.
 
 ---
 

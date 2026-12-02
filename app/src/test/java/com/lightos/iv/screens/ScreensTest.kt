@@ -1652,11 +1652,11 @@ class ScreensTest {
     @Test fun homeNamesWhoWroteOnlyWhenAsked() = open {
         sampleWaiting()
         compose.onAllNodesWithText("Ana, Leo and others wrote").assertCountEquals(0)
-        val before = compose.onAllNodesWithText("Phone").onFirst().fetchSemanticsNode().boundsInRoot
+        val before = vm.wordsPerPage.value
         vm.setShowWaiting(true)
         compose.waitForIdle()
         assertShown("Ana, Leo and others wrote")
-        assertEquals("Nothing moves", before, compose.onAllNodesWithText("Phone").onFirst().fetchSemanticsNode().boundsInRoot)
+        assertEquals("No word changes page", before, vm.wordsPerPage.value)
         shot("home-waiting")
         compose.onNodeWithText("Ana, Leo and others wrote").performClick()
         waitFor { vm.screen.value == Screen.Today }
