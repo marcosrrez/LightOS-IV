@@ -207,7 +207,8 @@ Taps that only navigate inside LightOS get no haptic. Silence is the default.
 ┌──────────────────────────────┐
 │            9:41              │  clock (optional: show / hide)
 │    Wednesday, November 18    │  date (optional: show / hide)
-│     Focus · 18 min left      │  live line (optional: show / hide when live)
+│     Focus · 18 min left      │  live line (optional: show / hide when live), or
+│                              │  "Ana wrote" (off until turned on), never both
 │                              │
 │            Phone             │  up to seven words a page, three pages,
 │          Messages            │  aligned Center (default), Left, or
@@ -364,6 +365,10 @@ and nothing is sent anywhere unless the owner asks the assistant something that 
 - Without access, Today has one row, **Show messages from people**, which opens Android's
   page for it. Empty is "No messages from people."
 - Music and other media can be seen and controlled by the assistant with the same access.
+- **Who's waiting** on home (Settings > Home, off until turned on): "Ana wrote", "Ana and Leo
+  wrote", "Ana, Leo and others wrote", in `inkSoft` under the date. Names, never a count, and
+  never what they wrote. It uses the space kept for the Focus line, so nothing moves when it
+  comes or goes, and gives way to a running Focus. Tapping it opens Today.
 
 ---
 
