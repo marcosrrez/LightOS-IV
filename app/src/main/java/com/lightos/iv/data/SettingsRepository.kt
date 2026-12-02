@@ -64,7 +64,16 @@ data class AgentConfig(
         }
     }
 
+    /**
+     * Early builds saved OpenAI's address as the default before anything was set up. Saving
+     * needs a key, so that address with no key was never chosen: it becomes Claude's.
+     */
+    fun withoutOldDefault(): AgentConfig =
+        if (baseUrl.trim().trimEnd('/') == OLD_DEFAULT_URL && apiKey.isBlank()) copy(baseUrl = CLAUDE_URL, model = CLAUDE_MODEL)
+        else this
+
     companion object {
+        private const val OLD_DEFAULT_URL = "https://api.openai.com/v1"
         const val CLAUDE_URL = "https://api.anthropic.com"
         const val CLAUDE_MODEL = "claude-sonnet-5-5"
 
@@ -189,11 +198,11 @@ class SettingsRepository(context: Context) {
         // from there once the encrypted copy reads back.
         val plain = initial[API_KEY]
         if (plain == null) {
-            val key = secrets.read() ?: return
-            _agentConfig.update { it.copy(apiKey = key) }
+            secrets.read()?.let { key -> _agentConfig.update { it.copy(apiKey = key) } }
         } else if (secrets.write(plain)) {
             store.edit { it.remove(API_KEY) }
         }
+        _agentConfig.update { it.withoutOldDefault() }
     }
 
     fun setRituals(rituals: List<Ritual>) {

@@ -21,6 +21,17 @@ class AgentConfigTest {
         assertEquals(Part.Key, missing("https://example.com", key = ""))
     }
 
+    @Test fun anUnusedOldDefaultBecomesClaude() {
+        val claude = AgentConfig().withoutOldDefault()
+        assertEquals(AgentConfig(), AgentConfig("https://api.openai.com/v1", "gpt-4o-mini").withoutOldDefault())
+        assertEquals(AgentConfig(off = true), AgentConfig("https://api.openai.com/v1/", "gpt-4o-mini", off = true).withoutOldDefault())
+        assertEquals(AgentConfig(), claude)
+        val chosen = AgentConfig("https://api.openai.com/v1", "gpt-4o-mini", "sk-made-up")
+        assertEquals("A set-up service stays", chosen, chosen.withoutOldDefault())
+        val local = AgentConfig("http://localhost:11434/v1", "llama")
+        assertEquals(local, local.withoutOldDefault())
+    }
+
     @Test fun onlyThisPhoneNeedsNoKey() {
         listOf("http://localhost:11434/v1", "http://127.0.0.1:8080", "http://10.0.2.2/v1", "HTTP://LOCALHOST").forEach {
             assertNull(it, missing(it, key = ""))
