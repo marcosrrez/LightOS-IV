@@ -24,14 +24,21 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
 
-/** A short answer, always with where it came from. [detail] is a few words saying what it is. */
+/**
+ * A short answer, always with where it came from. [detail] is a few words saying what it is.
+ * When a name could mean several things, [matches] holds the likeliest and [text] is empty.
+ */
 data class Answer(
     val title: String,
     val text: String,
     val source: String,
     val url: String,
     val detail: String? = null,
+    val matches: List<Match> = emptyList(),
 )
+
+/** One thing a name could mean: an article's title and its few-word description. */
+data class Match(val title: String, val detail: String?)
 
 /** Reads the sources' replies. Anything unsure is null: no answer beats a wrong one. */
 internal object AnswerParse {
@@ -106,6 +113,32 @@ internal object AnswerParse {
             )
         }
     }
+
+    /** The list of meanings, when what was asked for is one: its title and address. */
+    fun meanings(raw: String, subject: String): Pair<String, String>? {
+        val query = root(raw)?.obj("query") ?: return null
+        val page = query.list("pages").firstOrNull() as? JsonObject ?: return null
+        if (page.obj("pageprops")?.containsKey("disambiguation") != true) return null
+        val title = page.text("title") ?: return null
+        val url = page.text("fullurl")?.takeIf { it.startsWith("https://") } ?: return null
+        val redirects = query.list("redirects").mapNotNull { (it as? JsonObject)?.text("from") }
+        val asked = name(subject)
+        if ((redirects + title).none { name(it).removeSuffix(" (disambiguation)") == asked }) return null
+        return title.removeSuffix(" (disambiguation)") to url
+    }
+
+    /** The likeliest articles from a search, in its order, leaving out other lists of meanings. */
+    fun matches(raw: String, most: Int = 4): List<Match> =
+        root(raw)?.obj("query")?.list("pages").orEmpty()
+            .filterIsInstance<JsonObject>()
+            .filter { it.obj("pageprops")?.containsKey("disambiguation") != true }
+            .sortedBy { it.value("index")?.doubleOrNull ?: Double.MAX_VALUE }
+            .mapNotNull { page ->
+                val title = page.text("title") ?: return@mapNotNull null
+                Match(title, page.text("description")?.trim()?.replaceFirstChar { it.uppercase() })
+            }
+            .distinctBy { it.title }
+            .take(most)
 
     private fun name(s: String) = AppSearch.normalize(s).removePrefix("the ")
 
@@ -216,7 +249,22 @@ class AnswerClient {
                 .addQueryParameter("inprop", "url")
                 .addQueryParameter("ppprop", "disambiguation")
                 .build()
-            get(url)?.let { AnswerParse.article(it, lookup.subject) }
+            val raw = get(url)
+            raw?.let { AnswerParse.article(it, lookup.subject) }
+                ?: raw?.let { AnswerParse.meanings(it, lookup.subject) }?.let { (title, list) ->
+                    val search = "https://$site.wikipedia.org/w/api.php".toHttpUrl().newBuilder()
+                        .addQueryParameter("action", "query")
+                        .addQueryParameter("format", "json")
+                        .addQueryParameter("formatversion", "2")
+                        .addQueryParameter("generator", "search")
+                        .addQueryParameter("gsrsearch", lookup.subject)
+                        .addQueryParameter("gsrlimit", "8")
+                        .addQueryParameter("prop", "pageprops|description")
+                        .addQueryParameter("ppprop", "disambiguation")
+                        .build()
+                    val found = get(search)?.let { AnswerParse.matches(it) }.orEmpty()
+                    found.takeIf { it.size >= 2 }?.let { Answer(title, "", "Wikipedia", list, matches = it) }
+                }
         }
         is Lookup.Weather -> {
             val search = "https://geocoding-api.open-meteo.com/v1/search".toHttpUrl().newBuilder()

@@ -364,8 +364,10 @@ Look again on every return.
 
 ### Answers and conversations
 
-- An answer, or a lookup under way, has **Ask again** beside the question and **Close** beside
-  its source. Weather says its unit once, as the forecast gave it, and "No rain or snow
+- An answer, or a lookup under way, has **Clear** beside the question (it empties it for a new
+  one; tapping the question edits it) and **Close** beside its source. A name with several
+  meanings shows the likeliest few as words with their descriptions, each opening its article,
+  and "See all on Wikipedia". Weather says its unit once, as the forecast gave it, and "No rain or snow
   expected" only for a real 0%.
 - "You" or "Assistant" is above each turn. What it says before acting is `inkSoft`.
 - **Start over** is always at the start of the header and asks first. **Stop** is at the other

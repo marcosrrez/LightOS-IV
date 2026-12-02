@@ -66,6 +66,7 @@ import com.lightos.iv.agent.PhoneText
 import com.lightos.iv.agent.tools.MakeDirectCallTool
 import com.lightos.iv.agent.tools.SendSmsTool
 import com.lightos.iv.answers.Answer
+import com.lightos.iv.answers.Match
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.command.WebSearch
 import com.lightos.iv.data.AgentConfig
@@ -395,6 +396,37 @@ class ScreensTest {
         assertNull("A new question clears the old answer", vm.answer.value)
         compose.onAllNodesWithText("Weather").onLast().performClick()
         shot("answer-weather")
+    }
+
+    @Test fun aNameWithSeveralMeaningsOffersThem() = open {
+        val asked = mutableListOf<Lookup>()
+        vm.findAnswer = { lookup ->
+            asked += lookup
+            when ((lookup as Lookup.About).subject) {
+                "Spike Lee" -> Answer("Spike Lee", "Spike Lee is an American filmmaker.", "Wikipedia", "https://example.com/lee", "American filmmaker (born 1957)")
+                else -> Answer(
+                    "Spike", "", "Wikipedia", "https://example.com/spike",
+                    matches = listOf(
+                        Match("Spike Lee", "American filmmaker (born 1957)"),
+                        Match("Spike Jonze", "American filmmaker"),
+                        Match("Spike Milligan", "Comedian and writer"),
+                    ),
+                )
+            }
+        }
+        search("who is spike")
+        compose.onNodeWithText("Look it up").performClick()
+        compose.waitForIdle()
+        shot("answer-meanings")
+        compose.onNodeWithText("“Spike” could mean").assertIsDisplayed()
+        compose.onNodeWithText("See all on Wikipedia").assertIsDisplayed()
+        compose.onNodeWithText("Spike Lee").performClick()
+        compose.waitForIdle()
+        assertEquals(Lookup.About("Spike Lee"), asked.last())
+        compose.onNodeWithText("Read more on Wikipedia").assertIsDisplayed()
+        compose.onNodeWithText("Clear").performClick()
+        compose.waitForIdle()
+        assertNull("Clear empties the question for a new one", vm.answer.value)
     }
 
     @Test fun nothingIsLookedUpWhileTyping() = open {

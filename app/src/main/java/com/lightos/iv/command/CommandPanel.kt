@@ -85,6 +85,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.lightos.iv.AnswerState
+import com.lightos.iv.answers.Match
+import androidx.compose.ui.graphics.TransformOrigin
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.agent.AgentEvent
 import com.lightos.iv.design.LText
@@ -196,7 +198,7 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
         )
         val shown = answer
         if (shown != null) {
-            AnswerView(shown, Modifier.weight(1f), onSource = { vm.openLink(it) }, onClose = { state.dismiss() })
+            AnswerView(shown, Modifier.weight(1f), onSource = { vm.openLink(it) }, onMatch = vm::lookUpMatch, onClose = { state.dismiss() })
         } else if (talking) {
             Row(
                 Modifier.fillMaxWidth().padding(start = Space.gutter - Space.s12, end = Space.s12, top = Space.s8),
@@ -276,7 +278,7 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
                     modifier = Modifier.weight(1f).padding(end = Space.s12).semantics { traversalIndex = 0f },
                 )
                 if (answer != null) {
-                    TextAction("Ask again", Modifier.semantics { traversalIndex = 99f }, color = p.inkSoft) {
+                    TextAction("Clear", Modifier.semantics { traversalIndex = 99f }, color = p.inkSoft) {
                         vm.clearAnswer()
                         field = TextFieldValue()
                         focusRequester.requestFocus()
@@ -382,7 +384,13 @@ private fun CommandField(
 }
 
 @Composable
-private fun AnswerView(state: AnswerState, modifier: Modifier, onSource: (String) -> Unit, onClose: () -> Unit) {
+private fun AnswerView(
+    state: AnswerState,
+    modifier: Modifier,
+    onSource: (String) -> Unit,
+    onMatch: (Match) -> Unit,
+    onClose: () -> Unit,
+) {
     val t = Light.type
     val soft = Light.palette.inkSoft
     val answer = state.answer
@@ -390,13 +398,31 @@ private fun AnswerView(state: AnswerState, modifier: Modifier, onSource: (String
         modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            // Close brings its own padding, so it ends level with Ask again.
+            // Close brings its own padding, so it ends level with Clear.
             .padding(start = Space.gutter, end = Space.s12, top = Space.s24, bottom = Space.s24),
         verticalArrangement = Arrangement.Bottom,
     ) {
         Column(Modifier.padding(end = Space.gutter - Space.s12).semantics { liveRegion = LiveRegionMode.Polite }) {
             if (answer == null) {
                 Thinking("Looking it up")
+            } else if (answer.matches.isNotEmpty()) {
+                // A name with several meanings: the likeliest, as words to tap.
+                LText("“${answer.title}” could mean", t.title, modifier = Modifier.semantics { heading() })
+                Column(Modifier.padding(top = Space.s8)) {
+                    answer.matches.forEach { match ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Space.action)
+                                .pressable(origin = TransformOrigin(0f, 0.5f)) { onMatch(match) }
+                                .padding(vertical = Space.s8),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            LText(match.title, t.item)
+                            match.detail?.let { LText(it, t.caption, color = soft) }
+                        }
+                    }
+                }
             } else {
                 LText(answer.title, t.title, modifier = Modifier.semantics { heading() })
                 answer.detail?.let { LText(it, t.caption, color = soft, modifier = Modifier.padding(top = Space.s4)) }
@@ -412,7 +438,11 @@ private fun AnswerView(state: AnswerState, modifier: Modifier, onSource: (String
                     // An article has more to read; other sources are only credited.
                     val more = answer.source == "Wikipedia"
                     LText(
-                        if (more) "Read more on ${answer.source}" else "From ${answer.source}",
+                        when {
+                            answer.matches.isNotEmpty() -> "See all on ${answer.source}"
+                            more -> "Read more on ${answer.source}"
+                            else -> "From ${answer.source}"
+                        },
                         t.label,
                         color = if (more) Light.palette.ink else soft,
                     )

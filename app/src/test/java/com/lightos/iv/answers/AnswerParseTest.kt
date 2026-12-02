@@ -55,6 +55,36 @@ class AnswerParseTest {
         )
     }
 
+    @Test fun findsTheMeaningsOfAName() {
+        val list = """{"query":{"pages":[{"title":"Spike","fullurl":"https://en.wikipedia.org/wiki/Spike","pageprops":{"disambiguation":""}}]}}"""
+        assertEquals("Spike" to "https://en.wikipedia.org/wiki/Spike", AnswerParse.meanings(list, "spike"))
+        assertEquals(
+            "Mercury" to "https://en.wikipedia.org/wiki/M",
+            AnswerParse.meanings("""{"query":{"pages":[{"title":"Mercury (disambiguation)","fullurl":"https://en.wikipedia.org/wiki/M","pageprops":{"disambiguation":""}}]}}""", "Mercury"),
+        )
+        assertNull("Only what was asked for", AnswerParse.meanings(list, "spike lee"))
+        assertNull("An article isn't a list", AnswerParse.meanings(article("Spike"), "spike"))
+        assertNull(AnswerParse.meanings("{}", "spike"))
+
+        val found = """{"query":{"pages":[
+            {"title":"Spike Jonze","index":3,"description":"american filmmaker"},
+            {"title":"Spike (disambiguation)","index":1,"pageprops":{"disambiguation":""}},
+            {"title":"Spike Lee","index":2,"description":"American filmmaker (born 1957)"},
+            {"title":"Spike Milligan","index":4},
+            {"title":"Spike (Buffy)","index":5},
+            {"title":"Spike Spiegel","index":6}]}}"""
+        assertEquals(
+            listOf(
+                Match("Spike Lee", "American filmmaker (born 1957)"),
+                Match("Spike Jonze", "American filmmaker"),
+                Match("Spike Milligan", null),
+                Match("Spike (Buffy)", null),
+            ),
+            AnswerParse.matches(found),
+        )
+        assertEquals(emptyList<Match>(), AnswerParse.matches("{}"))
+    }
+
     @Test fun saysWhichPlace() {
         fun portland(state: String) =
             """{"name":"Portland","latitude":1.5,"longitude":2.5,"admin1":"$state","country":"United States","country_code":"US"}"""

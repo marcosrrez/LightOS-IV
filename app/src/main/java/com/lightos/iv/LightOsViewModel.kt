@@ -34,6 +34,7 @@ import com.lightos.iv.agent.fixedSystemPrompt
 import com.lightos.iv.agent.phoneState
 import com.lightos.iv.agent.buildSystemPrompt
 import com.lightos.iv.answers.Answer
+import com.lightos.iv.answers.Match
 import com.lightos.iv.answers.AnswerClient
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.command.PhonePage
@@ -816,7 +817,16 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         whisper("Weather place cleared")
     }
 
+    /** Looks up one of the meanings a name could have, in the same language as before. */
+    fun lookUpMatch(match: Match) {
+        val spanish = (lastLookup as? Lookup.About)?.spanish ?: false
+        lookUp(Suggestion.LookUp(Lookup.About(match.title, spanish), match.title))
+    }
+
+    private var lastLookup: Lookup? = null
+
     private fun lookUp(s: Suggestion.LookUp) {
+        lastLookup = s.lookup
         answerJob?.cancel()
         _answer.value = AnswerState()
         answerJob = viewModelScope.launch {
