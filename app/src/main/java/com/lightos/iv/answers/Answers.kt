@@ -123,7 +123,7 @@ internal object AnswerParse {
         val url = page.text("fullurl")?.takeIf { it.startsWith("https://") } ?: return null
         val redirects = query.list("redirects").mapNotNull { (it as? JsonObject)?.text("from") }
         val asked = name(subject)
-        if ((redirects + title).none { name(it).removeSuffix(" (disambiguation)") == asked }) return null
+        if ((redirects + title).none { name(it.removeSuffix(" (disambiguation)")) == asked }) return null
         return title.removeSuffix(" (disambiguation)") to url
     }
 
