@@ -68,6 +68,7 @@ import com.lightos.iv.agent.tools.SendSmsTool
 import com.lightos.iv.answers.Answer
 import com.lightos.iv.answers.Match
 import com.lightos.iv.answers.Link
+import com.lightos.iv.answers.Fact
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.command.STARTERS
 import com.lightos.iv.command.WebSearch
@@ -456,6 +457,31 @@ class ScreensTest {
         compose.onNodeWithText("Fixtures and results").performClick()
         compose.waitForIdle()
         assertEquals("https://example.org/fixtures", shadowOf(app).nextStartedActivity?.dataString)
+    }
+
+    @Test fun aCardAboutTheThingComesFirst() = open {
+        vm.findWeb = { _, q ->
+            Answer(
+                q, "", "Brave Search", "https://search.brave.com/search?q=x",
+                links = listOf(
+                    Link("Will Smith - Wikipedia", "https://example.org/will", "example.org", "Willard Carroll Smith II is an American actor…"),
+                    Link("Will Smith (@willsmith)", "https://example.com/ws", "example.com", null),
+                ),
+                fact = Fact(
+                    "Will Smith", "American actor and rapper",
+                    "Willard Carroll Smith II is an American actor, rapper and film producer, known for comedy and drama alike.",
+                    listOf("Born" to "September 25, 1968", "Height" to "1.88 m"),
+                    "https://example.org/will",
+                ),
+            )
+        }
+        kotlinx.coroutines.runBlocking { app.settingsRepo.setSearchKey("made-up-key") }
+        search("will smith height")
+        compose.onNodeWithText("Search the web").performClick()
+        compose.waitForIdle()
+        shot("answer-web-card")
+        compose.onNodeWithText("American actor and rapper").assertIsDisplayed()
+        compose.onNodeWithText("1.88 m").assertIsDisplayed()
     }
 
     @Test fun choosingABraveKey() = open {

@@ -103,6 +103,40 @@ class AnswerParseTest {
         assertEquals(emptyList<Link>(), AnswerParse.web("not json"))
     }
 
+    @Test fun newsComesFirstAndSaysHowOld() {
+        val raw = """{"news":{"results":[
+            {"title":"Arsenal 2-2 Man City","url":"https://news.example.com/a","description":"A late equaliser.","age":"2 hours ago"},
+            {"title":"Second story","url":"https://news.example.org/b","age":"1 day ago"},
+            {"title":"Third story","url":"https://news.example.net/c"}]},
+            "web":{"results":[{"title":"Arsenal.com","url":"https://www.arsenal.com/"}]}}"""
+        assertEquals(
+            listOf(
+                Link("Arsenal 2-2 Man City", "https://news.example.com/a", "news.example.com", "2 hours ago · A late equaliser."),
+                Link("Second story", "https://news.example.org/b", "news.example.org", "1 day ago"),
+                Link("Arsenal.com", "https://www.arsenal.com/", "arsenal.com", null),
+            ),
+            AnswerParse.web(raw),
+        )
+    }
+
+    @Test fun readsBravesCardAboutAThing() {
+        val raw = """{"infobox":{"type":"graph","results":[{"type":"infobox","subtype":"entity",
+            "title":"Will Smith","description":"american actor and rapper","url":"https://en.wikipedia.org/wiki/Will_Smith",
+            "long_desc":"Willard Carroll Smith II is an American actor, rapper and film producer. He has received many awards.",
+            "attributes":[["Born","September 25, 1968"],["Spouse","Jada Pinkett Smith"],["",""],["Height","1.88 m"],["Children","3"]]}]}}"""
+        assertEquals(
+            Fact(
+                "Will Smith", "American actor and rapper",
+                "Willard Carroll Smith II is an American actor, rapper and film producer. He has received many awards.",
+                listOf("Born" to "September 25, 1968", "Spouse" to "Jada Pinkett Smith", "Height" to "1.88 m"),
+                "https://en.wikipedia.org/wiki/Will_Smith",
+            ),
+            AnswerParse.fact(raw),
+        )
+        assertNull("A title alone says nothing", AnswerParse.fact("""{"infobox":{"results":[{"title":"X"}]}}"""))
+        assertNull(AnswerParse.fact("{}"))
+    }
+
     @Test fun linksToBravesOwnPage() {
         assertEquals("https://search.brave.com/search?q=did%20arsenal%20win", BraveSearch.page("did arsenal win"))
         assertEquals("a < b & c", AnswerParse.plainHtml("a &lt; <b>b</b> &amp;  c"))
