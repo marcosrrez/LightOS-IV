@@ -173,7 +173,7 @@ fun SettingsScreen(vm: LightOsViewModel) {
             LRow(
                 "Web results",
                 detail = if (searchKey != null) "Shown here, from Brave Search" else "Open in the browser",
-                trailing = if (searchKey == null) "Set up" else "Change",
+                trailing = if (searchKey == null) "Add key" else "Change",
                 onClick = { vm.openSheet(Sheet.SearchKey) },
             )
 
