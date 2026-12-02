@@ -57,6 +57,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # TEMPORARY: for reviewing new screens where artifacts can't be downloaded. Removed next commit.
+      - name: Print new screens
+        if: always()
+        run: |
+          cd app/build/screens || exit 0
+          for f in today-waiting today-waiting-apps today-waiting-200 today-reply today-replied today-messages-access search-reply confirm-reply confirm-call-contact settings-messages home-waiting; do
+            if [ -f "$f.png" ]; then
+              convert "$f.png" -resize 50% "/tmp/$f.png" 2>/dev/null || cp "$f.png" "/tmp/$f.png"
+              echo "BEGIN $f"; base64 -w 1000 "/tmp/$f.png"; echo "END $f"
+            fi
+          done
+
       - name: Assemble release
         env:
           LIGHTOS_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
