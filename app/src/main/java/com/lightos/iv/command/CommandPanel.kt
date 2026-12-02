@@ -411,8 +411,30 @@ private fun AnswerView(
                 Thinking("Looking it up")
             } else if (answer.links.isNotEmpty()) {
                 // Web results as words: what each page is, and where. A tap opens it.
-                LText("“${answer.title}”", t.title, maxLines = 2, modifier = Modifier.semantics { heading() })
-                Column(Modifier.padding(top = Space.s8)) {
+                val fact = answer.fact
+                if (fact == null) {
+                    LText("“${answer.title}”", t.title, maxLines = 2, modifier = Modifier.semantics { heading() })
+                } else {
+                    // What the web knows about it, before the pages: a few lines and a few facts.
+                    Column(
+                        Modifier.fillMaxWidth().then(
+                            fact.url?.let { url -> Modifier.pressable(origin = TransformOrigin(0f, 0.5f)) { onSource(url) } } ?: Modifier,
+                        ),
+                    ) {
+                        LText(fact.title, t.title, maxLines = 2, modifier = Modifier.semantics { heading() })
+                        fact.detail?.let { LText(it, t.caption, color = soft, modifier = Modifier.padding(top = Space.s4)) }
+                        fact.text?.let { LText(it, t.reading, maxLines = 5, modifier = Modifier.padding(top = Space.s12)) }
+                        if (fact.facts.isNotEmpty()) Column(Modifier.padding(top = Space.s12), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
+                            fact.facts.forEach { (label, value) ->
+                                Row {
+                                    LText(label, t.caption, color = soft, maxLines = 1, modifier = Modifier.padding(end = Space.s8))
+                                    LText(value, t.caption, maxLines = 2)
+                                }
+                            }
+                        }
+                    }
+                }
+                Column(Modifier.padding(top = if (fact == null) Space.s8 else Space.s24)) {
                     answer.links.forEach { link ->
                         Column(
                             Modifier

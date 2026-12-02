@@ -294,7 +294,10 @@ it on, in the app's sheet or its word's.
   The assistant's own web search reads the same results and answers in words, naming sources.
 - **Web results with the owner's Brave Search key** (Settings > Web results, kept encrypted
   like the assistant's key) show in place: each a title, then its site and a line about it,
-  opening the page on a tap, with "See all results" for Brave's own page. The query goes to
+  opening the page on a tap, with "See all results" for Brave's own page. When Brave has a card
+  about the thing asked for, it comes first: its name, a few words on what it is, up to five
+  lines, and up to three facts. The two newest news stories lead the results, saying how old
+  they are. The query goes to
   Brave only on a tap or Enter. With the assistant set up, "Search the web" is offered after
   "Ask the assistant". A refused key says so; too many searches or nothing found opens the
   browser.

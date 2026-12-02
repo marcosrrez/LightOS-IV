@@ -37,6 +37,17 @@ data class Answer(
     val detail: String? = null,
     val matches: List<Match> = emptyList(),
     val links: List<Link> = emptyList(),
+    /** What the web knows about the thing asked for, shown above its results. */
+    val fact: Fact? = null,
+)
+
+/** A web search's own card about a person, place or thing: a few lines, and up to three facts. */
+data class Fact(
+    val title: String,
+    val detail: String?,
+    val text: String?,
+    val facts: List<Pair<String, String>>,
+    val url: String?,
 )
 
 /** A web result: its title, its address, the site it's on, and a line about it. */
@@ -157,18 +168,43 @@ internal object AnswerParse {
             .distinctBy { it.title }
             .take(most)
 
-    /** A Brave reply's first few web results, each once, as plain words. */
-    fun web(raw: String, most: Int = 6): List<Link> =
-        root(raw)?.obj("web")?.list("results").orEmpty()
+    /**
+     * A Brave reply's results, each once, as plain words: the two newest news stories first,
+     * saying how old they are, then the web.
+     */
+    fun web(raw: String, most: Int = 6): List<Link> {
+        val reply = root(raw) ?: return emptyList()
+        fun links(key: String) = reply.obj(key)?.list("results").orEmpty()
             .filterIsInstance<JsonObject>()
             .mapNotNull { r ->
                 val url = r.text("url")?.toHttpUrlOrNull()?.takeIf { it.isHttps || it.scheme == "http" } ?: return@mapNotNull null
                 val title = r.text("title")?.let(::plainHtml)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val snippet = r.text("description")?.let(::plainHtml)?.takeIf { it.isNotBlank() }
-                Link(title, url.toString(), url.host.removePrefix("www."), snippet)
+                val about = r.text("description")?.let(::plainHtml)?.takeIf { it.isNotBlank() }
+                val age = r.text("age")?.let(::plainHtml)?.takeIf { key == "news" && it.isNotBlank() }
+                Link(title, url.toString(), url.host.removePrefix("www."), listOfNotNull(age, about).joinToString(" · ").ifBlank { null })
             }
+        return (links("news").take(2) + links("web"))
             .distinctBy { it.url.trimEnd('/') }
             .take(most)
+    }
+
+    /** Brave's card about the thing asked for, if it has one. */
+    fun fact(raw: String): Fact? {
+        val card = root(raw)?.obj("infobox")?.list("results")?.firstOrNull() as? JsonObject ?: return null
+        val title = card.text("title")?.let(::plainHtml)?.takeIf { it.isNotBlank() } ?: return null
+        val detail = (card.text("description") ?: card.text("label"))?.let(::plainHtml)
+            ?.takeIf { it.isNotBlank() && it.length <= 80 }?.replaceFirstChar { it.uppercase() }
+        val text = card.text("long_desc")?.let(::plainHtml)?.let(::tidy)?.takeIf { it.isNotBlank() }
+        val facts = (card["attributes"] as? JsonArray).orEmpty().mapNotNull { pair ->
+            val parts = (pair as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(::plainHtml) }
+            val label = parts?.getOrNull(0)?.takeIf { it.isNotBlank() && it.length <= 30 } ?: return@mapNotNull null
+            val value = parts.getOrNull(1)?.takeIf { it.isNotBlank() && it.length <= 60 } ?: return@mapNotNull null
+            label.replaceFirstChar { it.uppercase() } to value
+        }.take(3)
+        val url = (card.text("url") ?: card.text("website_url"))?.toHttpUrlOrNull()?.takeIf { it.isHttps }?.toString()
+        if (text == null && facts.isEmpty()) return null
+        return Fact(title, detail, text, facts, url)
+    }
 
     /** Brave marks matches with tags like <strong>, and escapes some characters. */
     fun plainHtml(s: String): String = s
@@ -279,13 +315,15 @@ class AnswerClient {
         val url = BraveSearch.API.toHttpUrl().newBuilder()
             .addQueryParameter("q", q)
             .addQueryParameter("count", "8")
+            .addQueryParameter("text_decorations", "false")
             .build()
         val request = Request.Builder().url(url)
             .header("Accept", "application/json")
             .header("X-Subscription-Token", key)
             .build()
-        val links = AnswerParse.web(send(request)).takeIf { it.isNotEmpty() } ?: return null
-        return Answer(q, "", "Brave Search", BraveSearch.page(q), links = links)
+        val raw = send(request)
+        val links = AnswerParse.web(raw).takeIf { it.isNotEmpty() } ?: return null
+        return Answer(q, "", "Brave Search", BraveSearch.page(q), links = links, fact = AnswerParse.fact(raw))
     }
 
     /** The reply's text; Brave's refusals are told apart so the owner knows which. */
@@ -302,7 +340,7 @@ class AnswerClient {
                     response.use {
                         when {
                             it.isSuccessful -> it.peekBody(MAX_BYTES).string()
-                            it.code == 401 || it.code == 403 || it.code == 422 -> throw BraveSearch.Refused(badKey = true)
+                            it.code in setOf(401, 403, 404, 422) -> throw BraveSearch.Refused(badKey = true)
                             it.code == 429 -> throw BraveSearch.Refused(badKey = false)
                             else -> throw IOException("HTTP ${it.code}")
                         }
