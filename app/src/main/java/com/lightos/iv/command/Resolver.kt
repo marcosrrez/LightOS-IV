@@ -160,7 +160,9 @@ object Resolver {
             ranked.firstOrNull()?.score == 0
         if (namesAnApp) out += openable + places else out += places + openable
 
-        out += network(raw, text, assistantReady, webResults, looked = places.any { it is Suggestion.LookUp }, named = namesAnApp)
+        // One word that's still finding an app is being typed, not looked up.
+        val typingAnApp = ranked.isNotEmpty() && ' ' !in raw
+        out += network(raw, text, assistantReady, webResults, looked = places.any { it is Suggestion.LookUp }, named = namesAnApp || typingAnApp)
         return out
     }
 

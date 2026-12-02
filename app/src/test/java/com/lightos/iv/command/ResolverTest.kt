@@ -29,6 +29,8 @@ class ResolverTest {
         )
         assertEquals(listOf(Suggestion.Ask("arsenal score", false)), Resolver.resolve("arsenal score", apps, false).filter { it.reachesOut })
         assertEquals("A name, not a question", Destinations.Need.Article, Destinations.need("Will Smith"))
+        assertEquals("Too short to be a name", Destinations.Need.Web, Destinations.need("c"))
+        assertTrue("An app being typed isn't looked up", Resolver.resolve("spot", apps, true).none { it is Suggestion.LookUp })
         assertEquals(listOf(1, 2, 8, 9), Completion.rows((1..9).toList(), 4, keep = 2))
     }
 

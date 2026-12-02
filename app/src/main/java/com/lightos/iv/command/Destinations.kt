@@ -204,7 +204,7 @@ object Destinations {
         return when {
             COMPOUND.containsMatchIn(t) || ACTS.containsMatchIn(t) || PERSONAL.containsMatchIn(t) -> Need.Assistant
             OPEN_QUESTION.containsMatchIn(t) -> Need.Thinking
-            !FRAMED.containsMatchIn(t) && NAME.matches(t) &&
+            t.count(Char::isLetter) >= 4 && !FRAMED.containsMatchIn(t) && NAME.matches(t) &&
                 AppSearch.normalize(t).split(' ').none { it in NOT_AN_ARTICLE } -> Need.Article
             else -> Need.Web
         }
