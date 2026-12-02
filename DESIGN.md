@@ -369,7 +369,10 @@ Look again on every return.
   meanings shows the likeliest few as words with their descriptions, each opening its article,
   and "See all on Wikipedia". Weather says its unit once, as the forecast gave it, and "No rain or snow
   expected" only for a real 0%.
-- "You" or "Assistant" is above each turn. What it says before acting is `inkSoft`.
+- "You" or "Assistant" is above each turn. What it says before acting is `inkSoft`. Replies
+  are plain words: list marks show as "•" and **bold** as bold, never as asterisks. Sending a
+  question or looking something up puts the keyboard away so the reply can be read; tapping
+  the field brings it back.
 - **Start over** is always at the start of the header and asks first. **Stop** is at the other
   end, only while it works. Nothing takes its place, and the conversation says it stopped.
 

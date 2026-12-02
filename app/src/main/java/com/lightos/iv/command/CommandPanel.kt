@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import com.lightos.iv.AnswerState
 import com.lightos.iv.answers.Match
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.text.AnnotatedString
 import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.agent.AgentEvent
 import com.lightos.iv.design.LText
@@ -172,8 +173,8 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
 
     fun run(index: Int) {
         val s = suggestions.getOrNull(index) ?: return
-        // Room to read.
-        if (s is Suggestion.LookUp) keyboard?.hide()
+        // Room to read the answer or reply. Tapping the field brings the keyboard back.
+        if (s is Suggestion.LookUp || s is Suggestion.Ask) keyboard?.hide()
         if (s is Suggestion.Ask) vm.clearAnswer()
         vm.run(s, view, bounds[index]?.toAndroid())
         if (s is Suggestion.Ask || s is Suggestion.Calculate) field = TextFieldValue()
@@ -490,9 +491,9 @@ private fun EventLine(ev: AgentEvent) {
     val p = Light.palette
     val t = Light.type
     when (ev.kind) {
-        AgentEvent.Kind.Question -> Turn("You", ev.text, p.ink)
-        AgentEvent.Kind.Answer, AgentEvent.Kind.Error -> Turn("Assistant", ev.text, p.ink)
-        AgentEvent.Kind.Note -> Turn("Assistant", ev.text, p.inkSoft)
+        AgentEvent.Kind.Question -> Turn("You", AnnotatedString(ev.text), p.ink)
+        AgentEvent.Kind.Answer, AgentEvent.Kind.Error -> Turn("Assistant", Prose.of(ev.text), p.ink)
+        AgentEvent.Kind.Note -> Turn("Assistant", Prose.of(ev.text), p.inkSoft)
         AgentEvent.Kind.Tool, AgentEvent.Kind.Stopped -> LText(ev.text, t.caption, color = p.inkSoft)
         AgentEvent.Kind.Result -> Unit
     }
@@ -500,7 +501,7 @@ private fun EventLine(ev: AgentEvent) {
 
 /** Says who's speaking, then what they said. */
 @Composable
-private fun Turn(who: String, text: String, color: Color) {
+private fun Turn(who: String, text: AnnotatedString, color: Color) {
     Column {
         LText(who, Light.type.caption, color = Light.palette.inkSoft)
         LText(text, Light.type.body, color = color)
