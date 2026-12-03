@@ -9,6 +9,8 @@ import org.junit.Test
 
 class ReadableTest {
     private val para = "Arsenal drew one each at Brentford on Wednesday night, a late goal taking the points away from them in west London. "
+    private val more = "The visitors had led through a fine strike before the break, and looked the stronger side for most of the evening. "
+    private val last = "Next for both is a home game on Saturday, with the league table tight at the top as the winter fixtures begin. "
 
     private fun page(body: String, head: String = "") = """
         <html><head><title>Match report | Example News</title>
@@ -27,12 +29,12 @@ class ReadableTest {
               <h1>Brentford 1–1 Arsenal</h1>
               <p>$para</p>
               <h2>How it happened</h2>
-              <p>$para$para</p>
+              <p>$more$last</p>
               <blockquote><p>“We wanted more from today,” the manager said.</p></blockquote>
               <ul><li>Brentford 1–1 Arsenal</li><li>Arsenal 2–0 Everton</li></ul>
               <div class="share-tools"><p>Share this on every social network you have ever used today.</p></div>
               <script>track()</script>
-              <p>$para</p>
+              <p>$last</p>
             </article>
             <aside><p>Most read: something else entirely that nobody asked for in this article.</p></aside>
             <footer><p>Copyright Example News, all rights reserved, every single one of them.</p></footer>
@@ -59,10 +61,10 @@ class ReadableTest {
             """
             <div id="menu"><a>One</a><a>Two</a></div>
             <div class="mw-parser-output">
-              <p>$para$para<sup class="reference">[1]</sup></p>
-              <p>$para$para</p>
+              <p>$para$more<sup class="reference">[1]</sup></p>
+              <p>$more$last</p>
               <table class="infobox"><tr><td>Founded 1886 and a lot of other table text</td></tr></table>
-              <p>$para</p>
+              <p>$last$para</p>
             </div>
             """,
         )
@@ -78,7 +80,7 @@ class ReadableTest {
     }
 
     @Test fun theSiteIsItsAddressWhenItDoesntSay() {
-        val html = "<html><head><title>Notes</title></head><body><div><p>$para$para</p><p>$para$para</p></div></body></html>"
+        val html = "<html><head><title>Notes</title></head><body><div><p>$para$more</p><p>$last$para</p></div></body></html>"
         val read = Readable.parse(html, "https://www.example.net/notes")!!
         assertEquals("example.net", read.site)
         assertEquals("Notes", read.title)

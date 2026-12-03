@@ -403,7 +403,8 @@ class ScreensTest {
         // The article reads as words here; one it can't read says so, with the browser a tap away.
         vm.fetchReadable = { null }
         compose.onNodeWithText("Read more on Wikipedia").performClick()
-        compose.waitUntil(5_000) { vm.reading.value is Reading.Failed }
+        compose.waitForIdle()
+        assertTrue(vm.reading.value is Reading.Failed)
         shot("reader-failed")
         assertNull("Nothing leaves LightOS until asked", shadowOf(app).nextStartedActivity)
         compose.onNodeWithText("Open in browser").performClick()
@@ -486,8 +487,8 @@ class ScreensTest {
             )
         }
         compose.onNodeWithText("Fixtures and results").performClick()
-        compose.waitUntil(5_000) { vm.reading.value is Reading.Ready }
         compose.waitForIdle()
+        assertTrue(vm.reading.value is Reading.Ready)
         shot("reader-page")
         assertNull("Nothing leaves LightOS until asked", shadowOf(app).nextStartedActivity)
         compose.onNodeWithText("Brentford 1–1 Arsenal").assertIsDisplayed()

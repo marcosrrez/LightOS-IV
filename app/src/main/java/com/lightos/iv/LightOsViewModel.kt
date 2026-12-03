@@ -1220,14 +1220,21 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     val reading: StateFlow<Reading?> = _reading.asStateFlow()
     private var readJob: Job? = null
     /** Replaced in tests, which never reach the web. */
-    internal var fetchReadable: (String) -> com.lightos.iv.reader.ReadablePage? = Readable::fetch
+    internal var fetchReadable: suspend (String) -> com.lightos.iv.reader.ReadablePage? =
+        { url -> withContext(Dispatchers.IO) { Readable.fetch(url) } }
 
     /** Shows [url] as words in LightOS; the browser stays one tap away. */
     fun read(url: String, title: String) {
         readJob?.cancel()
         _reading.value = Reading.Loading(url, title)
         readJob = viewModelScope.launch {
-            val page = withContext(Dispatchers.IO) { runCatching { fetchReadable(url) }.getOrNull() }
+            val page = try {
+                fetchReadable(url)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (_reading.value?.url != url) return@launch
             _reading.value = if (page != null) Reading.Ready(url, page) else Reading.Failed(url, title)
         }
