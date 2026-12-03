@@ -1096,6 +1096,13 @@ class ScreensTest {
         shot("edge-left-open")
     }
 
+    @Test fun tappingTheTopOpensToday() = open {
+        // Away from the date, so it's the row itself that answers.
+        compose.onAllNodesWithContentDescription("Today").onFirst().performTouchInput { click(Offset(width - 4f, 4f)) }
+        compose.waitForIdle()
+        assertEquals(Screen.Today, vm.screen.value)
+    }
+
     @Test fun aBrushOfTheEdgeLeavesHomeAlone() = open {
         val brush = compose.onNodeWithContentDescription("All apps")
         val before = APPS.sumOf { compose.onAllNodesWithText(it.name).fetchSemanticsNodes().size }

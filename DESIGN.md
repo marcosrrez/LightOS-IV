@@ -243,7 +243,8 @@ Gestures on home:
 - **Hold the search icon, then drag**: it lifts with the Hold haptic, follows the finger and
   stays where it's let go. Until it's held, a swipe that starts on it is home's. Letting go
   after a hold never searches.
-- **Tap the date**: Today, the daily report. **Tap the time**: your alarms.
+- **Tap the top row** (or the date): Today, the daily report, as the bottom row opens search.
+  The row sits behind the header and words, so they keep their own taps. **Tap the time**: your alarms.
 - **Long-press a word**: its sheet (change, rename, reorder, remove).
 - **Long-press empty space**: the home sheet (surface, layout, add a word, Today, settings).
 - **Home button**: closes everything and returns to the first page. So does coming back

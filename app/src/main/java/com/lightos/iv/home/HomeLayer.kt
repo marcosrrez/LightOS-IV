@@ -278,6 +278,18 @@ private fun HomeContent(vm: LightOsViewModel, pages: HomePages) {
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
             .padding(horizontal = Space.gutter),
     ) {
+    // The top row opens Today, as the bottom row opens search. It sits behind the words and
+    // the header, so the time, the date and any word there keep their own taps, and nothing moves.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = Space.row)
+            .semantics { contentDescription = "Today" }
+            .pressable(origin = origin) {
+                pages.openWord = null
+                vm.open(Screen.Today)
+            },
+    )
     Column(Modifier.fillMaxSize(), horizontalAlignment = horizontalAlign) {
         val inbox by vm.inbox.collectAsState()
         val focusShown = layout.showFocus && focus.running
