@@ -28,8 +28,9 @@ class Handle(
 )
 
 /**
- * What's waiting in the phone's notifications, kept only in memory and never written down
- * or sent anywhere. Filled by [InboxListener]; read by Today, search and the assistant.
+ * What's waiting in the phone's notifications, kept only in memory and never written down.
+ * It leaves the phone only when the owner asks the assistant something that reads it.
+ * Filled by [InboxListener]; read by Today, search and the assistant.
  */
 object Inbox {
     private val _state = MutableStateFlow(InboxState())

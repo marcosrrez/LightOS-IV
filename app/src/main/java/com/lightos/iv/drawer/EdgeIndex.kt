@@ -69,6 +69,9 @@ class IndexState(private val scope: CoroutineScope) {
         private set
     var touchY by mutableFloatStateOf(0f)
         private set
+    /** Which edge the thumb is on: the letters and their names show on that side. */
+    var onLeft by mutableStateOf(false)
+        private set
     var open by mutableStateOf(false)
         private set
     var presence by mutableFloatStateOf(0f)
@@ -83,12 +86,13 @@ class IndexState(private val scope: CoroutineScope) {
     private var liftJob: Job? = null
 
     /** Returns true when the thumb reaches a new letter. */
-    fun scrubTo(target: Char, y: Float): Boolean {
-        val isNew = !scrubbing || letter != target
+    fun scrubTo(target: Char, y: Float, left: Boolean): Boolean {
+        val isNew = !scrubbing || letter != target || onLeft != left
         touchY = y
         letter = target
         if (!scrubbing) {
             scrubbing = true
+            onLeft = left
             open = true
             animatePresence(1f)
             animateLift(1f)
@@ -141,6 +145,15 @@ private val START = 8.dp
 /** Public Sans capitals, as a share of the text size. */
 private const val CAPITAL_HEIGHT = 0.723f
 
+/** The rail's width, and where its letters are drawn: in its middle. */
+private val RAIL = 40.dp
+
+/**
+ * The other edge only takes touches this close to the side, so it never reaches home's
+ * words or the search icon at the margin (28dp in). Its letters are drawn where [RAIL]'s are.
+ */
+private val OTHER_EDGE = 20.dp
+
 /** How long a still thumb on home's edge takes to bring them up. */
 private const val REST_MS = 120L
 
@@ -154,8 +167,9 @@ fun rememberIndexState(): IndexState {
 }
 
 /**
- * Touch the edge of home or the drawer and everything else recedes; the names under each
- * letter appear beside the thumb. Letting go keeps them there and never launches anything.
+ * Touch either edge of home or the drawer and everything else recedes; the names under each
+ * letter appear beside the thumb, on that side. [onLeft] is where the rail rests; the other
+ * edge works the same, unseen until touched. Letting go keeps them there and never launches anything.
  * A screen reader can't scrub, so to it this is a button for every app, while there's
  * [onOpenAll]. [restAlpha] is how visible the rail is untouched: 0 on home, 1 in the drawer.
  */
@@ -175,22 +189,27 @@ fun EdgeIndex(
         val railTop = maxHeight * 0.27f
         val railHeight = maxHeight * 0.58f
 
-        if (index.visible) Matches(vm, index, entries, onLeft)
+        val topPx = with(LocalDensity.current) { railTop.toPx() }
+        if (index.visible) Matches(vm, index, entries, index.onLeft)
 
-        Rail(
-            index = index,
-            letters = entries.letters,
-            topPx = with(LocalDensity.current) { railTop.toPx() },
-            onLeft = onLeft,
-            restAlpha = restAlpha,
-            onOpenAll = onOpenAll,
-            onLetter = onLetter,
-            modifier = Modifier
-                .align(if (onLeft) Alignment.TopStart else Alignment.TopEnd)
-                .offset(y = railTop)
-                .height(railHeight)
-                .width(40.dp),
-        )
+        // The edge it rests on, then the other one, for the other hand.
+        listOf(onLeft, !onLeft).forEach { left ->
+            val home = left == onLeft
+            Rail(
+                index = index,
+                letters = entries.letters,
+                topPx = topPx,
+                onLeft = left,
+                restAlpha = if (home) restAlpha else { { 0f } },
+                onOpenAll = onOpenAll.takeIf { home },
+                onLetter = onLetter,
+                modifier = Modifier
+                    .align(if (left) Alignment.TopStart else Alignment.TopEnd)
+                    .offset(y = railTop)
+                    .height(railHeight)
+                    .width(if (home) RAIL else OTHER_EDGE),
+            )
+        }
     }
 }
 
@@ -307,7 +326,7 @@ private fun Rail(
                     fun pick(rawY: Float) {
                         val y = rawY.coerceIn(0f, size.height.toFloat())
                         val i = (y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex)
-                        if (index.scrubTo(letters[i], topPx + y)) {
+                        if (index.scrubTo(letters[i], topPx + y, onLeft)) {
                             haptics.tick()
                             currentOnLetter(letters[i])
                         }
@@ -333,20 +352,25 @@ private fun Rail(
                 }
             }
             .drawBehind {
-                val lift = index.lift
-                val shown = maxOf(currentRest().coerceIn(0f, 1f), lift, index.presence)
+                // Only the edge in use shows the wave; the resting one fades while the other works.
+                val mine = index.onLeft == onLeft
+                val lift = if (mine) index.lift else 0f
+                val rest = currentRest().coerceIn(0f, 1f) * (if (mine) 1f else 1f - index.presence)
+                val shown = maxOf(rest, lift, if (mine) index.presence else 0f)
                 if (shown <= 0f) return@drawBehind
                 val step = size.height / marks.size
                 // At large text sizes they're only as tall as their space allows.
-                val rest = (step * 0.75f / capital).coerceAtMost(1f)
+                val fit = (step * 0.75f / capital).coerceAtMost(1f)
                 val thumb = index.touchY - topPx
-                val active = if (index.open) index.letter else null
+                val active = if (index.open && mine) index.letter else null
+                val middle = RAIL.toPx() / 2f
+                val x0 = if (onLeft) middle else size.width - middle
                 marks.forEachIndexed { i, mark ->
                     val cy = (i + 0.5f) * step
                     val d = cy - thumb
                     val wave = lift * exp(-(d * d) / (2f * sigma * sigma))
-                    val cx = size.width / 2f + (if (onLeft) shift else -shift) * wave
-                    val zoom = rest * (1f + 0.8f * wave)
+                    val cx = x0 + (if (onLeft) shift else -shift) * wave
+                    val zoom = fit * (1f + 0.8f * wave)
                     withTransform({ scale(zoom, zoom, Offset(cx, cy)) }) {
                         drawText(
                             textLayoutResult = mark,

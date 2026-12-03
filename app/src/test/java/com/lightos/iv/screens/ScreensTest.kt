@@ -1040,6 +1040,24 @@ class ScreensTest {
         shot("$name-open")
     }
 
+    @Test fun theOtherEdgeBringsUpTheLettersToo() = open(apps = everyLetter) {
+        fun names() = everyLetter.sumOf { compose.onAllNodesWithText(it.name).fetchSemanticsNodes().size }
+        val resting = names()
+        // The rail rests on the right; the left edge works the same, for the other hand.
+        compose.onRoot().performTouchInput {
+            val start = Offset(4f, height * 0.5f)
+            down(start)
+            moveTo(start + Offset(0f, 140f))
+        }
+        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("${System.getProperty("screens.dir")}/edge-left-held.png")
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+        assertTrue("letting go on the left keeps the names", names() > resting)
+        shot("edge-left-open")
+    }
+
     @Test fun aBrushOfTheEdgeLeavesHomeAlone() = open {
         val brush = compose.onNodeWithContentDescription("All apps")
         val before = APPS.sumOf { compose.onAllNodesWithText(it.name).fetchSemanticsNodes().size }
