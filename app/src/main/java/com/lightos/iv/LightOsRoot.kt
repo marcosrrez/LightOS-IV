@@ -154,7 +154,13 @@ fun LightOsRoot(vm: LightOsViewModel) {
 
             // A web result, read as words over the results it came from. Back returns to them.
             LayerHost(item = reading, state = reader, color = Light.palette.ground, onDismiss = vm::closeReading) { r ->
-                ReaderScreen(r, onBrowser = vm::readInBrowser, onClose = vm::closeReading)
+                ReaderScreen(
+                    r,
+                    onBrowser = vm::readInBrowser,
+                    onClose = vm::closeReading,
+                    onElsewhere = vm::readElsewhere,
+                    onRead = vm::read,
+                )
             }
         }
         SheetLayer(vm, onCover = { sheetCover = it })

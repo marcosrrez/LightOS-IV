@@ -38,7 +38,9 @@ import com.lightos.iv.answers.Match
 import com.lightos.iv.answers.Link
 import com.lightos.iv.answers.BraveSearch
 import com.lightos.iv.answers.AnswerClient
+import com.lightos.iv.reader.ClaudeReader
 import com.lightos.iv.reader.Readable
+import com.lightos.iv.reader.ReadablePage
 import com.lightos.iv.reader.Reading
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.command.PhonePage
@@ -1223,21 +1225,52 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     internal var fetchReadable: suspend (String) -> com.lightos.iv.reader.ReadablePage? =
         { url -> withContext(Dispatchers.IO) { Readable.fetch(url) } }
 
-    /** Shows [url] as words in LightOS; the browser stays one tap away. */
+    /** Claude's account of a page, or of the same story elsewhere. Replaced in tests. */
+    internal var askClaudeToRead: suspend (cfg: AgentConfig, url: String, title: String, elsewhere: Boolean) -> ReadablePage? =
+        { cfg, url, title, elsewhere ->
+            if (elsewhere) ClaudeReader.elsewhere(cfg, url, title) else ClaudeReader.read(cfg, url)
+        }
+
+    /** Claude can help read, with the owner's own key. Other assistants have no way to fetch pages. */
+    private val claudeCanRead get() = agentConfig.value.let { it.isReady && it.isClaude }
+
+    /**
+     * Shows [url] as words in LightOS; the browser stays one tap away. The phone tries first;
+     * only when it can't does the page go to Claude, and the screen says so while it does.
+     */
     fun read(url: String, title: String) {
         readJob?.cancel()
         _reading.value = Reading.Loading(url, title)
         readJob = viewModelScope.launch {
-            val page = try {
-                fetchReadable(url)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
+            var page = quietly { fetchReadable(url) }
+            if (page == null && claudeCanRead) {
+                _reading.value = Reading.Loading(url, title, ReadablePage.Teller.Claude)
+                page = quietly { askClaudeToRead(agentConfig.value, url, title, false) }
             }
             if (_reading.value?.url != url) return@launch
-            _reading.value = if (page != null) Reading.Ready(url, page) else Reading.Failed(url, title)
+            _reading.value = page?.let { Reading.Ready(url, it) } ?: Reading.Failed(url, title, elsewhere = claudeCanRead)
         }
+    }
+
+    /** Only on the owner's tap: the story from other sites, never the paywalled one. */
+    fun readElsewhere() {
+        val failed = _reading.value as? Reading.Failed ?: return
+        if (!claudeCanRead) return
+        readJob?.cancel()
+        _reading.value = Reading.Loading(failed.url, failed.title, ReadablePage.Teller.Elsewhere)
+        readJob = viewModelScope.launch {
+            val page = quietly { askClaudeToRead(agentConfig.value, failed.url, failed.title, true) }
+            if (_reading.value?.url != failed.url) return@launch
+            _reading.value = page?.let { Reading.Ready(failed.url, it) } ?: failed.copy(elsewhere = false, looked = true)
+        }
+    }
+
+    private suspend fun <T> quietly(block: suspend () -> T?): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     fun closeReading() {

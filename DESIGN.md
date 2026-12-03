@@ -310,6 +310,12 @@ it on, in the app's sheet or its word's.
   never sent anywhere else. "Open in browser" (by the thumb) and "Close" sit at the bottom;
   Back returns to the results. A page with too few words to read (a paywall, a sign-in, a
   page drawn by scripts) says so plainly and offers the browser; it never shows a fragment.
+  With Claude set up as the assistant, a page the phone can't read goes to Claude instead
+  ("Reading with the assistant…"): Claude's servers fetch it and Claude retells it closely,
+  captioned "Told by the assistant, from <site>". Where Claude can't read it either, "Find
+  this story elsewhere" (only on tap) has Claude search other sites, never the page's own,
+  and tell the story with its sources listed below, each opening as words. Claude stops at
+  paywalls; nothing tries to get around one.
 - **Tapping the word** in the field opens it when its whole name is there, typed or
   completed, and the cursor is at its end. Long-press still selects.
 

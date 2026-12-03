@@ -15,7 +15,14 @@ data class ReadablePage(
     val site: String,
     val byline: String?,
     val blocks: List<Block>,
+    /** Who put it into words: the page itself, or Claude when the phone couldn't read it. */
+    val teller: Teller = Teller.Page,
+    /** Where Claude's account came from, when it looked beyond the page. */
+    val sources: List<Source> = emptyList(),
 ) {
+    enum class Teller { Page, Claude, Elsewhere }
+    data class Source(val title: String, val url: String)
+
     sealed interface Block {
         val text: String
         data class Heading(override val text: String) : Block

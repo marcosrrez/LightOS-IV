@@ -849,6 +849,45 @@ class ScreensTest {
         shot("arrange-left-top")
     }
 
+    @Test fun theAssistantReadsWhatThePhoneCant() = open {
+        vm.setAgentConfig(AgentConfig(model = "made-up-model", apiKey = "made-up-key"))
+        waitFor { vm.agentConfig.value.isReady }
+        vm.fetchReadable = { null }
+        val asked = mutableListOf<Boolean>()
+        vm.askClaudeToRead = { _, url, title, elsewhere ->
+            asked += elsewhere
+            if (!elsewhere) {
+                null
+            } else {
+                ReadablePage(
+                    url, "Riverton’s bridge opens", "Other coverage", null,
+                    listOf(
+                        ReadablePage.Block.Para("The made-up town of Riverton opened its new bridge on Monday, ten years after work began."),
+                        ReadablePage.Block.Para("Both papers say the old ferry stops at the end of the month."),
+                    ),
+                    ReadablePage.Teller.Elsewhere,
+                    listOf(ReadablePage.Source("Bridge opens in Riverton", "https://example.org/bridge")),
+                )
+            }
+        }
+        vm.read("https://example.com/paywalled", "Bridge opens")
+        waitFor { vm.reading.value is Reading.Failed }
+        // The phone tried, then the assistant; looking elsewhere waits for the owner.
+        assertEquals(listOf(false), asked)
+        shot("reader-elsewhere-offer")
+        compose.onNodeWithText("Find this story elsewhere").performClick()
+        waitFor { vm.reading.value is Reading.Ready }
+        assertEquals(listOf(false, true), asked)
+        compose.waitForIdle()
+        shot("reader-elsewhere")
+        compose.onNodeWithText("Told by the assistant, from other coverage").assertIsDisplayed()
+        // A source opens as words too.
+        vm.fetchReadable = { url -> ReadablePage(url, "Bridge opens in Riverton", "example.org", null, listOf(ReadablePage.Block.Para("Opened on Monday."))) }
+        compose.onNodeWithText("Bridge opens in Riverton").performScrollTo().performClick()
+        waitFor { (vm.reading.value as? Reading.Ready)?.url == "https://example.org/bridge" }
+        vm.closeReading()
+    }
+
     @Config(qualifiers = "w360dp-h640dp-320dpi")
     @Test fun arrangingOnASmallPhone() = open {
         vm.setHomeAlign(HomeAlign.Right)
