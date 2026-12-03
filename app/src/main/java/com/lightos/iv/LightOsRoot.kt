@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import com.lightos.iv.command.CommandPanel
+import com.lightos.iv.reader.ReaderScreen
 import com.lightos.iv.data.HomeAlign
 import com.lightos.iv.design.LayerHost
 import com.lightos.iv.design.Light
@@ -45,7 +46,7 @@ import com.lightos.iv.tools.NotesScreen
 import com.lightos.iv.tools.TodayScreen
 
 /**
- * Layer order, bottom to top: home, drawer, edge index, tool, command panel, sheet,
+ * Layer order, bottom to top: home, drawer, edge index, tool, command panel, reader, sheet,
  * confirm, pause, whisper. Back handlers register in the same order, so back always closes the
  * topmost open layer, and does nothing on bare home.
  */
@@ -81,6 +82,8 @@ fun LightOsRoot(vm: LightOsViewModel) {
 
     val drawer = rememberLayerState()
     val tool = rememberLayerState()
+    val reader = rememberLayerState()
+    val reading by vm.reading.collectAsState()
     val command = rememberLayerState()
     val pause = rememberLayerState()
     val index = rememberIndexState()
@@ -148,6 +151,11 @@ fun LightOsRoot(vm: LightOsViewModel) {
             }
 
             CommandPanel(vm, command, onFieldHeight = { searchHeight = it })
+
+            // A web result, read as words over the results it came from. Back returns to them.
+            LayerHost(item = reading, state = reader, color = Light.palette.ground, onDismiss = vm::closeReading) { r ->
+                ReaderScreen(r, onBrowser = vm::readInBrowser, onClose = vm::closeReading)
+            }
         }
         SheetLayer(vm, onCover = { sheetCover = it })
         ConfirmSheet(vm, onCover = { confirmCover = it })

@@ -15,8 +15,8 @@ android {
         applicationId = "com.lightos.iv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 32
-        versionName = "10.28.0"
+        versionCode = 33
+        versionName = "10.29.0"
     }
 
     signingConfigs {
@@ -105,6 +105,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.jsoup)
     implementation(libs.anthropic)
 
     debugImplementation(libs.compose.ui.tooling)

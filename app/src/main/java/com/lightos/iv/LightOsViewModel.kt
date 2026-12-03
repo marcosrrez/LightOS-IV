@@ -38,6 +38,8 @@ import com.lightos.iv.answers.Match
 import com.lightos.iv.answers.Link
 import com.lightos.iv.answers.BraveSearch
 import com.lightos.iv.answers.AnswerClient
+import com.lightos.iv.reader.Readable
+import com.lightos.iv.reader.Reading
 import com.lightos.iv.command.Lookup
 import com.lightos.iv.command.PhonePage
 import com.lightos.iv.command.Suggestion
@@ -416,6 +418,7 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun goHome(instant: Boolean) {
         _pause.value = null
+        closeReading()
         respondConfirmation(false)
         openInstantly = false
         _sheet.value = null
@@ -1209,6 +1212,35 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openLink(url: String) {
         leaveTo(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No app can open this link.")
+    }
+
+    // ---- Reading a web result as words -------------------------------------------------
+    private val _reading = MutableStateFlow<Reading?>(null)
+    /** A page from a web result, shown as words over search. Null when nothing is being read. */
+    val reading: StateFlow<Reading?> = _reading.asStateFlow()
+    private var readJob: Job? = null
+    /** Replaced in tests, which never reach the web. */
+    internal var fetchReadable: (String) -> com.lightos.iv.reader.ReadablePage? = Readable::fetch
+
+    /** Shows [url] as words in LightOS; the browser stays one tap away. */
+    fun read(url: String, title: String) {
+        readJob?.cancel()
+        _reading.value = Reading.Loading(url, title)
+        readJob = viewModelScope.launch {
+            val page = withContext(Dispatchers.IO) { runCatching { fetchReadable(url) }.getOrNull() }
+            if (_reading.value?.url != url) return@launch
+            _reading.value = if (page != null) Reading.Ready(url, page) else Reading.Failed(url, title)
+        }
+    }
+
+    fun closeReading() {
+        readJob?.cancel()
+        _reading.value = null
+    }
+
+    fun readInBrowser() {
+        val url = _reading.value?.url ?: return
+        openLink(url)
     }
 
     /** Opens this one occurrence in the calendar app: the times tell repeats apart. */

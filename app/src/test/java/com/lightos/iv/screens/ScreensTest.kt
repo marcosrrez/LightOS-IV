@@ -1,6 +1,8 @@
 package com.lightos.iv.screens
 
 import com.lightos.iv.data.SearchStyle
+import com.lightos.iv.reader.ReadablePage
+import com.lightos.iv.reader.Reading
 import com.lightos.iv.data.SearchSpot
 import android.Manifest
 import android.content.ComponentName
@@ -398,9 +400,17 @@ class ScreensTest {
         compose.onNodeWithText("Look it up").performClick()
         shot("answer-article")
         compose.onNodeWithText("English mathematician (1815–1852)").assertIsDisplayed()
+        // The article reads as words here; one it can't read says so, with the browser a tap away.
+        vm.fetchReadable = { null }
         compose.onNodeWithText("Read more on Wikipedia").performClick()
+        compose.waitUntil(5_000) { vm.reading.value is Reading.Failed }
+        shot("reader-failed")
+        assertNull("Nothing leaves LightOS until asked", shadowOf(app).nextStartedActivity)
+        compose.onNodeWithText("Open in browser").performClick()
         compose.waitForIdle()
         assertEquals("https://example.com", shadowOf(app).nextStartedActivity?.dataString)
+        vm.closeReading()
+        compose.waitForIdle()
         compose.onNode(hasSetTextAction()).performTextReplacement("weather in Denver")
         compose.waitForIdle()
         assertNull("A new question clears the old answer", vm.answer.value)
@@ -461,9 +471,35 @@ class ScreensTest {
         compose.onNodeWithText("See all results").assertIsDisplayed()
         compose.onNodeWithText("arsenal result").assertIsDisplayed()
         compose.onAllNodesWithText(STARTERS.first().label).assertCountEquals(0)
+        // A result opens as words in LightOS, not in another app.
+        vm.fetchReadable = { url ->
+            ReadablePage(
+                url, "Fixtures and results", "Example Sport", "A. Writer",
+                listOf(
+                    ReadablePage.Block.Para("Every match this season, with the scores and the dates, kept up to date after each game."),
+                    ReadablePage.Block.Heading("December"),
+                    ReadablePage.Block.Item("Brentford 1–1 Arsenal"),
+                    ReadablePage.Block.Item("Arsenal 2–0 Everton"),
+                    ReadablePage.Block.Quote("“We wanted more from today,” the manager said."),
+                    ReadablePage.Block.Para("The next fixture is at home on Saturday, kicking off at three in the afternoon."),
+                ),
+            )
+        }
         compose.onNodeWithText("Fixtures and results").performClick()
+        compose.waitUntil(5_000) { vm.reading.value is Reading.Ready }
+        compose.waitForIdle()
+        shot("reader-page")
+        assertNull("Nothing leaves LightOS until asked", shadowOf(app).nextStartedActivity)
+        compose.onNodeWithText("Brentford 1–1 Arsenal").assertIsDisplayed()
+        compose.onNodeWithText("Example Sport · A. Writer").assertIsDisplayed()
+        compose.onNodeWithText("Open in browser").performClick()
         compose.waitForIdle()
         assertEquals("https://example.org/fixtures", shadowOf(app).nextStartedActivity?.dataString)
+        // The reader's Close, over the results' own.
+        compose.onAllNodesWithText("Close").onLast().performClick()
+        compose.waitForIdle()
+        assertNull(vm.reading.value)
+        compose.onNodeWithText("See all results").assertIsDisplayed()
     }
 
     @Test fun aCardAboutTheThingComesFirst() = open {
@@ -1043,7 +1079,8 @@ class ScreensTest {
     @Test fun theOtherEdgeBringsUpTheLettersToo() = open(apps = everyLetter) {
         fun names() = everyLetter.sumOf { compose.onAllNodesWithText(it.name).fetchSemanticsNodes().size }
         val resting = names()
-        // The rail rests on the right; the left edge works the same, for the other hand.
+        // The rail is on the right; the left edge is another place to start, for the other hand,
+        // and the letters and names still show on the right.
         compose.onRoot().performTouchInput {
             val start = Offset(4f, height * 0.5f)
             down(start)

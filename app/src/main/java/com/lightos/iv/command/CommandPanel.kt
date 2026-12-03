@@ -208,7 +208,7 @@ private fun PanelContent(vm: LightOsViewModel, state: LayerState, onFieldHeight:
         )
         val shown = answer
         if (shown != null) {
-            AnswerView(shown, Modifier.weight(1f), onSource = { vm.openLink(it) }, onMatch = vm::lookUpMatch, onClose = { state.dismiss() })
+            AnswerView(shown, Modifier.weight(1f), onSource = { vm.openLink(it) }, onRead = vm::read, onMatch = vm::lookUpMatch, onClose = { state.dismiss() })
         } else if (talking) {
             // Conversation (newest at the bottom, nearest the input).
             val convo = rememberLazyListState()
@@ -392,6 +392,7 @@ private fun AnswerView(
     state: AnswerState,
     modifier: Modifier,
     onSource: (String) -> Unit,
+    onRead: (url: String, title: String) -> Unit,
     onMatch: (Match) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -410,7 +411,7 @@ private fun AnswerView(
             if (answer == null) {
                 Thinking("Looking it up")
             } else if (answer.links.isNotEmpty()) {
-                // Web results as words: what each page is, and where. A tap opens it.
+                // Web results as words: what each page is, and where. A tap reads it as words here.
                 val fact = answer.fact
                 if (fact == null) {
                     LText("“${answer.title}”", t.title, maxLines = 2, modifier = Modifier.semantics { heading() })
@@ -418,7 +419,7 @@ private fun AnswerView(
                     // What the web knows about it, before the pages: a few lines and a few facts.
                     Column(
                         Modifier.fillMaxWidth().then(
-                            fact.url?.let { url -> Modifier.pressable(origin = TransformOrigin(0f, 0.5f)) { onSource(url) } } ?: Modifier,
+                            fact.url?.let { url -> Modifier.pressable(origin = TransformOrigin(0f, 0.5f)) { onRead(url, fact.title) } } ?: Modifier,
                         ),
                     ) {
                         LText(fact.title, t.title, maxLines = 2, modifier = Modifier.semantics { heading() })
@@ -440,7 +441,7 @@ private fun AnswerView(
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = Space.action)
-                                .pressable(origin = TransformOrigin(0f, 0.5f)) { onSource(link.url) }
+                                .pressable(origin = TransformOrigin(0f, 0.5f)) { onRead(link.url, link.title) }
                                 .padding(vertical = Space.s8),
                             verticalArrangement = Arrangement.spacedBy(Space.s4),
                         ) {
@@ -479,7 +480,10 @@ private fun AnswerView(
         Row(Modifier.fillMaxWidth().padding(top = Space.s8), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 if (answer != null) Box(
-                    Modifier.heightIn(min = Space.action).pressable { onSource(answer.url) },
+                    Modifier.heightIn(min = Space.action).pressable {
+                        // Wikipedia's article reads as words too; other sources open as they are.
+                        if (answer.source == "Wikipedia" && answer.matches.isEmpty()) onRead(answer.url, answer.title) else onSource(answer.url)
+                    },
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     // An article has more to read; other sources are only credited.

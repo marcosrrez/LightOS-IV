@@ -14,3 +14,6 @@
 # Anthropic's SDK brings its own rules. This one is an annotation that OpenTelemetry's build
 # uses and nothing needs at run time. Only it, so that anything really missing still fails.
 -dontwarn com.google.auto.value.AutoValue
+
+# jsoup (reading pages as words): its optional regex engine is not included.
+-dontwarn com.google.re2j.**
