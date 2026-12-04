@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -31,7 +33,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -225,19 +232,23 @@ private fun Matches(vm: LightOsViewModel, index: IndexState, entries: AppIndex, 
             .graphicsLayer { alpha = index.presence },
     ) {
         key(letter) {
+            val list = rememberLazyListState()
             LazyColumn(
-                Modifier
+                state = list,
+                modifier = Modifier
                     .layout { measurable, constraints ->
+                        // A long letter gets nearly the whole screen, not a window in the middle.
                         val placeable = measurable.measure(
-                            constraints.copy(minHeight = 0, maxHeight = (constraints.maxHeight * 0.6f).roundToInt()),
+                            constraints.copy(minHeight = 0, maxHeight = (constraints.maxHeight * 0.86f).roundToInt()),
                         )
                         layout(constraints.maxWidth, constraints.maxHeight) {
-                            val top = constraints.maxHeight * 0.1f
-                            val bottom = (constraints.maxHeight * 0.9f - placeable.height).coerceAtLeast(top)
+                            val top = constraints.maxHeight * 0.07f
+                            val bottom = (constraints.maxHeight * 0.93f - placeable.height).coerceAtLeast(top)
                             val y = (index.touchY - placeable.height / 2f).coerceIn(top, bottom)
                             placeable.place(0, y.roundToInt())
                         }
                     }
+                    .fadingEdges(list)
                     .fillMaxWidth(),
             ) {
                 items(matches.size, key = { matches[it].key }) { i ->
@@ -255,6 +266,29 @@ private fun Matches(vm: LightOsViewModel, index: IndexState, entries: AppIndex, 
         }
     }
 }
+
+/**
+ * Names past the top or bottom fade out instead of being cut, and only on a side where
+ * there's more to scroll, so a short list keeps hard, clean ends.
+ */
+private fun Modifier.fadingEdges(list: LazyListState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val edge = 56.dp.toPx().coerceAtMost(size.height / 3f)
+        if (list.canScrollBackward) {
+            drawRect(
+                Brush.verticalGradient(0f to Color.Transparent, edge / size.height to Color.Black),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (list.canScrollForward) {
+            drawRect(
+                Brush.verticalGradient(1f - edge / size.height to Color.Black, 1f to Color.Transparent),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
 
 /**
  * The letters are measured once, then only redrawn. The wave reads the thumb position
