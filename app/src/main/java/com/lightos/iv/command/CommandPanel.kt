@@ -435,8 +435,16 @@ private fun AnswerView(
                         }
                     }
                 }
-                Column(Modifier.padding(top = if (fact == null) Space.s8 else Space.s24)) {
-                    answer.links.forEach { link ->
+                // Claude's sentence or two from these results, numbered to match them.
+                val brief = answer.brief
+                if (brief != null) {
+                    LText(brief, t.reading, modifier = Modifier.padding(top = Space.s12))
+                    LText("Claude, from these results", t.caption, color = soft, modifier = Modifier.padding(top = Space.s4))
+                } else if (state.briefing) {
+                    LText("Reading the results", t.caption, color = soft, modifier = Modifier.padding(top = Space.s12))
+                }
+                Column(Modifier.padding(top = if (fact == null && brief == null) Space.s8 else Space.s24)) {
+                    answer.links.forEachIndexed { i, link ->
                         Column(
                             Modifier
                                 .fillMaxWidth()
@@ -447,7 +455,7 @@ private fun AnswerView(
                         ) {
                             LText(link.title, t.item, maxLines = 2)
                             LText(
-                                link.snippet?.let { "${link.site} · $it" } ?: link.site,
+                                listOfNotNull("${i + 1}".takeIf { brief != null }, link.site, link.snippet).joinToString(" · "),
                                 t.caption, color = soft, maxLines = 2,
                             )
                         }

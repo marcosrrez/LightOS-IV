@@ -450,6 +450,32 @@ class ScreensTest {
         assertNull("Clear empties the question for a new one", vm.answer.value)
     }
 
+    @Test fun claudeWritesASentenceAboveWebResults() = open {
+        var briefed: List<Link>? = null
+        vm.findWeb = { _, q ->
+            Answer(
+                q, "", "Brave Search", "https://search.brave.com/search?q=x",
+                links = listOf(
+                    Link("Arsenal 2–1 Chelsea: match report", "https://example.com/report", "example.com", "Arsenal came from behind to win at the Emirates on Saturday…"),
+                    Link("Fixtures and results", "https://example.org/fixtures", "example.org", "Every match this season, with scores and dates."),
+                ),
+            )
+        }
+        vm.writeBrief = { _, _, links ->
+            briefed = links
+            "Yes. Arsenal beat Chelsea 2–1 at the Emirates on Saturday, coming from behind [1]."
+        }
+        vm.setAgentConfig(AgentConfig(apiKey = "made-up-key"))
+        kotlinx.coroutines.runBlocking { app.settingsRepo.setSearchKey("made-up-key") }
+        search("did arsenal win")
+        compose.onNodeWithText("Search the web").performClick()
+        compose.waitForIdle()
+        assertEquals("Claude reads the same results the owner sees", 2, briefed?.size)
+        shot("answer-web-brief")
+        compose.onNodeWithText("Claude, from these results").assertIsDisplayed()
+        compose.onNodeWithText("1 · example.com", substring = true).assertIsDisplayed()
+    }
+
     @Test fun webResultsShowHereWithTheOwnersBraveKey() = open {
         var asked: Pair<String, String>? = null
         vm.findWeb = { key, q ->

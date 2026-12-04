@@ -39,6 +39,8 @@ data class Answer(
     val links: List<Link> = emptyList(),
     /** What the web knows about the thing asked for, shown above its results. */
     val fact: Fact? = null,
+    /** Claude's sentence or two from [links], with [n] naming them. Only with the owner's Claude key. */
+    val brief: String? = null,
 )
 
 /** A web search's own card about a person, place or thing: a few lines, and up to three facts. */
@@ -183,7 +185,7 @@ internal object AnswerParse {
                 val age = r.text("age")?.let(::plainHtml)?.takeIf { key == "news" && it.isNotBlank() }
                 Link(title, url.toString(), url.host.removePrefix("www."), listOfNotNull(age, about).joinToString(" · ").ifBlank { null })
             }
-        return (links("news").take(2) + links("web"))
+        return (links("news").take(2) + WebSense.order(links("web")))
             .distinctBy { it.url.trimEnd('/') }
             .take(most)
     }
@@ -312,18 +314,26 @@ class AnswerClient {
 
     /** Asks Brave Search with the owner's key. Null when it found nothing. */
     suspend fun web(key: String, q: String): Answer? {
+        // About now ("last night", "latest"): only recent pages. If none, any age.
+        val fresh = WebSense.freshness(q)
+        val raw = send(braveRequest(key, q, fresh))
+        val (found, links) = AnswerParse.web(raw).takeIf { it.isNotEmpty() }?.let { raw to it }
+            ?: if (fresh != null) send(braveRequest(key, q, null)).let { r -> r to AnswerParse.web(r) } else (raw to emptyList())
+        if (links.isEmpty()) return null
+        return Answer(q, "", "Brave Search", BraveSearch.page(q), links = links, fact = AnswerParse.fact(found))
+    }
+
+    private fun braveRequest(key: String, q: String, freshness: String?): Request {
         val url = BraveSearch.API.toHttpUrl().newBuilder()
             .addQueryParameter("q", q)
             .addQueryParameter("count", "8")
             .addQueryParameter("text_decorations", "false")
+            .apply { if (freshness != null) addQueryParameter("freshness", freshness) }
             .build()
-        val request = Request.Builder().url(url)
+        return Request.Builder().url(url)
             .header("Accept", "application/json")
             .header("X-Subscription-Token", key)
             .build()
-        val raw = send(request)
-        val links = AnswerParse.web(raw).takeIf { it.isNotEmpty() } ?: return null
-        return Answer(q, "", "Brave Search", BraveSearch.page(q), links = links, fact = AnswerParse.fact(raw))
     }
 
     /** The reply's text; Brave's refusals are told apart so the owner knows which. */

@@ -294,6 +294,16 @@ it on, in the app's sheet or its word's.
   with the assistant after them. An article that isn't sure goes on to web results, else the
   assistant, else the browser. Answers found are kept 15 minutes, so looking again is free.
   The assistant's own web search reads the same results and answers in words, naming sources.
+- **Before and after Brave, on the phone:** words about now ask Brave for recent pages only
+  ("today", "last night": past day; "latest", "news": past week; "did … win", "score":
+  past month), and any age if none come back. Pages that are the source itself or carefully
+  edited (.gov, .edu, Wikipedia, news agencies) move up a little; listicles, clickbait and
+  sites that only repeat others move down. Brave's order holds otherwise.
+- **Claude's answer above web results**, with the owner's Claude key only: one or two plain
+  sentences from those results alone, each claim marked [n], then "Claude, from these
+  results" in `caption`, and the results numbered to match. "Reading the results" while it's
+  written; if it can't be, the results stay as they are, unwarned. A small model (Haiku);
+  only the question and the results' titles and lines are sent.
 - **Web results with the owner's Brave Search key** (Settings > Web results, kept encrypted
   like the assistant's key) show in place: each a title, then its site and a line about it,
   read as words on a tap (see Reading below), with "See all results" for Brave's own page. When Brave has a card

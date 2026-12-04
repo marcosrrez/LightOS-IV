@@ -38,6 +38,7 @@ import com.lightos.iv.answers.Match
 import com.lightos.iv.answers.Link
 import com.lightos.iv.answers.BraveSearch
 import com.lightos.iv.answers.AnswerClient
+import com.lightos.iv.answers.WebBrief
 import com.lightos.iv.reader.ClaudeReader
 import com.lightos.iv.reader.Readable
 import com.lightos.iv.reader.ReadablePage
@@ -119,7 +120,8 @@ sealed interface Sheet {
 class PauseRequest(val name: String, val open: () -> Boolean)
 
 /** A lookup in progress, or its [answer]. */
-data class AnswerState(val answer: Answer? = null)
+/** [briefing] while Claude writes its sentence or two above web results. */
+data class AnswerState(val answer: Answer? = null, val briefing: Boolean = false)
 
 /** [caution] always stays in view. [danger] is only for what can't be brought back. */
 data class ConfirmRequest(
@@ -226,6 +228,8 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
     /** Replaced in tests, which never go online. */
     internal var findAnswer: suspend (Lookup) -> Answer? = AnswerClient()::find
     internal var findWeb: suspend (key: String, q: String) -> Answer? = AnswerClient()::web
+    /** Claude's sentence or two from web results. Replaced in tests, which never reach Claude. */
+    internal var writeBrief: suspend (AgentConfig, String, List<Link>) -> String? = WebBrief::write
 
     private val _homeSignals = MutableSharedFlow<HomeSignal>(extraBufferCapacity = 8)
     val homeSignals: SharedFlow<HomeSignal> = _homeSignals.asSharedFlow()
@@ -1010,12 +1014,33 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
                 openWebSearch(q)
                 return@launch
             }
-            if (found != null) _answer.value = AnswerState(found)
-            else {
+            if (found != null) {
+                val cfg = agentConfig.value
+                val brief = found.brief == null && cfg.isReady && cfg.isClaude
+                _answer.value = AnswerState(found, briefing = brief)
+                if (brief) briefOn(cfg, q, found)
+            } else {
                 _answer.value = null
                 openWebSearch(q)
             }
         }
+    }
+
+    /**
+     * Claude's sentence or two, added above the results once it's written. If it can't be,
+     * the results simply stay as they are: there's nothing to warn about.
+     */
+    private suspend fun briefOn(cfg: AgentConfig, q: String, found: Answer) {
+        val brief = try {
+            writeBrief(cfg, q, found.links)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        val shown = if (brief != null) found.copy(brief = brief) else found
+        if (brief != null) synchronized(recent) { recent["web:$q"]?.let { (at, _) -> recent["web:$q"] = at to shown } }
+        if (_answer.value?.answer === found) _answer.value = AnswerState(shown)
     }
 
     private fun openWebSearch(q: String) {
