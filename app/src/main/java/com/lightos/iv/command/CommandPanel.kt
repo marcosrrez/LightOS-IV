@@ -92,6 +92,14 @@ import com.lightos.iv.LightOsViewModel
 import com.lightos.iv.agent.AgentEvent
 import com.lightos.iv.design.LText
 import com.lightos.iv.design.Light
+import com.lightos.iv.design.Motion
+import com.lightos.iv.answers.Link
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.withLink
 import com.lightos.iv.design.PressStyle
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.TextAction
@@ -437,11 +445,19 @@ private fun AnswerView(
                 }
                 // Claude's sentence or two from these results, numbered to match them.
                 val brief = answer.brief
-                if (brief != null) {
-                    LText(brief, t.reading, modifier = Modifier.padding(top = Space.s12))
-                    LText("Claude, from these results", t.caption, color = soft, modifier = Modifier.padding(top = Space.s4))
-                } else if (state.briefing) {
-                    LText("Reading the results", t.caption, color = soft, modifier = Modifier.padding(top = Space.s12))
+                // It arrives after the results: its space opens smoothly and the words fade in,
+                // so nothing jumps under a finger about to tap.
+                Column(Modifier.animateContentSize(Motion.move(Light.reduceMotion))) {
+                    Crossfade(brief to state.briefing, animationSpec = Motion.fadeBase(), label = "brief") { (words, reading) ->
+                        if (words != null) Column {
+                            val ink = Light.palette.ink
+                            val marked = remember(words, answer.links) { numbered(words, answer.links, ink, onRead) }
+                            LText(marked, t.reading, modifier = Modifier.padding(top = Space.s12))
+                            LText("Claude, from these results", t.caption, color = soft, modifier = Modifier.padding(top = Space.s4))
+                        } else if (reading) {
+                            LText("Reading the results", t.caption, color = soft, modifier = Modifier.padding(top = Space.s12))
+                        }
+                    }
                 }
                 Column(Modifier.padding(top = if (fact == null && brief == null) Space.s8 else Space.s24)) {
                     answer.links.forEachIndexed { i, link ->
@@ -577,4 +593,27 @@ private fun Thinking(label: String = "Thinking") {
         Spacer(Modifier.size(Space.s8))
         LText(label, Light.type.caption, color = p.inkSoft)
     }
+}
+
+/** Each [n] in Claude's sentence becomes a tap that reads that result. */
+private fun numbered(
+    brief: String,
+    links: List<Link>,
+    color: Color,
+    onRead: (url: String, title: String) -> Unit,
+): AnnotatedString = buildAnnotatedString {
+    var from = 0
+    Regex("""\[(\d+)]""").findAll(brief).forEach { m ->
+        append(brief.substring(from, m.range.first))
+        val link = links.getOrNull(m.groupValues[1].toInt() - 1)
+        if (link == null) append(m.value)
+        else withLink(
+            LinkAnnotation.Clickable(
+                "source ${m.groupValues[1]}",
+                TextLinkStyles(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)),
+            ) { onRead(link.url, link.title) },
+        ) { append(m.value) }
+        from = m.range.last + 1
+    }
+    append(brief.substring(from))
 }

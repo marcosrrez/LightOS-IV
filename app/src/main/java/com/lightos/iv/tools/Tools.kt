@@ -310,7 +310,9 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
     // Null until today's has been read.
     val read by vm.calendarDay.collectAsState()
     val calendar = read?.takeIf { it.first == day }?.second
-    val events = (calendar as? CalendarDay.Events)?.list
+    // What the owner swiped away stays in the calendar; only Today lets it go.
+    val cleared by vm.clearedToday.collectAsState()
+    val events = (calendar as? CalendarDay.Events)?.list?.filterNot { eventKey(it) in cleared }
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(calendar == null) {
         late = false
@@ -412,11 +414,11 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                         evening != null -> {
                             if (evening.ahead.isNotEmpty()) {
                                 SectionLabel("Still ahead")
-                                evening.ahead.forEach { EventRow(vm, it, now) }
+                                evening.ahead.forEach { ClearableEvent(vm, it, now) }
                             }
                             if (evening.allDay.isNotEmpty()) {
                                 SectionLabel("All day")
-                                evening.allDay.forEach { EventRow(vm, it, now, underAllDay = true) }
+                                evening.allDay.forEach { ClearableEvent(vm, it, now, underAllDay = true) }
                             }
                             if (evening.done.isNotEmpty()) {
                                 Spacer(Modifier.size(Space.s16))
@@ -426,26 +428,30 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                                     titleColor = p.inkSoft,
                                     onClick = { showDone = !showDone },
                                 )
-                                Expand(showDone) { evening.done.forEach { EventRow(vm, it, now) } }
+                                Expand(showDone) { evening.done.forEach { ClearableEvent(vm, it, now) } }
                             }
                         }
-                        else -> list.forEach { EventRow(vm, it, now) }
+                        else -> list.forEach { ClearableEvent(vm, it, now) }
                     }
 
                     SectionLabel("Rituals")
                     Rituals(vm, rituals, day)
 
-                    notes.firstOrNull()?.let { latest ->
+                    // Only the newest. Once it's swiped away, none, until a newer one is written.
+                    notes.firstOrNull()?.takeIf { "note:${it.id}" !in cleared }?.let { latest -> key(latest.id) {
                         SectionLabel("From your notes")
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = Space.row)
-                                .padding(horizontal = Space.gutterTool, vertical = Space.s8),
-                        ) {
-                            LText(latest.body, t.reading, maxLines = 6)
+                        SwipeAway(onGone = { vm.clearFromToday("note:${latest.id}", "Note") }) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Space.row)
+                                    .pressable(PressStyle.Overlay, clickLabel = "edit") { vm.editNote(latest) }
+                                    .padding(horizontal = Space.gutterTool, vertical = Space.s8),
+                            ) {
+                                LText(latest.body, t.reading, maxLines = 6)
+                            }
                         }
-                    }
+                    } }
                 }
                 Spacer(Modifier.size(Space.s48))
             }
@@ -457,6 +463,18 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                 ) { PrimaryAction("Continue") { layer.dismiss() } }
             }
         }
+    }
+}
+
+/** Which event, on which day: repeats of one event share the calendar's id. */
+private fun eventKey(e: CalEvent): String = "event:${e.id}:${e.title}:${e.startMs}"
+
+/** An event that can be swiped out of Today. Keyed, so its neighbors never take its place mid-swipe. */
+@Composable
+private fun ClearableEvent(vm: LightOsViewModel, event: CalEvent, now: Long, underAllDay: Boolean = false) {
+    val k = eventKey(event)
+    key(k) {
+        SwipeAway(onGone = { vm.clearFromToday(k, "Event") }) { EventRow(vm, event, now, underAllDay) }
     }
 }
 

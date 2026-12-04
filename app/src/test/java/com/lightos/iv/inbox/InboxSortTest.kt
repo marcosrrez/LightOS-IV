@@ -48,6 +48,25 @@ class InboxSortTest {
         Inbox.replaceAll(emptyList(), listening = false)
     }
 
+    @Test fun undoBringsBackWhatWasCleared() {
+        val ana = seen(key = "p", lines = listOf(Line("Ana", "Are you up?", false)))
+        val battery = seen(key = "a1", app = "System UI", title = "20% battery left", text = "Turn on Battery Saver")
+        val clock = seen(key = "a2", app = "Clock", title = "Bedtime", text = "Your bedtime starts at 11:30 PM")
+        Inbox.replaceAll(listOf(ana to Handle(), battery to Handle(), clock to Handle()))
+        assertEquals(2, Inbox.state.value.apps.size)
+        val keys = Inbox.dismissApps()
+        assertEquals(setOf("a1", "a2"), keys.toSet())
+        assertTrue("Apps cleared", Inbox.state.value.apps.isEmpty())
+        assertEquals("People stay", 1, Inbox.state.value.people.size)
+        Inbox.restore(keys)
+        assertEquals(2, Inbox.state.value.apps.size)
+        assertTrue(Inbox.dismiss("p"))
+        Inbox.removed("p")
+        Inbox.restore(listOf("p"))
+        assertTrue("Gone from the phone: undo can't bring it back", Inbox.state.value.people.isEmpty())
+        Inbox.replaceAll(emptyList(), listening = false)
+    }
+
     @Test fun aConversationIsFromThePersonWhoWroteLast() {
         val w = InboxSort.sort(
             seen(lines = listOf(Line("Ana", "Are you up?", false), Line("Ana", "Can you grab milk on the way home?", false)))

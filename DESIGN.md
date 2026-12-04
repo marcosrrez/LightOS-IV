@@ -301,8 +301,10 @@ it on, in the app's sheet or its word's.
   sites that only repeat others move down. Brave's order holds otherwise.
 - **Claude's answer above web results**, with the owner's Claude key only: one or two plain
   sentences from those results alone, each claim marked [n], then "Claude, from these
-  results" in `caption`, and the results numbered to match. "Reading the results" while it's
-  written; if it can't be, the results stay as they are, unwarned. A small model (Haiku);
+  results" in `caption`, and the results numbered to match. Each [n] is a tap that reads that
+  result. "Reading the results" while it's written, and the sentence crossfades in as its
+  space opens with `move`, so the results slide rather than jump; if it can't be written, the
+  results stay as they are, unwarned. A small model (Haiku);
   only the question and the results' titles and lines are sent.
 - **Web results with the owner's Brave Search key** (Settings > Web results, kept encrypted
   like the assistant's key) show in place: each a title, then its site and a line about it,
@@ -389,11 +391,17 @@ and nothing is sent anywhere unless the owner asks the assistant something that 
   waiting. An unsent reply stays until it's sent or canceled, in memory only.
 - A reply goes through the app's own notification, as Android's inline reply does. If the
   app won't take it, nothing is sent and the whisper says to open the conversation.
-- **Swipe a person away**, either way, and Today stops showing them: the row follows the
-  finger and fades, leaving past 40% of the width or on a flick, with the commit haptic. They
-  come back when they write again. It is only LightOS that stops showing them: nothing is
-  snoozed or marked read, and the phone's own notification stays as it is. To a screen
-  reader it's a **Dismiss** action. Not while a reply is being written.
+- **Anything in Today can be swiped away**, either way: a person, an app's notification,
+  the "Also from" line (every app's at once), an event, the note. The row follows the finger
+  and fades, leaving past 40% of the width or on a flick, with the commit haptic; then its
+  space closes, so what's below slides up. The whisper says "Ana cleared from Today" (or
+  "Event", "Note") with **Undo** for five seconds. Opened, the apps' list ends in **Clear
+  all**. A person comes back when they write again; an event stays away for the rest of the day;
+  the note, when a newer one is written. It is only Today that stops showing it: nothing is
+  snoozed, marked read or deleted, and the phone's notification and the calendar stay as they
+  are. To a screen reader it's a **Clear from Today** action. Not while a reply is being
+  written. Editing stays where it lives: a tap opens an event in the calendar, the note in
+  Notes, ready to change; a long press changes a ritual.
 - Without access, Today has one row, **Show messages from people**, which opens Android's
   page for it. Empty is "No messages from people."
 - Music and other media can be seen and controlled by the assistant with the same access.

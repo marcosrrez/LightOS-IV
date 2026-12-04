@@ -178,7 +178,9 @@ fun LightOsRoot(vm: LightOsViewModel) {
             // Over a tool's text it's raised, so it doesn't read as part of the list. Glass's
             // ground is clear, so there it's always raised.
             color = Light.palette.run { if (above || commandOpen || screen != Screen.Home || ground.alpha < 1f) raised else ground },
-            onDismiss = if (whisper?.stays == true) vm::dismissWhisper else null,
+            onDismiss = whisper?.onAction?.let { act -> { act(); vm.dismissWhisper() } }
+                ?: if (whisper?.stays == true) vm::dismissWhisper else null,
+            action = whisper?.action ?: "Dismiss",
             modifier = Modifier
                 .align(if (above) Alignment.TopCenter else Alignment.BottomCenter)
                 .windowInsetsPadding(if (above) WindowInsets.statusBars else WindowInsets.navigationBars.union(ime))

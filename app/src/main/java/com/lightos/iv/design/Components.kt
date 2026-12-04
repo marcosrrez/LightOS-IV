@@ -510,12 +510,16 @@ fun Whisper(
     color: Color,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
+    /** The word for [onDismiss]: Dismiss, or Undo after something was let go. */
+    action: String = "Dismiss",
 ) {
     var last by remember { mutableStateOf(text) }
     var lastDismiss by remember { mutableStateOf(onDismiss) }
+    var lastAction by remember { mutableStateOf(action) }
     if (text != null) {
         last = text
         lastDismiss = onDismiss
+        lastAction = action
     }
     val p = Light.palette
     // Always here, and never empty in size: screen readers announce a change, not an arrival.
@@ -542,7 +546,7 @@ fun Whisper(
                     last.orEmpty(), Light.type.caption.merge(TextStyle(textAlign = textAlign)), color = p.inkSoft,
                     modifier = Modifier.weight(1f).clearAndSetSemantics { },
                 )
-                lastDismiss?.let { TextAction("Dismiss", onClick = it) }
+                lastDismiss?.let { TextAction(lastAction, onClick = it) }
             }
         }
     }

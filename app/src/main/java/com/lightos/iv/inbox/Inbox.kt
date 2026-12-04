@@ -42,7 +42,7 @@ object Inbox {
      * What the owner swiped away in Today, as it was then. Only LightOS stops showing it: the
      * phone's notification stays. Anything new in that conversation shows it again.
      */
-    private val dismissed = HashMap<String, Waiting>()
+    private val dismissed = HashMap<String, Pair<Waiting, Handle>>()
 
     /** Whether the owner has let LightOS read notifications, even before Android connects it. */
     fun allowed(context: Context): Boolean =
@@ -92,8 +92,12 @@ object Inbox {
 
     private fun keep(seen: Seen, handle: Handle) {
         val waiting = InboxSort.sort(seen.copy(canReply = seen.canReply && handle.reply != null)) ?: return
-        val gone = dismissed[seen.key]
-        if (gone != null && gone.text == waiting.text && gone.postedAt == waiting.postedAt) return
+        val gone = dismissed[seen.key]?.first
+        if (gone != null && gone.text == waiting.text && gone.postedAt == waiting.postedAt) {
+            // Still the same words: kept with its newest handle, in case it's brought back.
+            dismissed[seen.key] = gone to handle
+            return
+        }
         dismissed.remove(seen.key)
         shown[seen.key] = waiting
         handles[seen.key] = handle
@@ -110,10 +114,31 @@ object Inbox {
     @Synchronized
     fun dismiss(key: String): Boolean {
         val w = shown.remove(key) ?: return false
-        handles.remove(key)
-        dismissed[key] = w
+        dismissed[key] = w to (handles.remove(key) ?: Handle())
         publish()
         return true
+    }
+
+    /** Stops showing every app's notification, as [dismiss] does. Their keys, for [restore]. */
+    @Synchronized
+    fun dismissApps(): List<String> {
+        val keys = shown.values.filter { !it.fromPerson }.map { it.key }
+        keys.forEach { key -> dismissed[key] = shown.remove(key)!! to (handles.remove(key) ?: Handle()) }
+        if (keys.isNotEmpty()) publish()
+        return keys
+    }
+
+    /** Shows again what [dismiss] hid, if the phone still has it. Undo. */
+    @Synchronized
+    fun restore(keys: Collection<String>) {
+        var any = false
+        keys.forEach { key ->
+            val (w, handle) = dismissed.remove(key) ?: return@forEach
+            shown[key] = w
+            handles[key] = handle
+            any = true
+        }
+        if (any) publish()
     }
 
     /** The one waiting with this [key], if it's still there. */

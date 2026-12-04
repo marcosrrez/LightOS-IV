@@ -86,6 +86,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -139,7 +140,14 @@ data class ConfirmRequest(
 class WordAction(val label: String, val leaves: Boolean = false, val run: () -> Unit)
 
 /** [id] counts up, so the same words said again are still a new message. */
-data class WhisperMsg(val text: String, val id: Long, val stays: Boolean = false)
+data class WhisperMsg(
+    val text: String,
+    val id: Long,
+    val stays: Boolean = false,
+    /** A word to tap beside the text, such as Undo, and what it does. */
+    val action: String? = null,
+    val onAction: (() -> Unit)? = null,
+)
 
 /** Problems whose message stays until it's dismissed or the problem is over. */
 enum class Trouble { Notes, Export, AssistantKey }
@@ -333,8 +341,38 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Today stops showing [w] until something new arrives from them. Their app still has it. */
     fun dismissWaiting(w: Waiting) {
-        Inbox.dismiss(w.key)
-        replyDrafts.remove(w.key)
+        val draft = replyDrafts.remove(w.key)
+        if (!Inbox.dismiss(w.key)) return
+        offerUndo(if (w.fromPerson) "${w.from} cleared from Today" else "Cleared from Today") {
+            Inbox.restore(listOf(w.key))
+            draft?.let { replyDrafts[w.key] = it }
+        }
+    }
+
+    /** Every app's notification, at once. People stay. */
+    fun dismissApps() {
+        val keys = Inbox.dismissApps()
+        if (keys.isNotEmpty()) offerUndo("Cleared from Today") { Inbox.restore(keys) }
+    }
+
+    // ---- Cleared from Today --------------------------------------------------------------
+    /**
+     * Events and notes the owner swiped away in Today, by [todayKey]. Only Today stops showing
+     * them: the calendar and Notes keep them. In memory, and an event's key holds its day.
+     */
+    private val _clearedToday = MutableStateFlow<Set<String>>(emptySet())
+    val clearedToday: StateFlow<Set<String>> = _clearedToday.asStateFlow()
+
+    fun clearFromToday(key: String, what: String) {
+        _clearedToday.update { it + key }
+        offerUndo("$what cleared from Today") { _clearedToday.update { it - key } }
+    }
+
+    /** Opens Notes with [note] ready to change, unless something else is half written there. */
+    fun editNote(note: Note) {
+        val busy = notesRepo.draft.changed
+        open(Screen.Notes)
+        if (!busy) notesRepo.draft = NoteDraft(note.body, note.id, note.body)
     }
 
     /**
@@ -506,9 +544,12 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         say(text, 5_000)
     }
 
-    private fun say(text: String, millis: Int) {
+    /** Says what was just let go, with Undo beside it for as long as it shows. */
+    fun offerUndo(text: String, undo: () -> Unit) = say(text, 5_000, "Undo", undo)
+
+    private fun say(text: String, millis: Int, action: String? = null, onAction: (() -> Unit)? = null) {
         whisperJob?.cancel()
-        _whisper.value = WhisperMsg(text, ++whispers)
+        _whisper.value = WhisperMsg(text, ++whispers, action = action, onAction = onAction)
         // Longer if the owner has asked Android for more time to read.
         val time = if (Build.VERSION.SDK_INT < 29) millis else {
             getApplication<Application>().getSystemService(AccessibilityManager::class.java)

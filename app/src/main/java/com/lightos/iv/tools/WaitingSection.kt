@@ -1,12 +1,7 @@
 package com.lightos.iv.tools
 
 import android.text.format.DateUtils
-import androidx.compose.animation.core.animate
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,19 +13,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import com.lightos.iv.LightOsViewModel
@@ -39,20 +26,16 @@ import com.lightos.iv.design.Field
 import com.lightos.iv.design.LRow
 import com.lightos.iv.design.LText
 import com.lightos.iv.design.Light
-import com.lightos.iv.design.Motion
 import com.lightos.iv.design.PrimaryAction
 import com.lightos.iv.design.SectionLabel
 import com.lightos.iv.design.Space
 import com.lightos.iv.design.TextAction
-import com.lightos.iv.design.rememberHaptics
 import com.lightos.iv.inbox.InboxSort
 import com.lightos.iv.inbox.Waiting
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.math.abs
-import kotlin.math.sign
 
 /** As many as can be read at a glance. The rest are a tap away, in their apps. */
 private const val MOST_SHOWN = 6
@@ -97,20 +80,28 @@ internal fun WaitingSection(vm: LightOsViewModel, arrivals: Int) {
     val also = InboxSort.alsoFrom(apps.map { it.app }) ?: return
     var showApps by remember { mutableStateOf(false) }
     Spacer(Modifier.size(Space.s8))
-    LRow(
-        also,
-        trailing = if (showApps) "Hide" else "Show",
-        titleColor = p.inkSoft,
-        onClick = { showApps = !showApps },
-    )
+    // Swiping the line itself clears every app's at once; open, each can go on its own.
+    SwipeAway(label = "Clear all from Today", onGone = vm::dismissApps) {
+        LRow(
+            also,
+            trailing = if (showApps) "Hide" else "Show",
+            titleColor = p.inkSoft,
+            onClick = { showApps = !showApps },
+        )
+    }
     Expand(showApps) {
-        apps.take(MOST_SHOWN).forEach { w ->
-            LRow(
-                w.title ?: w.app,
-                detail = listOf(short(w.text), "${w.app} · ${whenPosted(w.postedAt)}").joinToString("\n"),
-                titleColor = p.inkSoft,
-                onClick = { vm.openWaiting(w) },
-            )
+        apps.take(MOST_SHOWN).forEach { w -> key(w.key) {
+            SwipeAway(onGone = { vm.dismissWaiting(w) }) {
+                LRow(
+                    w.title ?: w.app,
+                    detail = listOf(short(w.text), "${w.app} · ${whenPosted(w.postedAt)}").joinToString("\n"),
+                    titleColor = p.inkSoft,
+                    onClick = { vm.openWaiting(w) },
+                )
+            }
+        } }
+        if (apps.size > 1) {
+            LRow("Clear all", titleColor = p.inkSoft, onClick = vm::dismissApps)
         }
     }
 }
@@ -139,7 +130,7 @@ private fun WaitingRow(vm: LightOsViewModel, w: Waiting) {
         if (vm.replyInPlace(w, draft)) stop()
     }
 
-    SwipeAway(enabled = !replying, label = "Dismiss", onGone = { vm.dismissWaiting(w) }) {
+    SwipeAway(enabled = !replying, onGone = { vm.dismissWaiting(w) }) {
         LRow(
             w.from,
             detail = listOf("“${short(w.text)}”", "${w.app} · ${whenPosted(w.postedAt)}").joinToString("\n"),
@@ -177,47 +168,6 @@ private fun WaitingRow(vm: LightOsViewModel, w: Waiting) {
             }
         }
     }
-}
-
-/**
- * Follows the finger sideways and fades as it goes. Past 40% of the width, or flicked, it
- * leaves and [onGone] runs; otherwise it springs back. To a screen reader, an action.
- */
-@Composable
-private fun SwipeAway(enabled: Boolean, label: String, onGone: () -> Unit, content: @Composable () -> Unit) {
-    val reduced = Light.reduceMotion
-    val haptics = rememberHaptics()
-    val flick = with(LocalDensity.current) { Motion.FLICK_DP_PER_S.dp.toPx() }
-    var dx by remember { mutableFloatStateOf(0f) }
-    var width by remember { mutableFloatStateOf(1f) }
-    Box(
-        Modifier
-            .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
-            .semantics {
-                if (enabled) customActions = listOf(CustomAccessibilityAction(label) { onGone(); true })
-            }
-            .draggable(
-                state = rememberDraggableState { dx += it },
-                orientation = Orientation.Horizontal,
-                enabled = enabled,
-                onDragStopped = { v ->
-                    val far = abs(dx) > width * 0.4f
-                    val flicked = abs(v) > flick && (dx == 0f || sign(v) == sign(dx))
-                    if (far || flicked) {
-                        haptics.commit()
-                        val way = if (dx != 0f) sign(dx) else sign(v)
-                        animate(dx, way * width, animationSpec = Motion.fadeBase()) { x, _ -> dx = x }
-                        onGone()
-                    } else {
-                        animate(dx, 0f, animationSpec = Motion.snap(reduced)) { x, _ -> dx = x }
-                    }
-                },
-            )
-            .graphicsLayer {
-                translationX = dx
-                alpha = 1f - (abs(dx) / width).coerceIn(0f, 1f)
-            },
-    ) { content() }
 }
 
 private fun short(text: String): String =

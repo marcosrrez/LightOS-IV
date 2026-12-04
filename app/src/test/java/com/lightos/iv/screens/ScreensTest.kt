@@ -48,6 +48,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
@@ -1750,6 +1751,39 @@ class ScreensTest {
     )
 
     @Before fun nothingWaiting() = Inbox.replaceAll(emptyList(), listening = false)
+
+    @Test fun anythingInTodayCanBeClearedAndBroughtBack() = open(hour = 8) {
+        sampleWaiting()
+        vm.open(Screen.Today)
+        compose.waitForIdle()
+        fun swipeAway(text: String) {
+            val y = compose.onNodeWithText(text).performScrollTo().fetchSemanticsNode().boundsInRoot.center.y
+            compose.onRoot().performTouchInput { swipe(Offset(width * 0.9f, y), Offset(width * 0.1f, y), 200) }
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+        }
+        swipeAway("Dentist")
+        compose.onNodeWithText("Dentist").assertDoesNotExist()
+        assertTrue("The calendar still has it", vm.calendarDay.value.toString().contains("Dentist"))
+        shot("today-cleared-undo")
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Dentist").assertExists()
+
+        swipeAway("Ana")
+        compose.onNodeWithText("Ana").assertDoesNotExist()
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Ana").assertExists()
+
+        compose.onAllNodesWithText("Show").onFirst().performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Clear all").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Payment received").assertDoesNotExist()
+        assertEquals("People stay", 3, Inbox.state.value.people.size)
+        shot("today-apps-cleared")
+    }
 
     @Test fun todayAsksBeforeReadingNotifications() = open(hour = 8) {
         vm.open(Screen.Today)
