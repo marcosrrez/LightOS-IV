@@ -3,6 +3,7 @@ package com.lightos.iv.drawer
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -157,6 +159,13 @@ private val RAIL = 40.dp
  */
 private val OTHER_EDGE = 20.dp
 
+/**
+ * How much of each edge is kept from Android's back gesture while home or the drawer shows:
+ * Android allows 200dp an edge. Without it, a touch in the outer ~24dp is the system's,
+ * which is all of the other edge. Centered on the rail, where letters are most often started.
+ */
+private val CLAIMED = 200.dp
+
 /** How long a still thumb on home's edge takes to bring them up. */
 private const val REST_MS = 120L
 
@@ -185,6 +194,7 @@ fun EdgeIndex(
     onLeft: Boolean,
     restAlpha: () -> Float,
     onOpenAll: (() -> Unit)?,
+    claimEdges: Boolean,
     onLetter: (Char) -> Unit,
 ) {
     BackHandler(enabled = index.open) { index.dismiss() }
@@ -212,7 +222,8 @@ fun EdgeIndex(
                     .align(if (left) Alignment.TopStart else Alignment.TopEnd)
                     .offset(y = railTop)
                     .height(railHeight)
-                    .width(if (home) RAIL else OTHER_EDGE),
+                    .width(if (home) RAIL else OTHER_EDGE)
+                    .then(if (claimEdges) Modifier.claimFromBack() else Modifier),
             )
         }
     }
@@ -265,6 +276,13 @@ private fun Matches(vm: LightOsViewModel, index: IndexState, entries: AppIndex, 
             }
         }
     }
+}
+
+/** The middle [CLAIMED] of this strip, kept from the system's back gesture. */
+private fun Modifier.claimFromBack(): Modifier = systemGestureExclusion { coords ->
+    val h = coords.size.height.toFloat()
+    val half = (CLAIMED.toPx() / 2f).coerceAtMost(h / 2f)
+    Rect(0f, h / 2f - half, coords.size.width.toFloat(), h / 2f + half)
 }
 
 /**

@@ -37,12 +37,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -214,6 +216,8 @@ fun HomeLayer(
         key(resets) { HomeContent(vm, pages) }
     }
 
+    val currentCover by rememberUpdatedState(cover)
+    val uncovered by remember { derivedStateOf { currentCover() <= 0f } }
     LayerBack(drawer)
     Drawer(
         vm = vm,
@@ -236,6 +240,8 @@ fun HomeLayer(
         onLeft = railOnLeft,
         restAlpha = { drawer.progress },
         onOpenAll = { drawer.settleTo(1f) }.takeIf { drawer.goal == 0f },
+        // Only while home or the drawer is what's showing: Today and search keep back.
+        claimEdges = uncovered,
         onLetter = { letter ->
             // In the drawer, the list waits at the same letter behind the matches.
             if (drawer.goal == 1f) items.headerAt[letter]?.let { row -> scope.launch { list.scrollToItem(row) } }
