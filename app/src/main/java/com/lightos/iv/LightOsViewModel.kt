@@ -327,6 +327,12 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         if (!opened && _pause.value == null) warn("${w.app} couldn’t be opened.")
     }
 
+    /** Today stops showing [w] until something new arrives from them. Their app still has it. */
+    fun dismissWaiting(w: Waiting) {
+        Inbox.dismiss(w.key)
+        replyDrafts.remove(w.key)
+    }
+
     /**
      * Sends a reply the owner wrote in Today. Their own words, typed and sent with a tap, so
      * there's nothing to confirm. True when the app took it.

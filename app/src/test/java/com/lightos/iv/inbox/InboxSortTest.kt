@@ -32,6 +32,22 @@ class InboxSortTest {
         title = title, text = text, lines = lines, conversationTitle = conversation, isGroup = isGroup, hasPeople = people, canReply = true,
     )
 
+    @Test fun dismissedStaysAwayUntilSomethingNewArrives() {
+        val first = seen(key = "d", lines = listOf(Line("Ana", "Are you up?", false)), at = 1_000)
+        Inbox.replaceAll(listOf(first to Handle()))
+        assertTrue(Inbox.dismiss("d"))
+        assertTrue("Swiped away", Inbox.state.value.people.isEmpty())
+        Inbox.posted(first, Handle())
+        assertTrue("The same message, posted again, stays away", Inbox.state.value.people.isEmpty())
+        Inbox.replaceAll(listOf(first to Handle()))
+        assertTrue("Reconnecting doesn't bring it back", Inbox.state.value.people.isEmpty())
+        val next = seen(key = "d", lines = listOf(Line("Ana", "Are you up?", false), Line("Ana", "Call me", false)), at = 2_000)
+        Inbox.posted(next, Handle())
+        assertEquals("Call me", Inbox.state.value.people.single().text)
+        Inbox.removed("d")
+        Inbox.replaceAll(emptyList(), listening = false)
+    }
+
     @Test fun aConversationIsFromThePersonWhoWroteLast() {
         val w = InboxSort.sort(
             seen(lines = listOf(Line("Ana", "Are you up?", false), Line("Ana", "Can you grab milk on the way home?", false)))

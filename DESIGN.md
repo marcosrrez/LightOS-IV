@@ -379,7 +379,11 @@ and nothing is sent anywhere unless the owner asks the assistant something that 
   waiting. An unsent reply stays until it's sent or canceled, in memory only.
 - A reply goes through the app's own notification, as Android's inline reply does. If the
   app won't take it, nothing is sent and the whisper says to open the conversation.
-- Nothing is dismissed, snoozed or marked read: the phone's own notifications stay as they are.
+- **Swipe a person away**, either way, and Today stops showing them: the row follows the
+  finger and fades, leaving past 40% of the width or on a flick, with the commit haptic. They
+  come back when they write again. It is only LightOS that stops showing them: nothing is
+  snoozed or marked read, and the phone's own notification stays as it is. To a screen
+  reader it's a **Dismiss** action. Not while a reply is being written.
 - Without access, Today has one row, **Show messages from people**, which opens Android's
   page for it. Empty is "No messages from people."
 - Music and other media can be seen and controlled by the assistant with the same access.

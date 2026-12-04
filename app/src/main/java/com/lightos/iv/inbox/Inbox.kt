@@ -38,6 +38,11 @@ object Inbox {
 
     private val shown = LinkedHashMap<String, Waiting>()
     private val handles = HashMap<String, Handle>()
+    /**
+     * What the owner swiped away in Today, as it was then. Only LightOS stops showing it: the
+     * phone's notification stays. Anything new in that conversation shows it again.
+     */
+    private val dismissed = HashMap<String, Waiting>()
 
     /** Whether the owner has let LightOS read notifications, even before Android connects it. */
     fun allowed(context: Context): Boolean =
@@ -72,6 +77,7 @@ object Inbox {
 
     @Synchronized
     internal fun removed(key: String) {
+        dismissed.remove(key)
         val had = shown.remove(key) != null
         handles.remove(key)
         if (had) publish()
@@ -86,12 +92,28 @@ object Inbox {
 
     private fun keep(seen: Seen, handle: Handle) {
         val waiting = InboxSort.sort(seen.copy(canReply = seen.canReply && handle.reply != null)) ?: return
+        val gone = dismissed[seen.key]
+        if (gone != null && gone.text == waiting.text && gone.postedAt == waiting.postedAt) return
+        dismissed.remove(seen.key)
         shown[seen.key] = waiting
         handles[seen.key] = handle
     }
 
     private fun publish(listening: Boolean = _state.value.listening) {
         _state.value = InboxState(listening, InboxSort.order(shown.values))
+    }
+
+    /**
+     * Stops showing [key] until something new arrives in it. The phone's own notification is
+     * left as it is. False when it was no longer there.
+     */
+    @Synchronized
+    fun dismiss(key: String): Boolean {
+        val w = shown.remove(key) ?: return false
+        handles.remove(key)
+        dismissed[key] = w
+        publish()
+        return true
     }
 
     /** The one waiting with this [key], if it's still there. */
