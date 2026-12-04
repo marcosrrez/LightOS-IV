@@ -204,6 +204,7 @@ fun EdgeIndex(
         val railHeight = maxHeight * 0.58f
 
         val topPx = with(LocalDensity.current) { railTop.toPx() }
+        val claimedPx = with(LocalDensity.current) { CLAIMED.toPx() }
         if (index.visible) Matches(vm, index, entries, onLeft)
 
         // The rail's own edge, then the other one, for the other hand.
@@ -223,7 +224,7 @@ fun EdgeIndex(
                     .offset(y = railTop)
                     .height(railHeight)
                     .width(if (home) RAIL else OTHER_EDGE)
-                    .then(if (claimEdges) Modifier.claimFromBack() else Modifier),
+                    .then(if (claimEdges) Modifier.claimFromBack(claimedPx) else Modifier),
             )
         }
     }
@@ -279,9 +280,9 @@ private fun Matches(vm: LightOsViewModel, index: IndexState, entries: AppIndex, 
 }
 
 /** The middle [CLAIMED] of this strip, kept from the system's back gesture. */
-private fun Modifier.claimFromBack(): Modifier = systemGestureExclusion { coords ->
+private fun Modifier.claimFromBack(claimedPx: Float): Modifier = systemGestureExclusion { coords ->
     val h = coords.size.height.toFloat()
-    val half = (CLAIMED.toPx() / 2f).coerceAtMost(h / 2f)
+    val half = (claimedPx / 2f).coerceAtMost(h / 2f)
     Rect(0f, h / 2f - half, coords.size.width.toFloat(), h / 2f + half)
 }
 
