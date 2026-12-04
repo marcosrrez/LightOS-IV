@@ -2,7 +2,6 @@ package com.lightos.iv.reader
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.models.messages.MessageCreateParams
-import com.anthropic.models.messages.MessageParam
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.StopReason
 import com.anthropic.models.messages.WebFetchTool20260209
@@ -73,24 +72,22 @@ object ClaudeReader {
         search: WebSearchTool20260209?,
     ): String? {
         val client = clientFor(cfg.apiKey)
-        val messages = mutableListOf(MessageParam.builder().role(MessageParam.Role.USER).content(prompt).build())
+        val first = MessageCreateParams.builder()
+            .model(cfg.model)
+            .maxTokens(8_000L)
+            .addUserMessage(prompt)
+            .addTool(fetch)
+        search?.let { first.addTool(it) }
+        if (CURRENT.containsMatchIn(cfg.model)) {
+            first.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
+        }
+        var request = first.build()
         // Claude's own fetching can pause part way; it carries on from where it was.
         repeat(MAX_RESUMES + 1) {
-            val request = MessageCreateParams.builder()
-                .model(cfg.model)
-                .maxTokens(8_000L)
-                .messages(messages)
-                .addTool(fetch)
-            search?.let { request.addTool(it) }
-            if (CURRENT.containsMatchIn(cfg.model)) {
-                request.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
-            }
-            val reply = runInterruptible(Dispatchers.IO) { client.messages().create(request.build()) }
+            val sent = request
+            val reply = runInterruptible(Dispatchers.IO) { client.messages().create(sent) }
             when (reply.stopReason().orElse(null)) {
-                StopReason.PAUSE_TURN -> {
-                    messages += reply.toParam()
-                    return@repeat
-                }
+                StopReason.PAUSE_TURN -> request = sent.toBuilder().addMessage(reply).build()
                 StopReason.END_TURN -> {
                     val text = reply.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("\n").trim()
                     return text.takeIf { it.isNotEmpty() && NOTHING !in it.take(40) }
