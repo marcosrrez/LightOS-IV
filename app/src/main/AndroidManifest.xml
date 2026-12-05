@@ -50,6 +50,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".protocol.ProtocolActivity"
+            android:exported="false"
+            android:theme="@style/Theme.LightOS"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|density" />
+
         <!-- Reads notifications once the owner allows it, to show who's waiting in Today. -->
         <service
             android:name=".inbox.InboxListener"

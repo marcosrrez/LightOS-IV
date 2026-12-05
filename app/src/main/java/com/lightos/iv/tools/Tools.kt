@@ -437,6 +437,19 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
                     SectionLabel("Rituals")
                     Rituals(vm, rituals, day)
 
+                    SectionLabel("Protocol")
+                    val context = LocalContext.current
+                    LRow(
+                        "6-Month Protocol",
+                        detail = "Today’s checks, meals and movement",
+                        clickLabel = "open",
+                        onClick = {
+                            context.startActivity(
+                                android.content.Intent(context, com.lightos.iv.protocol.ProtocolActivity::class.java),
+                            )
+                        },
+                    )
+
                     // Only the newest. Once it's swiped away, none, until a newer one is written.
                     notes.firstOrNull()?.takeIf { "note:${it.id}" !in cleared }?.let { latest -> key(latest.id) {
                         SectionLabel("From your notes")

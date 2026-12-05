@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>6-Month Protocol // SOL</title>
+  <!-- Google Fonts: Inter & JetBrains Mono for crisp LightOS / Daylight typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="tailwind.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS: DAYLIGHT PAPER (E-INK LIGHT) & LIGHTOS NOCTURNE (OLED DARK)
+       ========================================================================== */
+    :root {
+      --bg-primary: #F4F3EE;
+      --bg-secondary: #ECEAE2;
+      --bg-card: #FAF9F6;
+      --text-primary: #141413;
+      --text-secondary: #575651;
+      --text-muted: #8C8A82;
+      --border-color: #DCD9CE;
+      --border-strong: #141413;
+      --accent-fill: #141413;
+      --accent-text: #FAF9F6;
+      --status-open: #1F5E3B;
+      --status-open-bg: #E3EFE8;
+      --status-warn: #8A4B08;
+      --status-warn-bg: #F6EAD8;
+      --heat-0: #E5E3DA;
+      --heat-1: #B8B5AA;
+      --heat-2: #7D7B72;
+      --heat-3: #45443E;
+      --heat-4: #141413;
+    }
+
+    html[data-theme="nocturne"] {
+      --bg-primary: #000000;
+      --bg-secondary: #0D0D0D;
+      --bg-card: #080808;
+      --text-primary: #F2F2F0;
+      --text-secondary: #A1A19A;
+      --text-muted: #63635E;
+      --border-color: #242422;
+      --border-strong: #F2F2F0;
+      --accent-fill: #F2F2F0;
+      --accent-text: #000000;
+      --status-open: #6EE7B7;
+      --status-open-bg: #0D261B;
+      --status-warn: #FBBF24;
+      --status-warn-bg: #291D05;
+      --heat-0: #171716;
+      --heat-1: #3A3A37;
+      --heat-2: #6E6E69;
+      --heat-3: #B5B5AE;
+      --heat-4: #F2F2F0;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: 'Inter', sans-serif;
+      transition: background-color 0.2s ease, color 0.2s ease;
+      overflow-x: hidden;
+    }
+
+    .surface-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+    }
+
+    .surface-muted {
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+    }
+
+    .border-hairline {
+      border-color: var(--border-color);
+    }
+
+    .border-ink {
+      border-color: var(--border-strong);
+    }
+
+    .btn-ink {
+      background-color: var(--accent-fill);
+      color: var(--accent-text);
+      border: 1px solid var(--border-strong);
+    }
+
+    .btn-outline {
+      background-color: transparent;
+      color: var(--text-primary);
+      border: 1px solid var(--border-color);
+    }
+
+    .btn-outline:hover {
+      border-color: var(--border-strong);
+    }
+
+    .checkbox-box {
+      width: 22px;
+      height: 22px;
+      border: 1.5px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+
+    .checkbox-box.checked {
+      background-color: var(--accent-fill);
+      color: var(--accent-text);
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-color);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-24 sm:pb-12">
+
+  <!-- ========================================================================
+       APP SHELL (MAX-WIDTH 760px FOR FOCUSED E-INK / LIGHTOS READABILITY)
+       ======================================================================== -->
+  <div id="app" class="max-w-3xl mx-auto px-4 sm:px-6 pt-5 sm:pt-8">
+
+    <!-- 1. HEADER & IDENTITY BAR -->
+    <header class="border-b border-hairline pb-5 mb-6">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full" style="background-color: var(--text-primary);"></span>
+          <span class="font-mono text-xs uppercase tracking-widest font-semibold">6-Month Protocol // SOL</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <!-- Protocol Start Date / Settings Trigger -->
+          <button id="openSettingsBtn" class="btn-outline rounded-lg px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-wider flex items-center gap-1.5" title="Protocol Settings & Backup">
+            <span id="phaseBadge">MONTH 1 // WK 1</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+
+          <!-- Theme Switcher: Paper vs Nocturne -->
+          <button id="themeToggleBtn" class="btn-outline rounded-lg px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-wider flex items-center gap-1.5" aria-label="Toggle Theme">
+            <span id="themeIcon">◐</span>
+            <span id="themeLabel">PAPER</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Current Day / Date Display -->
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-3">
+        <div>
+          <h1 id="headerDateTitle" class="text-2xl sm:text-3xl font-semibold tracking-tight">Friday, Dec 4</h1>
+          <p id="headerSubMeta" class="font-mono text-xs mt-0.5" style="color: var(--text-secondary);">DAY 1 OF 180 • TARGET: &lt;199 MG/DL CHOLESTEROL</p>
+        </div>
+        <div id="liveClockPill" class="font-mono text-xs px-2.5 py-1 rounded-md surface-muted self-start sm:self-end">
+          --:--
+        </div>
+      </div>
+
+      <!-- Identity Anchor -->
+      <div class="surface-muted rounded-xl px-3.5 py-2.5 flex items-start gap-2.5">
+        <span class="font-mono text-[11px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-hairline mt-0.5 shrink-0">IDENTITY</span>
+        <p class="text-xs sm:text-sm leading-snug font-medium">
+          “I am an athlete who fuels with soluble fiber and lean protein, and never misses twice.”
+        </p>
+      </div>
+    </header>
+
+    <!-- DESKTOP / TOP VIEW NAVIGATION -->
+    <nav class="hidden sm:grid grid-cols-3 gap-2 mb-6 surface-muted p-1 rounded-xl">
+      <button data-view="today" class="nav-tab py-2 rounded-lg font-mono text-xs uppercase tracking-wider font-medium transition">01 // Today</button>
+      <button data-view="week" class="nav-tab py-2 rounded-lg font-mono text-xs uppercase tracking-wider font-medium transition">02 // Week</button>
+      <button data-view="month" class="nav-tab py-2 rounded-lg font-mono text-xs uppercase tracking-wider font-medium transition">03 // Month &amp; Roadmap</button>
+    </nav>
+
+    <!-- ======================================================================
+         VIEW 01: TODAY (DAILY HABIT & PROTOCOL CHECK)
+         ====================================================================== -->
+    <main id="view-today" class="space-y-5">
+
+      <!-- Never Miss Twice Streak Guard Banner -->
+      <div id="neverMissTwiceBanner" class="hidden rounded-xl p-3.5 border flex items-start gap-3" style="background-color: var(--status-warn-bg); border-color: var(--status-warn); color: var(--status-warn);">
+        <div class="font-mono text-xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border shrink-0" style="border-color: var(--status-warn);">GUARD</div>
+        <div class="text-xs sm:text-sm leading-snug">
+          <strong class="font-semibold">Never Miss Twice Active:</strong> Yesterday had incomplete protocol habits. Lock in all 4 checks today to keep your trajectory unbroken.
+        </div>
+      </div>
+
+      <!-- Date Navigator for Today View (allows checking/logging yesterday or previewing tomorrow) -->
+      <div class="flex items-center justify-between surface-card rounded-xl px-3.5 py-2.5">
+        <button id="prevDayBtn" class="btn-outline rounded-lg px-2.5 py-1 font-mono text-xs">&larr; PREV</button>
+        <div class="text-center">
+          <span id="selectedDateLabel" class="font-mono text-xs font-semibold uppercase tracking-wider">TODAY</span>
+          <span id="selectedRotationInfo" class="block font-mono text-[11px]" style="color: var(--text-secondary);">ROTATION WEEK 1</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="resetTodayBtn" class="hidden btn-outline rounded-lg px-2 py-1 font-mono text-[11px]">TODAY</button>
+          <button id="nextDayBtn" class="btn-outline rounded-lg px-2.5 py-1 font-mono text-xs">NEXT &rarr;</button>
+        </div>
+      </div>
+
+      <!-- Eating Window Status Card -->
+      <section class="surface-card rounded-xl p-4">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span class="font-mono text-[11px] uppercase tracking-widest" style="color: var(--text-secondary);">EATING WINDOW // 16:8</span>
+          <span id="windowStatusBadge" class="font-mono text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+            CHECKING...
+          </span>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <p class="text-base sm:text-lg font-semibold">11:00 AM – 7:00 PM</p>
+          <p id="windowCountdownText" class="font-mono text-xs" style="color: var(--text-secondary);">Kitchen closes 19:00</p>
+        </div>
+        <!-- Visual 24-hour window bar -->
+        <div class="mt-3">
+          <div class="w-full h-2 rounded-full overflow-hidden relative" style="background-color: var(--bg-secondary);">
+            <!-- 11:00 (45.83%) to 19:00 (79.16%) -->
+            <div class="absolute top-0 bottom-0 rounded-full" style="left: 45.83%; width: 33.33%; background-color: var(--text-primary); opacity: 0.35;"></div>
+            <div id="windowCurrentMarker" class="absolute top-0 bottom-0 w-1 rounded-full" style="left: 50%; background-color: var(--text-primary);"></div>
+          </div>
+          <div class="flex justify-between font-mono text-[10px] mt-1" style="color: var(--text-muted);">
+            <span>00:00</span>
+            <span>11:00 OPEN</span>
+            <span>19:00 CLOSE</span>
+            <span>24:00</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Daily Check-Offs (4 Core Protocol Habits) -->
+      <section class="surface-card rounded-xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="font-mono text-xs uppercase tracking-widest font-semibold">DAILY PROTOCOL CHECKS</h2>
+            <p class="text-xs mt-0.5" style="color: var(--text-secondary);">Tap to verify completion. Saved locally.</p>
+          </div>
+          <div class="text-right">
+            <span id="dailyScoreText" class="font-mono text-lg font-bold">0/4</span>
+            <span class="block font-mono text-[10px]" style="color: var(--text-muted);">COMPLETE</span>
+          </div>
+        </div>
+
+        <div id="dailyChecksList" class="space-y-2.5">
+          <!-- Rendered via JS -->
+        </div>
+      </section>
+
+      <!-- Two-Minute Rule Emergency Fallback Toggle -->
+      <section class="surface-card rounded-xl p-4">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs uppercase tracking-widest font-semibold">TWO-MINUTE RULE MODE</span>
+              <span class="font-mono text-[10px] px-1.5 py-0.5 rounded surface-muted">LOW-ENERGY</span>
+            </div>
+            <p class="text-xs mt-1" style="color: var(--text-secondary);">
+              Busy or fatigued? Scale down the habit—never skip it completely.
+            </p>
+          </div>
+          <button id="twoMinToggleBtn" class="btn-outline rounded-lg px-3 py-2 font-mono text-xs uppercase tracking-wider shrink-0 transition">
+            OFF
+          </button>
+        </div>
+
+        <div id="twoMinPanel" class="hidden mt-3 pt-3 border-t border-hairline grid sm:grid-cols-2 gap-2.5 text-xs">
+          <div class="surface-muted rounded-lg p-3">
+            <span class="font-mono text-[10px] uppercase tracking-wider block mb-1" style="color: var(--text-secondary);">MOVEMENT FALLBACK</span>
+            <p class="font-medium">Put on shoes and complete <strong>1 round</strong> of KB swings + push-ups, or <strong>10 minutes</strong> on the bike.</p>
+          </div>
+          <div class="surface-muted rounded-lg p-3">
+            <span class="font-mono text-[10px] uppercase tracking-wider block mb-1" style="color: var(--text-secondary);">NUTRITION FALLBACK</span>
+            <p class="font-medium">Open <strong>1 can of black beans or wild sardines</strong> + add extra-virgin olive oil and greens. Done in 3 minutes.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Today's Movement Anchor -->
+      <section class="surface-card rounded-xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-mono text-[11px] uppercase tracking-widest" style="color: var(--text-secondary);">TODAY'S MOVEMENT ANCHOR</span>
+          <span id="workoutDurationBadge" class="font-mono text-[11px] px-2 py-0.5 rounded surface-muted">20 MIN</span>
+        </div>
+        <h3 id="workoutTitle" class="text-base sm:text-lg font-semibold mb-1">Kettlebell &amp; Bodyweight Circuit</h3>
+        <p id="workoutSubtitle" class="text-xs mb-3" style="color: var(--text-secondary);">3–4 rounds • 60s rest between rounds</p>
+        <ul id="workoutDetailsList" class="space-y-1.5 text-xs sm:text-sm border-t border-hairline pt-3">
+          <!-- Rendered via JS -->
+        </ul>
+      </section>
+
+      <!-- Today's 2-Meal Rotation -->
+      <section class="surface-card rounded-xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <span class="font-mono text-[11px] uppercase tracking-widest block" style="color: var(--text-secondary);">TODAY'S 2-MEAL FUELING</span>
+            <span class="text-[11px]" style="color: var(--text-muted);">Dairy-free • Beef-free • Pork-free • Soluble-fiber focused</span>
+          </div>
+          <span class="font-mono text-[11px] px-2 py-0.5 rounded surface-muted">TARGET: 130–160G PROTEIN/DAY</span>
+        </div>
+
+        <div class="space-y-3" id="todayMealsContainer">
+          <!-- Meal 1 & Meal 2 rendered via JS -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ======================================================================
+         VIEW 02: WEEK VIEW (7-DAY GRID + AUTOPILOT PREP & GROCERY CHECKLIST)
+         ====================================================================== -->
+    <main id="view-week" class="hidden space-y-5">
+
+      <!-- Week Header & Navigation -->
+      <div class="surface-card rounded-xl p-4 flex items-center justify-between">
+        <div>
+          <span class="font-mono text-[11px] uppercase tracking-widest block" style="color: var(--text-secondary);">WEEKLY OVERVIEW</span>
+          <h2 id="weekRangeTitle" class="text-base sm:text-lg font-semibold">Current 7-Day Cycle</h2>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="prevWeekBtn" class="btn-outline rounded-lg px-2.5 py-1.5 font-mono text-xs">&larr;</button>
+          <button id="currentWeekBtn" class="btn-outline rounded-lg px-2.5 py-1.5 font-mono text-xs">THIS WK</button>
+          <button id="nextWeekBtn" class="btn-outline rounded-lg px-2.5 py-1.5 font-mono text-xs">&rarr;</button>
+        </div>
+      </div>
+
+      <!-- 7-Day Interactive Grid -->
+      <div id="weekDaysGrid" class="space-y-2.5">
+        <!-- Rendered via JS -->
+      </div>
+
+      <!-- Sunday & Wednesday 30-Minute Autopilot Prep Checklist -->
+      <section class="surface-card rounded-xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span class="font-mono text-[11px] uppercase tracking-widest block" style="color: var(--text-secondary);">ENVIRONMENT DESIGN // SUN &amp; WED</span>
+            <h3 class="text-base font-semibold">30-Minute Autopilot Reset</h3>
+          </div>
+          <button id="resetPrepBtn" class="btn-outline rounded-lg px-2.5 py-1 font-mono text-[11px]">RESET</button>
+        </div>
+        <div id="prepChecklistContainer" class="space-y-2">
+          <!-- Rendered via JS -->
+        </div>
+      </section>
+
+      <!-- Weekly Grocery Staples Checklist -->
+      <section class="surface-card rounded-xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span class="font-mono text-[11px] uppercase tracking-widest block" style="color: var(--text-secondary);">AUTOPILOT SHOPPING</span>
+            <h3 class="text-base font-semibold">Weekly Grocery Staples</h3>
+          </div>
+          <button id="resetGroceryBtn" class="btn-outline rounded-lg px-2.5 py-1 font-mono text-[11px]">UNCHECK ALL</button>
+        </div>
+        <div id="groceryChecklistContainer" class="space-y-4">
+          <!-- Rendered via JS -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ======================================================================
+         VIEW 03: MONTH HEATMAP & 6-MONTH ROADMAP + BIOMARKER LOG
+         ====================================================================== -->
+    <main id="view-month" class="hidden space-y-5">
+
+      <!-- Monthly Consistency Heatmap -->
+      <section class="surface-card rounded-xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span class="font-mono text-[11px] uppercase tracking-widest block" style="color: var(--text-secondary);">CONSISTENCY MATRIX</span>
+            <h2 id="heatmapMonthTitle" class="text-base sm:text-lg font-semibold">December 2026</h2>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="prevMonthBtn" class="btn-outline rounded-lg px-2.5 py-1 font-mono text-xs">&larr;</button>
+            <button id="nextMonthBtn" class="btn-outline rounded-lg px-2.5 py-1 font-mono text-xs">&rarr;</button>
+          </div>
+        </div>
+
+        <!-- Weekday Headers -->
+        <div class="grid grid-cols-7 gap-1.5 text-center font-mono text-[10px] mb-1.5" style="color: var(--text-muted);">
+          <div>SUN</div><div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div>
+        </div>
+
+        <!-- Calendar Heatmap Grid -->
+        <div id="monthHeatmapGrid" class="grid grid-cols-7 gap-1.5">
+          <!-- Rendered via JS -->
+        </div>
+
+        <!-- Legend & Monthly Stats -->
+        <div class="mt-4 pt-3 border-t border-hairline flex flex-wrap items-center justify-between gap-2">
+          <div id="monthSummaryStats" class="font-mono text-xs" style="color: var(--text-secondary);">
+            0/0 habits completed this month
+          </div>
+          <div class="flex items-center gap-1.5 font-mono text-[10px]" style="color: var(--text-muted);">
+            <span>LESS</span>
+            <span class="w-3 h-3 rounded-sm inline-block" style="background-color: var(--heat-0);"></span>
+            <span class="w-3 h-3 rounded-sm inline-block" style="background-color: var(--heat-1);"></span>
+            <span class="w-3 h-3 rounded-sm inline-block" style="background-color: var(--heat-2);"></span>
+            <span class="w-3 h-3 rounded-sm inline-block" style="background-color: var(--heat-3);"></span>
+            <span class="w-3 h-3 rounded-sm inline-block" style="background-color: var(--heat-4);"></span>
+            <span>4/4</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Weight & Cholesterol Biomarker Log -->
+      <section class="surface-card rounded-xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span class="font-mono text-[11px] uppercase tracking-widest block" style="color: var(--text-secondary);">BIOMARKER TRACKING</span>
+            <h3 class="text-base font-semibold">Weight &amp; Lipid Panel Log</h3>
+          </div>
+          <span class="font-mono text-[11px] px-2 py-0.5 rounded surface-muted">GOAL: &lt;199 MG/DL</span>
+        </div>
+
+        <!-- Baseline & Latest Summary -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+          <div class="surface-muted rounded-lg p-2.5">
+            <span class="font-mono text-[10px] block" style="color: var(--text-muted);">START WEIGHT</span>
+            <span id="startWeightStat" class="font-mono text-sm font-semibold">—</span>
+          </div>
+          <div class="surface-muted rounded-lg p-2.5">
+            <span class="font-mono text-[10px] block" style="color: var(--text-muted);">LATEST WEIGHT</span>
+            <span id="latestWeightStat" class="font-mono text-sm font-semibold">—</span>
+          </div>
+          <div class="surface-muted rounded-lg p-2.5">
+            <span class="font-mono text-[10px] block" style="color: var(--text-muted);">START CHOLESTEROL</span>
+            <span id="startCholStat" class="font-mono text-sm font-semibold">—</span>
+          </div>
+          <div class="surface-muted rounded-lg p-2.5">
+            <span class="font-mono text-[10px] block" style="color: var(--text-muted);">LATEST CHOLESTEROL</span>
+            <span id="latestCholStat" class="font-mono text-sm font-semibold">—</span>
+          </div>
+        </div>
+
+        <!-- Add New Entry Form -->
+        <form id="biomarkerForm" class="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-3">
+          <input type="date" id="bioDateInput" required class="surface-muted rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-ink" />
+          <input type="number" step="0.1" id="bioWeightInput" placeholder="Weight (lbs)" class="surface-muted rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-ink" />
+          <input type="number" id="bioCholInput" placeholder="Total Chol (mg/dL)" class="surface-muted rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-ink" />
+          <button type="submit" class="btn-ink rounded-lg px-3 py-2 font-mono text-xs uppercase tracking-wider font-medium">LOG ENTRY</button>
+        </form>
+
+        <!-- Logged Entries List -->
+        <div id="biomarkerLogList" class="space-y-1.5 max-h-48 overflow-y-auto">
+          <!-- Rendered via JS -->
+        </div>
+      </section>
+
+      <!-- 6-Month Checkpoint Timeline -->
+      <section class="surface-card rounded-xl p-4">
+        <div class="mb-3">
+          <span class="font-mono text-[11px] uppercase tracking-widest block" style="color: var(--text-secondary);">24-WEEK HORIZON</span>
+          <h3 class="text-base font-semibold">6-Month Checkpoint Timeline</h3>
+        </div>
+        <div id="roadmapMilestonesList" class="space-y-2.5">
+          <!-- Rendered via JS -->
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+  <!-- ========================================================================
+       MOBILE BOTTOM NAVIGATION BAR (TOUCH-FRIENDLY)
+       ======================================================================== -->
+  <nav class="sm:hidden fixed bottom-0 left-0 right-0 border-t border-hairline px-3 py-2 grid grid-cols-3 gap-2 z-30" style="background-color: var(--bg-card);">
+    <button data-view="today" class="nav-tab py-2.5 rounded-lg font-mono text-xs uppercase tracking-wider font-medium">Today</button>
+    <button data-view="week" class="nav-tab py-2.5 rounded-lg font-mono text-xs uppercase tracking-wider font-medium">Week</button>
+    <button data-view="month" class="nav-tab py-2.5 rounded-lg font-mono text-xs uppercase tracking-wider font-medium">Roadmap</button>
+  </nav>
+
+  <!-- ========================================================================
+       SETTINGS & DATA BACKUP MODAL (NO ALERT/CONFIRM DIALOGS)
+       ======================================================================== -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background-color: rgba(0,0,0,0.55);">
+    <div class="surface-card rounded-2xl max-w-md w-full p-5 shadow-xl">
+      <div class="flex items-center justify-between pb-3 mb-4 border-b border-hairline">
+        <h3 class="font-mono text-xs uppercase tracking-widest font-semibold">PROTOCOL SETTINGS &amp; DATA</h3>
+        <button id="closeSettingsBtn" class="btn-outline rounded-lg px-2.5 py-1 font-mono text-xs">ESC</button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block font-mono text-xs uppercase tracking-wider mb-1.5" for="protocolStartDateInput">
+            Protocol Start Date (Anchors 4-Week Rotation &amp; Month 1–6)
+          </label>
+          <input type="date" id="protocolStartDateInput" class="w-full surface-muted rounded-lg px-3 py-2 font-mono text-xs" />
+        </div>
+
+        <div class="pt-2 border-t border-hairline">
+          <span class="block font-mono text-xs uppercase tracking-wider mb-2">Local-First Backup (JSON)</span>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="exportJsonBtn" class="btn-outline rounded-lg py-2 px-3 font-mono text-xs uppercase tracking-wider">EXPORT JSON</button>
+            <label class="btn-outline rounded-lg py-2 px-3 font-mono text-xs uppercase tracking-wider text-center cursor-pointer">
+              IMPORT JSON
+              <input type="file" id="importJsonInput" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div id="modalFeedbackMsg" class="hidden font-mono text-xs p-2.5 rounded-lg surface-muted"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       APPLICATION LOGIC (SELF-CONTAINED VANILLA JS)
+       ======================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ----------------------------------------------------------------------
+         1. CORE PROTOCOL DATA DEFINITIONS
+         ---------------------------------------------------------------------- */
+      const CORE_MEALS = {
+        oats: {
+          id: 'oats',
+          name: 'Oats, Soy & Egg White Bowl',
+          tag: 'SOLUBLE FIBER + SOY PROTEIN',
+          portion: '1 cup rolled oats cooked in unsweetened soy milk + 1 tbsp ground flaxseed + ½ cup berries + 1 oz walnuts • Paired with 1 cup liquid egg whites + 2 whole eggs scrambled in olive oil (~62g protein).'
+        },
+        chicken: {
+          id: 'chicken',
+          name: 'Chicken, Black Bean & Avocado Bowl',
+          tag: 'HIGH-PROTEIN + VISCOUS FIBER',
+          portion: '7 oz grilled/roasted chicken breast + ¾ cup rinsed black beans + sautéed bell peppers & onions + salsa + ½ sliced avocado (~68g protein).'
+        },
+        salmon: {
+          id: 'salmon',
+          name: 'Salmon, Lentil & Greens Plate',
+          tag: 'OMEGA-3 + LENTILS',
+          portion: '7 oz baked salmon fillet + ¾ cup cooked brown/green lentils + 2 cups spinach & cherry tomatoes + 1 tbsp extra-virgin olive oil + fresh lemon (~64g protein).'
+        },
+        turkey: {
+          id: 'turkey',
+          name: 'Turkey & White Bean Herb Skillet',
+          tag: 'LEAN POULTRY + CANNELLINI',
+          portion: '7 oz lean ground or sliced turkey breast simmered with ¾ cup cannellini beans, garlic, diced tomatoes, wilted spinach & 1 tbsp olive oil (~66g protein).'
+        },
+        tuna: {
+          id: 'tuna',
+          name: 'Tuna / Sardine Chickpea Salad',
+          tag: 'NO-COOK OMEGA-3 + CHICKPEAS',
+          portion: '2 cans wild sardines or tuna packed in olive oil + ¾ cup chickpeas + arugula, cucumber, lemon juice & 1 oz sliced almonds (~60g protein).'
+        }
+      };
+
+      // 4-Week Monthly Rotation Matrix (Weeks 1–4, Sunday=0 .. Saturday=6)
+      const ROTATION_SCHEDULE = {
+        1: {
+          1: { m1: 'oats', m2: 'salmon' },   // Mon
+          2: { m1: 'chicken', m2: 'salmon' },// Tue
+          3: { m1: 'tuna', m2: 'turkey' },   // Wed
+          4: { m1: 'chicken', m2: 'turkey' },// Thu
+          5: { m1: 'oats', m2: 'salmon' },   // Fri
+          6: { m1: 'tuna', m2: 'chicken' },  // Sat
+          0: { m1: 'salmon', m2: 'chicken', note: 'Optional 1-Meal Day (5 PM): Double salmon + 1 cup lentils + large olive-oil salad (or standard 2 meals).' }
+        },
+        2: {
+          1: { m1: 'chicken', m2: 'turkey' },
+          2: { m1: 'tuna', m2: 'turkey' },
+          3: { m1: 'oats', m2: 'salmon' },
+          4: { m1: 'chicken', m2: 'salmon' },
+          5: { m1: 'tuna', m2: 'chicken' },
+          6: { m1: 'oats', m2: 'turkey' },
+          0: { m1: 'chicken', m2: 'salmon', note: 'Optional 1-Meal Day (5 PM): Double chicken + 1 cup black beans + avocado & greens (or standard 2 meals).' }
+        },
+        3: {
+          1: { m1: 'oats', m2: 'salmon' },
+          2: { m1: 'chicken', m2: 'salmon' },
+          3: { m1: 'tuna', m2: 'turkey' },
+          4: { m1: 'oats', m2: 'chicken' },
+          5: { m1: 'chicken', m2: 'salmon' },
+          6: { m1: 'tuna', m2: 'turkey' },
+          0: { m1: 'turkey', m2: 'salmon', note: 'Optional 1-Meal Day (5 PM): Double turkey + 1 cup white beans + roasted broccoli (or standard 2 meals).' }
+        },
+        4: {
+          1: { m1: 'tuna', m2: 'turkey' },
+          2: { m1: 'oats', m2: 'turkey' },
+          3: { m1: 'chicken', m2: 'salmon' },
+          4: { m1: 'tuna', m2: 'salmon' },
+          5: { m1: 'oats', m2: 'chicken' },
+          6: { m1: 'chicken', m2: 'turkey' },
+          0: { m1: 'salmon', m2: 'turkey', note: 'Optional 1-Meal Day (5 PM): Double salmon + 1 cup lentils + roasted veggies (or standard 2 meals).' }
+        }
+      };
+
+      // Weekly Movement Schedule by Day of Week (0 = Sun, 1 = Mon ... 6 = Sat)
+      const WORKOUT_SCHEDULE = {
+        1: {
+          type: 'STRENGTH',
+          duration: '20 MIN',
+          title: 'Kettlebell & Bodyweight Circuit',
+          subtitle: '3–4 rounds • 60s rest between rounds • Focus on crisp hip-hinge form',
+          exercises: [
+            'Kettlebell Goblet Squats: 12 reps (3-sec controlled descent)',
+            'Push-Ups (or incline push-ups): 10–15 reps',
+            'Two-Hand Kettlebell Swings: 20 reps (snap hips, neutral spine)',
+            'Kettlebell Rows: 12 reps per arm'
+          ]
+        },
+        2: {
+          type: 'ZONE 2',
+          duration: '45 MIN',
+          title: 'Easy Zone 2 Bike Ride',
+          subtitle: 'Conversational pace (60–70% max HR) • Fasted AM ride optional',
+          exercises: [
+            '40–50 minutes steady cycling on flat/rolling resistance',
+            'Nasal-breathing or full-sentence conversational test',
+            'Hydrate with water + zero-sugar electrolytes'
+          ]
+        },
+        3: {
+          type: 'RECOVERY',
+          duration: '20–30 MIN',
+          title: 'Active Recovery or Easy Walk',
+          subtitle: 'Low-stress movement + Sunday/Wednesday 30-min meal prep reset',
+          exercises: [
+            '20–30 minute outdoor walk or light hip/thoracic mobility',
+            'Evening: 30-Min Autopilot Kitchen Reset (lentils + sheet-pan protein)'
+          ]
+        },
+        4: {
+          type: 'STRENGTH',
+          duration: '20 MIN',
+          title: 'Kettlebell & Bodyweight Circuit',
+          subtitle: '3–4 rounds • 60s rest between rounds • Keep 2–3 reps in reserve',
+          exercises: [
+            'Kettlebell Goblet Squats: 12 reps',
+            'Push-Ups: 10–15 reps',
+            'Two-Hand Kettlebell Swings: 20 reps',
+            'Kettlebell Rows: 12 reps per arm'
+          ]
+        },
+        5: {
+          type: 'ZONE 2',
+          duration: '45 MIN',
+          title: 'Easy Zone 2 Bike Ride',
+          subtitle: 'Conversational pace • Targets visceral fat oxidation',
+          exercises: [
+            '40–50 minutes steady aerobic spin',
+            'Keep cadence smooth (80–90 RPM) without anaerobic spikes'
+          ]
+        },
+        6: {
+          type: 'RECOVERY',
+          duration: '20–30 MIN',
+          title: 'Rest or Casual Walk',
+          subtitle: 'Systemic recovery & nervous system down-regulation',
+          exercises: [
+            'Full rest day or relaxed 20–30 minute neighborhood walk'
+          ]
+        },
+        0: {
+          type: 'ZONE 2',
+          duration: '45 MIN',
+          title: 'Easy Zone 2 Bike Ride + Weekly Reset',
+          subtitle: 'Steady aerobic volume + Sunday batch prep',
+          exercises: [
+            '40–50 minutes comfortable conversational bike ride',
+            'Evening: Sunday 30-Min Autopilot Reset (boil lentils + bake protein)'
+          ]
+        }
+      };
+
+      const DAILY_HABIT_DEFS = [
+        {
+          id: 'fasting',
+          title: 'Fasting Window Respected (11:00 AM – 7:00 PM)',
+          desc: 'Water, black coffee/tea only outside window; kitchen closed by 19:00.'
+        },
+        {
+          id: 'movement',
+          title: 'Daily Movement Anchor Completed',
+          desc: 'Scheduled Kettlebell circuit, 45-min Zone 2 bike ride, or recovery walk.'
+        },
+        {
+          id: 'meal1',
+          title: 'Meal 1: Soluble Fiber + 60g+ Lean Protein',
+          desc: 'Oats/soy/eggs or legume-anchored high-protein plate.'
+        },
+        {
+          id: 'meal2',
+          title: 'Meal 2: Lean Protein + Lentils/Beans + Greens',
+          desc: 'Dairy-free, beef-free, pork-free dinner with olive oil or avocado.'
+        }
+      ];
+
+      const PREP_ITEMS = [
+        { id: 'prep_lentils', text: '1 Pot: Simmer 1.5 cups dry brown/green lentils in broth/water (20 min, 4–5 servings).' },
+        { id: 'prep_sheetpan', text: '1 Sheet Pan: Roast 2–3 lbs chicken breast + 2 salmon fillets at 400°F with olive oil & garlic (18 min).' },
+        { id: 'prep_cue', text: 'Visual Cue: Place kettlebell beside your bike or doorway for tomorrow morning.' }
+      ];
+
+      const GROCERY_CATEGORIES = [
+        {
+          category: 'LEAN PROTEINS (ZERO BEEF / ZERO PORK)',
+          items: [
+            '3 lbs boneless skinless chicken breast',
+            '1.5–2 lbs wild salmon fillets',
+            '1.5 lbs lean turkey breast or ground turkey',
+            '3–4 cans wild sardines or tuna in olive oil',
+            '1 carton liquid egg whites + 1 dozen eggs'
+          ]
+        },
+        {
+          category: 'SOLUBLE FIBER & PORTFOLIO STAPLES',
+          items: [
+            'Dry brown or green lentils',
+            'Canned black beans, cannellini beans & chickpeas',
+            'Old-fashioned rolled oats & ground flaxseed',
+            'Unsweetened soy milk'
+          ]
+        },
+        {
+          category: 'PRODUCE & UNSATURATED FATS',
+          items: [
+            'Spinach, arugula & broccoli',
+            'Bell peppers, onions, cucumbers, tomatoes & lemons',
+            'Avocados & fresh/frozen berries',
+            'Extra-virgin olive oil, raw walnuts & almonds'
+          ]
+        }
+      ];
+
+      const ROADMAP_MILESTONES = [
+        {
+          id: 'm1',
+          phase: 'MONTH 1 // WEEKS 1–4',
+          title: 'Lock the Rhythm',
+          desc: 'Keep the 11:00–19:00 eating window and hit your 5 weekly movement anchors. Ignore daily water-weight scale noise.'
+        },
+        {
+          id: 'm2',
+          phase: 'MONTH 2 // WEEKS 5–8',
+          title: 'Progressive Overload',
+          desc: 'Increase kettlebell weight, add a 4th circuit round, or extend Zone 2 rides by 5–10 minutes.'
+        },
+        {
+          id: 'm3',
+          phase: 'MONTH 3 // WEEK 12',
+          title: 'First Fasting Lipid Panel Lab Check',
+          desc: 'Retest total cholesterol, LDL, HDL, and triglycerides with your doctor to verify movement below 199 mg/dL.'
+        },
+        {
+          id: 'm4',
+          phase: 'MONTHS 4–6 // WEEKS 13–24',
+          title: 'Consolidate & Sustain',
+          desc: 'Maintain the 2-meal baseline; adjust protein/legume portions slightly only if fat loss plateaus for 3+ consecutive weeks.'
+        }
+      ];
+
+      /* ----------------------------------------------------------------------
+         2. STATE MANAGEMENT & LOCALSTORAGE PERSISTENCE
+         ---------------------------------------------------------------------- */
+      const STORAGE_KEY = 'sol_6month_protocol_v1';
+
+      function getTodayISO() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      const defaultState = {
+        theme: 'paper', // 'paper' | 'nocturne'
+        startDate: getTodayISO(),
+        twoMinuteMode: false,
+        logs: {}, // { 'YYYY-MM-DD': { fasting: bool, movement: bool, meal1: bool, meal2: bool, meal1Swap: string|null, meal2Swap: string|null } }
+        prepChecks: {}, // { 'prep_lentils': bool }
+        groceryChecks: {}, // { 'item_string': bool }
+        milestones: {}, // { 'm1': bool }
+        biomarkers: [] // first entry you log is your start
+      };
+
+      let state = loadState();
+      let activeView = 'today';
+      let selectedDateISO = getTodayISO();
+      let weekOffset = 0; // 0 = current week
+      let heatmapMonthDate = new Date();
+      heatmapMonthDate.setDate(1);
+      let openSwapSelectorFor = null; // 'meal1' | 'meal2' | null
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return JSON.parse(JSON.stringify(defaultState));
+          const parsed = JSON.parse(raw);
+          return {
+            ...JSON.parse(JSON.stringify(defaultState)),
+            ...parsed,
+            logs: parsed.logs || {},
+            prepChecks: parsed.prepChecks || {},
+            groceryChecks: parsed.groceryChecks || {},
+            milestones: parsed.milestones || {},
+            biomarkers: Array.isArray(parsed.biomarkers) ? parsed.biomarkers : []
+          };
+        } catch (err) {
+          console.error('Failed to load state:', err);
+          return JSON.parse(JSON.stringify(defaultState));
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.error('Failed to save state:', err);
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         3. DATE & ROTATION HELPERS
+         ---------------------------------------------------------------------- */
+      function parseISODate(iso) {
+        const [y, m, d] = iso.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+
+      function toISODate(dateObj) {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const d = String(dateObj.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function addDaysISO(iso, deltaDays) {
+        const d = parseISODate(iso);
+        d.setDate(d.getDate() + deltaDays);
+        return toISODate(d);
+      }
+
+      function getProtocolMetrics(targetISO) {
+        const start = parseISODate(state.startDate || getTodayISO());
+        const target = parseISODate(targetISO);
+        const diffMs = target.getTime() - start.getTime();
+        const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+        const dayNumber = Math.max(1, diffDays + 1);
+        const totalWeek = Math.max(1, Math.floor((dayNumber - 1) / 7) + 1);
+        const rotationWeek = ((totalWeek - 1) % 4) + 1; // 1..4
+        const protocolMonth = Math.min(6, Math.max(1, Math.floor((dayNumber - 1) / 30) + 1)); // 1..6
+        return { dayNumber, totalWeek, rotationWeek, protocolMonth };
+      }
+
+      function getDayLog(iso) {
+        if (!state.logs[iso]) {
+          state.logs[iso] = {
+            fasting: false,
+            movement: false,
+            meal1: false,
+            meal2: false,
+            meal1Swap: null,
+            meal2Swap: null
+          };
+        }
+        return state.logs[iso];
+      }
+
+      function getCompletedCount(iso) {
+        const log = state.logs[iso];
+        if (!log) return 0;
+        let count = 0;
+        if (log.fasting) count++;
+        if (log.movement) count++;
+        if (log.meal1) count++;
+        if (log.meal2) count++;
+        return count;
+      }
+
+      /* ----------------------------------------------------------------------
+         4. THEME & HEADER / CLOCK UPDATERS
+         ---------------------------------------------------------------------- */
+      function applyTheme() {
+        document.documentElement.setAttribute('data-theme', state.theme);
+        const label = document.getElementById('themeLabel');
+        const icon = document.getElementById('themeIcon');
+        if (state.theme === 'nocturne') {
+          label.textContent = 'NOCTURNE';
+          icon.textContent = '●';
+        } else {
+          label.textContent = 'PAPER';
+          icon.textContent = '◐';
+        }
+      }
+
+      function updateHeaderAndClock() {
+        const now = new Date();
+        const todayISO = getTodayISO();
+        const metrics = getProtocolMetrics(todayISO);
+
+        const dateFmt = now.toLocaleDateString('en-US', {
+          weekday: 'long',
+          month: 'short',
+          day: 'numeric'
+        });
+
+        document.getElementById('headerDateTitle').textContent = dateFmt;
+        document.getElementById('headerSubMeta').textContent =
+          `DAY ${metrics.dayNumber} OF 180 • TARGET: <199 MG/DL CHOLESTEROL`;
+        document.getElementById('phaseBadge').textContent =
+          `MONTH ${metrics.protocolMonth} // WK ${metrics.totalWeek}`;
+
+        const timeStr = now.toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        document.getElementById('liveClockPill').textContent = timeStr;
+
+        // Eating Window Status (11:00 to 19:00)
+        const currentMinutes = now.getHours() * 60 + now.getMinutes();
+        const openMinutes = 11 * 60;  // 660
+        const closeMinutes = 19 * 60; // 1140
+
+        const badge = document.getElementById('windowStatusBadge');
+        const countdown = document.getElementById('windowCountdownText');
+        const marker = document.getElementById('windowCurrentMarker');
+
+        const pct = Math.min(99, Math.max(1, (currentMinutes / 1440) * 100));
+        marker.style.left = `${pct}%`;
+
+        if (currentMinutes >= openMinutes && currentMinutes < closeMinutes) {
+          const minsLeft = closeMinutes - currentMinutes;
+          const hrs = Math.floor(minsLeft / 60);
+          const mins = minsLeft % 60;
+          badge.textContent = 'EATING WINDOW OPEN';
+          badge.style.backgroundColor = 'var(--status-open-bg)';
+          badge.style.color = 'var(--status-open)';
+          countdown.textContent = `Closes in ${hrs}h ${mins}m (19:00)`;
+        } else {
+          let minsUntilOpen = currentMinutes < openMinutes
+            ? openMinutes - currentMinutes
+            : (1440 - currentMinutes) + openMinutes;
+          const hrs = Math.floor(minsUntilOpen / 60);
+          const mins = minsUntilOpen % 60;
+          badge.textContent = 'FASTING ACTIVE';
+          badge.style.backgroundColor = 'var(--bg-secondary)';
+          badge.style.color = 'var(--text-primary)';
+          countdown.textContent = `Opens in ${hrs}h ${mins}m (11:00)`;
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         5. RENDER VIEW 01: TODAY
+         ---------------------------------------------------------------------- */
+      function renderTodayView() {
+        const todayISO = getTodayISO();
+        const selectedDateObj = parseISODate(selectedDateISO);
+        const dow = selectedDateObj.getDay(); // 0..6
+        const metrics = getProtocolMetrics(selectedDateISO);
+        const dayLog = getDayLog(selectedDateISO);
+
+        // Date Bar Labels
+        const resetBtn = document.getElementById('resetTodayBtn');
+        if (selectedDateISO === todayISO) {
+          document.getElementById('selectedDateLabel').textContent = 'TODAY';
+          resetBtn.classList.add('hidden');
+        } else {
+          document.getElementById('selectedDateLabel').textContent =
+            selectedDateObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
+          resetBtn.classList.remove('hidden');
+        }
+        document.getElementById('selectedRotationInfo').textContent =
+          `ROTATION WEEK ${metrics.rotationWeek} OF 4 • MONTH ${metrics.protocolMonth}`;
+
+        // "Never Miss Twice" Streak Guard (check yesterday relative to selected date)
+        const yesterdayISO = addDaysISO(selectedDateISO, -1);
+        const yesterdayExists = Boolean(state.logs[yesterdayISO]);
+        const yesterdayScore = getCompletedCount(yesterdayISO);
+        const todayScore = getCompletedCount(selectedDateISO);
+        const guardBanner = document.getElementById('neverMissTwiceBanner');
+
+        if (yesterdayExists && yesterdayScore < 4 && todayScore < 4) {
+          guardBanner.classList.remove('hidden');
+        } else {
+          guardBanner.classList.add('hidden');
+        }
+
+        // Daily Check-offs
+        document.getElementById('dailyScoreText').textContent = `${todayScore}/4`;
+        const checksContainer = document.getElementById('dailyChecksList');
+        checksContainer.innerHTML = '';
+
+        DAILY_HABIT_DEFS.forEach((habit) => {
+          const isChecked = Boolean(dayLog[habit.id]);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left p-3 rounded-xl border border-hairline flex items-start gap-3 transition hover:border-ink';
+          if (isChecked) {
+            btn.style.backgroundColor = 'var(--bg-secondary)';
+          }
+          btn.innerHTML = `
+            <span class="checkbox-box rounded-md mt-0.5 ${isChecked ? 'checked' : ''}">
+              ${isChecked ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
+            </span>
+            <div class="flex-1 min-w-0">
+              <div class="text-xs sm:text-sm font-semibold ${isChecked ? 'line-through opacity-75' : ''}">${habit.title}</div>
+              <div class="text-xs mt-0.5" style="color: var(--text-secondary);">${habit.desc}</div>
+            </div>
+          `;
+          btn.addEventListener('click', () => {
+            const current = getDayLog(selectedDateISO);
+            current[habit.id] = !current[habit.id];
+            saveState();
+            renderTodayView();
+          });
+          checksContainer.appendChild(btn);
+        });
+
+        // Two-Minute Rule Toggle State
+        const twoMinBtn = document.getElementById('twoMinToggleBtn');
+        const twoMinPanel = document.getElementById('twoMinPanel');
+        if (state.twoMinuteMode) {
+          twoMinBtn.textContent = 'ACTIVE';
+          twoMinBtn.className = 'btn-ink rounded-lg px-3 py-2 font-mono text-xs uppercase tracking-wider shrink-0 transition';
+          twoMinPanel.classList.remove('hidden');
+        } else {
+          twoMinBtn.textContent = 'OFF';
+          twoMinBtn.className = 'btn-outline rounded-lg px-3 py-2 font-mono text-xs uppercase tracking-wider shrink-0 transition';
+          twoMinPanel.classList.add('hidden');
+        }
+
+        // Movement Anchor
+        const workout = WORKOUT_SCHEDULE[dow];
+        document.getElementById('workoutDurationBadge').textContent = `${workout.type} • ${workout.duration}`;
+        document.getElementById('workoutTitle').textContent = workout.title;
+        document.getElementById('workoutSubtitle').textContent = workout.subtitle;
+
+        const exList = document.getElementById('workoutDetailsList');
+        exList.innerHTML = workout.exercises.map(ex => `
+          <li class="flex items-start gap-2">
+            <span class="font-mono text-xs mt-0.5" style="color: var(--text-muted);">—</span>
+            <span>${ex}</span>
+          </li>
+        `).join('');
+
+        // Today's 2-Meal Rotation
+        const rotDay = ROTATION_SCHEDULE[metrics.rotationWeek][dow];
+        const meal1Key = dayLog.meal1Swap || rotDay.m1;
+        const meal2Key = dayLog.meal2Swap || rotDay.m2;
+        const meal1 = CORE_MEALS[meal1Key];
+        const meal2 = CORE_MEALS[meal2Key];
+
+        const mealsContainer = document.getElementById('todayMealsContainer');
+        mealsContainer.innerHTML = '';
+
+        [
+          { slot: 'meal1', time: '11:00 AM // MEAL 1', meal: meal1, isSwapped: Boolean(dayLog.meal1Swap) },
+          { slot: 'meal2', time: '6:30 PM // MEAL 2', meal: meal2, isSwapped: Boolean(dayLog.meal2Swap) }
+        ].forEach(({ slot, time, meal, isSwapped }) => {
+          const card = document.createElement('div');
+          card.className = 'surface-muted rounded-xl p-3.5';
+
+          const isSelectingThis = openSwapSelectorFor === slot;
+          const swapOptionsHtml = isSelectingThis ? `
+            <div class="mt-3 pt-3 border-t border-hairline space-y-1.5">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-mono text-[10px] uppercase tracking-wider" style="color: var(--text-secondary);">SWAP WITH ANY CORE MEAL:</span>
+                ${isSwapped ? `<button data-reset-slot="${slot}" class="font-mono text-[10px] underline">RESTORE SCHEDULED</button>` : ''}
+              </div>
+              ${Object.values(CORE_MEALS).map(m => `
+                <button data-pick-slot="${slot}" data-meal-id="${m.id}" class="w-full text-left px-2.5 py-2 rounded-lg border text-xs flex items-center justify-between ${m.id === meal.id ? 'border-ink font-semibold' : 'border-hairline'}">
+                  <span>${m.name}</span>
+                  <span class="font-mono text-[10px]" style="color: var(--text-muted);">${m.id === meal.id ? 'SELECTED' : 'SELECT'}</span>
+                </button>
+              `).join('')}
+            </div>
+          ` : '';
+
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-[11px] font-semibold uppercase tracking-wider">${time}</span>
+                ${isSwapped ? '<span class="font-mono text-[10px] px-1.5 py-0.5 rounded border border-hairline">SWAPPED</span>' : ''}
+              </div>
+              <button data-toggle-swap="${slot}" class="btn-outline rounded-md px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider">
+                ${isSelectingThis ? 'CLOSE' : 'SWAP MEAL'}
+              </button>
+            </div>
+            <div class="text-sm font-semibold mb-1">${meal.name}</div>
+            <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${meal.portion}</p>
+            ${swapOptionsHtml}
+          `;
+          mealsContainer.appendChild(card);
+        });
+
+        if (rotDay.note) {
+          const noteEl = document.createElement('div');
+          noteEl.className = 'text-xs p-3 rounded-xl border border-hairline';
+          noteEl.style.color = 'var(--text-secondary)';
+          noteEl.textContent = rotDay.note;
+          mealsContainer.appendChild(noteEl);
+        }
+
+        // Bind Meal Swap Events
+        mealsContainer.querySelectorAll('[data-toggle-swap]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const slot = btn.getAttribute('data-toggle-swap');
+            openSwapSelectorFor = openSwapSelectorFor === slot ? null : slot;
+            renderTodayView();
+          });
+        });
+
+        mealsContainer.querySelectorAll('[data-pick-slot]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const slot = btn.getAttribute('data-pick-slot');
+            const mealId = btn.getAttribute('data-meal-id');
+            const log = getDayLog(selectedDateISO);
+            log[`${slot}Swap`] = mealId;
+            openSwapSelectorFor = null;
+            saveState();
+            renderTodayView();
+          });
+        });
+
+        mealsContainer.querySelectorAll('[data-reset-slot]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const slot = btn.getAttribute('data-reset-slot');
+            const log = getDayLog(selectedDateISO);
+            log[`${slot}Swap`] = null;
+            openSwapSelectorFor = null;
+            saveState();
+            renderTodayView();
+          });
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         6. RENDER VIEW 02: WEEK VIEW
+         ---------------------------------------------------------------------- */
+      function renderWeekView() {
+        const today = parseISODate(getTodayISO());
+        // Start week on Monday
+        const dayOfWeek = today.getDay(); // 0=Sun..6=Sat
+        const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+        const monday = new Date(today);
+        monday.setDate(today.getDate() + diffToMonday + (weekOffset * 7));
+
+        const sunday = new Date(monday);
+        sunday.setDate(monday.getDate() + 6);
+
+        const fmtShort = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const mondayMetrics = getProtocolMetrics(toISODate(monday));
+        document.getElementById('weekRangeTitle').textContent =
+          `${fmtShort(monday)} – ${fmtShort(sunday)} (Rotation Wk ${mondayMetrics.rotationWeek})`;
+
+        const grid = document.getElementById('weekDaysGrid');
+        grid.innerHTML = '';
+        const todayISO = getTodayISO();
+
+        for (let i = 0; i < 7; i++) {
+          const d = new Date(monday);
+          d.setDate(monday.getDate() + i);
+          const iso = toISODate(d);
+          const dow = d.getDay();
+          const metrics = getProtocolMetrics(iso);
+          const workout = WORKOUT_SCHEDULE[dow];
+          const rotDay = ROTATION_SCHEDULE[metrics.rotationWeek][dow];
+          const log = state.logs[iso] || {};
+          const m1 = CORE_MEALS[log.meal1Swap || rotDay.m1];
+          const m2 = CORE_MEALS[log.meal2Swap || rotDay.m2];
+          const score = getCompletedCount(iso);
+          const isToday = iso === todayISO;
+
+          const row = document.createElement('div');
+          row.className = `surface-card rounded-xl p-3.5 transition cursor-pointer ${isToday ? 'border-ink' : ''}`;
+          row.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-xs font-bold uppercase">${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+                ${isToday ? '<span class="font-mono text-[10px] px-1.5 py-0.5 rounded btn-ink">TODAY</span>' : ''}
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-[11px]" style="color: var(--text-secondary);">${score}/4</span>
+                <div class="flex gap-1">
+                  ${['fasting', 'movement', 'meal1', 'meal2'].map(k => `
+                    <span class="w-2.5 h-2.5 rounded-sm inline-block" style="background-color: ${log[k] ? 'var(--text-primary)' : 'var(--heat-0)'};"></span>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+            <div class="grid sm:grid-cols-3 gap-2 text-xs">
+              <div class="surface-muted rounded-lg px-2.5 py-1.5">
+                <span class="font-mono text-[10px] block" style="color: var(--text-muted);">MOVEMENT</span>
+                <span class="font-medium">${workout.title}</span>
+              </div>
+              <div class="surface-muted rounded-lg px-2.5 py-1.5">
+                <span class="font-mono text-[10px] block" style="color: var(--text-muted);">11:00 MEAL 1</span>
+                <span class="font-medium">${m1.name}</span>
+              </div>
+              <div class="surface-muted rounded-lg px-2.5 py-1.5">
+                <span class="font-mono text-[10px] block" style="color: var(--text-muted);">18:30 MEAL 2</span>
+                <span class="font-medium">${m2.name}</span>
+              </div>
+            </div>
+          `;
+          row.addEventListener('click', () => {
+            selectedDateISO = iso;
+            switchView('today');
+          });
+          grid.appendChild(row);
+        }
+
+        // Render Prep Checklist
+        const prepContainer = document.getElementById('prepChecklistContainer');
+        prepContainer.innerHTML = '';
+        PREP_ITEMS.forEach(item => {
+          const checked = Boolean(state.prepChecks[item.id]);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left p-2.5 rounded-lg border border-hairline flex items-start gap-2.5 text-xs';
+          btn.innerHTML = `
+            <span class="checkbox-box rounded mt-0.5 ${checked ? 'checked' : ''}" style="width:18px;height:18px;">
+              ${checked ? '✓' : ''}
+            </span>
+            <span class="${checked ? 'line-through opacity-60' : ''}">${item.text}</span>
+          `;
+          btn.addEventListener('click', () => {
+            state.prepChecks[item.id] = !state.prepChecks[item.id];
+            saveState();
+            renderWeekView();
+          });
+          prepContainer.appendChild(btn);
+        });
+
+        // Render Grocery Checklist
+        const groceryContainer = document.getElementById('groceryChecklistContainer');
+        groceryContainer.innerHTML = '';
+        GROCERY_CATEGORIES.forEach(cat => {
+          const section = document.createElement('div');
+          section.innerHTML = `<div class="font-mono text-[10px] uppercase tracking-wider mb-1.5" style="color: var(--text-secondary);">${cat.category}</div>`;
+          const list = document.createElement('div');
+          list.className = 'grid sm:grid-cols-2 gap-1.5';
+
+          cat.items.forEach(itemText => {
+            const checked = Boolean(state.groceryChecks[itemText]);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'text-left p-2 rounded-lg border border-hairline flex items-center gap-2 text-xs';
+            btn.innerHTML = `
+              <span class="checkbox-box rounded ${checked ? 'checked' : ''}" style="width:16px;height:16px;font-size:11px;">
+                ${checked ? '✓' : ''}
+              </span>
+              <span class="${checked ? 'line-through opacity-60' : ''}">${itemText}</span>
+            `;
+            btn.addEventListener('click', () => {
+              state.groceryChecks[itemText] = !state.groceryChecks[itemText];
+              saveState();
+              renderWeekView();
+            });
+            list.appendChild(btn);
+          });
+
+          section.appendChild(list);
+          groceryContainer.appendChild(section);
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         7. RENDER VIEW 03: MONTH HEATMAP & 6-MONTH ROADMAP
+         ---------------------------------------------------------------------- */
+      function renderMonthView() {
+        const year = heatmapMonthDate.getFullYear();
+        const month = heatmapMonthDate.getMonth();
+        document.getElementById('heatmapMonthTitle').textContent =
+          heatmapMonthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+        const firstDayOfMonth = new Date(year, month, 1).getDay(); // 0..6
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const todayISO = getTodayISO();
+
+        const grid = document.getElementById('monthHeatmapGrid');
+        grid.innerHTML = '';
+
+        // Leading blank cells
+        for (let b = 0; b < firstDayOfMonth; b++) {
+          const blank = document.createElement('div');
+          blank.className = 'aspect-square rounded-lg';
+          grid.appendChild(blank);
+        }
+
+        let totalHabitsDone = 0;
+        let possibleHabitsToDate = 0;
+
+        for (let day = 1; day <= daysInMonth; day++) {
+          const d = new Date(year, month, day);
+          const iso = toISODate(d);
+          const score = getCompletedCount(iso);
+
+          if (iso <= todayISO && iso >= state.startDate) {
+            totalHabitsDone += score;
+            possibleHabitsToDate += 4;
+          }
+
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = `aspect-square rounded-lg flex flex-col items-center justify-center font-mono text-xs transition relative ${iso === todayISO ? 'ring-2 ring-offset-1' : ''}`;
+          cell.style.backgroundColor = `var(--heat-${score})`;
+          cell.style.color = score >= 3 ? 'var(--accent-text)' : 'var(--text-primary)';
+          cell.innerHTML = `
+            <span class="font-semibold">${day}</span>
+            <span class="text-[9px] opacity-80">${score}/4</span>
+          `;
+          cell.title = `${iso}: ${score}/4 habits completed`;
+          cell.addEventListener('click', () => {
+            selectedDateISO = iso;
+            switchView('today');
+          });
+          grid.appendChild(cell);
+        }
+
+        const pct = possibleHabitsToDate > 0
+          ? Math.round((totalHabitsDone / possibleHabitsToDate) * 100)
+          : 0;
+        document.getElementById('monthSummaryStats').textContent =
+          `${totalHabitsDone}/${possibleHabitsToDate} habits (${pct}% consistency)`;
+
+        // Biomarker Log Rendering
+        const sortedBios = [...state.biomarkers].sort((a, b) => b.date.localeCompare(a.date));
+        const latestWeightEntry = sortedBios.find(b => b.weight !== null && b.weight !== '');
+        const latestCholEntry = sortedBios.find(b => b.cholesterol !== null && b.cholesterol !== '');
+
+        document.getElementById('latestWeightStat').textContent =
+          latestWeightEntry ? `${latestWeightEntry.weight} lbs` : '—';
+        const firstW = [...sortedBios].reverse().find(b => b.weight !== null && b.weight !== '');
+        const firstC = [...sortedBios].reverse().find(b => b.cholesterol !== null && b.cholesterol !== '');
+        document.getElementById('startWeightStat').textContent = firstW ? `${firstW.weight} lbs` : '—';
+        document.getElementById('startCholStat').textContent = firstC ? `${firstC.cholesterol} mg/dL` : '—';
+        document.getElementById('latestCholStat').textContent =
+          latestCholEntry ? `${latestCholEntry.cholesterol} mg/dL` : '—';
+
+        const bioList = document.getElementById('biomarkerLogList');
+        bioList.innerHTML = sortedBios.map(entry => `
+          <div class="surface-muted rounded-lg px-3 py-2 flex items-center justify-between font-mono text-xs">
+            <div class="flex flex-wrap items-center gap-3">
+              <span>${entry.date}</span>
+              ${entry.weight ? `<span><strong>${entry.weight}</strong> lbs</span>` : ''}
+              ${entry.cholesterol ? `<span><strong>${entry.cholesterol}</strong> mg/dL ${Number(entry.cholesterol) < 199 ? '✓' : ''}</span>` : ''}
+            </div>
+            ${entry.id !== 'baseline' ? `<button data-del-bio="${entry.id}" class="opacity-60 hover:opacity-100 px-1.5">✕</button>` : '<span class="text-[10px] opacity-60">START</span>'}
+          </div>
+        `).join('');
+
+        bioList.querySelectorAll('[data-del-bio]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-del-bio');
+            state.biomarkers = state.biomarkers.filter(b => b.id !== id);
+            saveState();
+            renderMonthView();
+          });
+        });
+
+        // 6-Month Roadmap Milestones
+        const milestonesList = document.getElementById('roadmapMilestonesList');
+        milestonesList.innerHTML = '';
+        ROADMAP_MILESTONES.forEach(m => {
+          const checked = Boolean(state.milestones[m.id]);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left p-3.5 rounded-xl border border-hairline flex items-start gap-3 transition hover:border-ink';
+          if (checked) btn.style.backgroundColor = 'var(--bg-secondary)';
+          btn.innerHTML = `
+            <span class="checkbox-box rounded-md mt-0.5 ${checked ? 'checked' : ''}">
+              ${checked ? '✓' : ''}
+            </span>
+            <div>
+              <span class="font-mono text-[10px] uppercase tracking-wider block" style="color: var(--text-secondary);">${m.phase}</span>
+              <div class="text-sm font-semibold ${checked ? 'line-through opacity-75' : ''}">${m.title}</div>
+              <p class="text-xs mt-0.5 leading-relaxed" style="color: var(--text-secondary);">${m.desc}</p>
+            </div>
+          `;
+          btn.addEventListener('click', () => {
+            state.milestones[m.id] = !state.milestones[m.id];
+            saveState();
+            renderMonthView();
+          });
+          milestonesList.appendChild(btn);
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         8. NAVIGATION & EVENT BINDINGS
+         ---------------------------------------------------------------------- */
+      function switchView(viewName) {
+        activeView = viewName;
+        ['today', 'week', 'month'].forEach(v => {
+          const el = document.getElementById(`view-${v}`);
+          if (v === viewName) {
+            el.classList.remove('hidden');
+          } else {
+            el.classList.add('hidden');
+          }
+        });
+
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          const isMatch = btn.getAttribute('data-view') === viewName;
+          if (isMatch) {
+            btn.style.backgroundColor = 'var(--accent-fill)';
+            btn.style.color = 'var(--accent-text)';
+          } else {
+            btn.style.backgroundColor = 'transparent';
+            btn.style.color = 'var(--text-secondary)';
+          }
+        });
+
+        if (viewName === 'today') renderTodayView();
+        if (viewName === 'week') renderWeekView();
+        if (viewName === 'month') renderMonthView();
+      }
+
+      // Navigation tabs
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          switchView(btn.getAttribute('data-view'));
+        });
+      });
+
+      // Theme Switcher
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        state.theme = state.theme === 'paper' ? 'nocturne' : 'paper';
+        saveState();
+        applyTheme();
+      });
+
+      // Date Controls in Today View
+      document.getElementById('prevDayBtn').addEventListener('click', () => {
+        selectedDateISO = addDaysISO(selectedDateISO, -1);
+        openSwapSelectorFor = null;
+        renderTodayView();
+      });
+      document.getElementById('nextDayBtn').addEventListener('click', () => {
+        selectedDateISO = addDaysISO(selectedDateISO, 1);
+        openSwapSelectorFor = null;
+        renderTodayView();
+      });
+      document.getElementById('resetTodayBtn').addEventListener('click', () => {
+        selectedDateISO = getTodayISO();
+        openSwapSelectorFor = null;
+        renderTodayView();
+      });
+
+      // Two-Minute Rule Toggle
+      document.getElementById('twoMinToggleBtn').addEventListener('click', () => {
+        state.twoMinuteMode = !state.twoMinuteMode;
+        saveState();
+        renderTodayView();
+      });
+
+      // Week Controls
+      document.getElementById('prevWeekBtn').addEventListener('click', () => {
+        weekOffset--;
+        renderWeekView();
+      });
+      document.getElementById('currentWeekBtn').addEventListener('click', () => {
+        weekOffset = 0;
+        renderWeekView();
+      });
+      document.getElementById('nextWeekBtn').addEventListener('click', () => {
+        weekOffset++;
+        renderWeekView();
+      });
+
+      document.getElementById('resetPrepBtn').addEventListener('click', () => {
+        state.prepChecks = {};
+        saveState();
+        renderWeekView();
+      });
+
+      document.getElementById('resetGroceryBtn').addEventListener('click', () => {
+        state.groceryChecks = {};
+        saveState();
+        renderWeekView();
+      });
+
+      // Month Controls
+      document.getElementById('prevMonthBtn').addEventListener('click', () => {
+        heatmapMonthDate.setMonth(heatmapMonthDate.getMonth() - 1);
+        renderMonthView();
+      });
+      document.getElementById('nextMonthBtn').addEventListener('click', () => {
+        heatmapMonthDate.setMonth(heatmapMonthDate.getMonth() + 1);
+        renderMonthView();
+      });
+
+      // Biomarker Log Submission
+      document.getElementById('bioDateInput').value = getTodayISO();
+      document.getElementById('biomarkerForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const dateVal = document.getElementById('bioDateInput').value;
+        const weightVal = document.getElementById('bioWeightInput').value;
+        const cholVal = document.getElementById('bioCholInput').value;
+
+        if (!dateVal || (!weightVal && !cholVal)) return;
+
+        state.biomarkers.push({
+          id: `bio_${Date.now()}`,
+          date: dateVal,
+          weight: weightVal ? parseFloat(weightVal) : null,
+          cholesterol: cholVal ? parseInt(cholVal, 10) : null
+        });
+        saveState();
+
+        document.getElementById('bioWeightInput').value = '';
+        document.getElementById('bioCholInput').value = '';
+        renderMonthView();
+      });
+
+      // Settings & Backup Modal
+      const settingsModal = document.getElementById('settingsModal');
+      const startDateInput = document.getElementById('protocolStartDateInput');
+      const modalFeedback = document.getElementById('modalFeedbackMsg');
+
+      function showModalFeedback(msg) {
+        modalFeedback.textContent = msg;
+        modalFeedback.classList.remove('hidden');
+      }
+
+      document.getElementById('openSettingsBtn').addEventListener('click', () => {
+        startDateInput.value = state.startDate;
+        modalFeedback.classList.add('hidden');
+        settingsModal.classList.remove('hidden');
+      });
+
+      document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+        settingsModal.classList.add('hidden');
+      });
+
+      settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) settingsModal.classList.add('hidden');
+      });
+
+      startDateInput.addEventListener('change', () => {
+        if (startDateInput.value) {
+          state.startDate = startDateInput.value;
+          saveState();
+          updateHeaderAndClock();
+          switchView(activeView);
+          showModalFeedback('Protocol start date updated.');
+        }
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        try {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `sol-protocol-backup-${getTodayISO()}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showModalFeedback('Backup JSON downloaded.');
+        } catch (err) {
+          showModalFeedback('Export failed: ' + err.message);
+        }
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const imported = JSON.parse(ev.target.result);
+            if (!imported || typeof imported !== 'object') throw new Error('Invalid JSON structure');
+            state = { ...JSON.parse(JSON.stringify(defaultState)), ...imported };
+            saveState();
+            applyTheme();
+            updateHeaderAndClock();
+            switchView(activeView);
+            showModalFeedback('Protocol data restored successfully.');
+          } catch (err) {
+            showModalFeedback('Import error: ' + err.message);
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      /* ----------------------------------------------------------------------
+         9. INITIALIZE APPLICATION
+         ---------------------------------------------------------------------- */
+      applyTheme();
+      updateHeaderAndClock();
+      switchView('today');
+      setInterval(updateHeaderAndClock, 30000);
+    })();
+  </script>
+</body>
+</html>
