@@ -699,7 +699,7 @@ class ScreensTest {
         compose.onAllNodesWithText("Done").onFirst().performScrollTo()
         shot("protocol-swap")
         compose.onAllNodesWithText("Earlier").onFirst().performScrollTo().performClick()
-        compose.onNodeWithText("Day 9 of 180").assertIsDisplayed()
+        compose.onNodeWithText("Day 9 of 180").performScrollTo().assertIsDisplayed()
         shot("protocol-yesterday")
     }
 

@@ -692,10 +692,16 @@ private fun DayCell(d: LocalDate, done: Int, known: Boolean, isToday: Boolean, i
                 val line = 1.25.dp.toPx()
                 val r = size.minDimension / 2f
                 if (known) {
-                    // What's done fills the circle from its center: a quarter for each.
-                    if (done in 1..3) drawCircle(p.inkFaint.copy(alpha = 0.2f + 0.15f * done), radius = r * (0.35f + 0.2f * done))
+                    // A quarter of the ring for each check, clockwise from the top; all four fill it.
                     if (filled) drawCircle(p.ink, radius = r)
-                    else drawCircle(p.rule, radius = r - line / 2f, style = Stroke(line))
+                    else {
+                        drawCircle(p.rule, radius = r - line / 2f, style = Stroke(line))
+                        if (done > 0) drawArc(
+                            p.inkSoft, startAngle = -90f, sweepAngle = 90f * done, useCenter = false,
+                            topLeft = Offset(line, line), size = Size(size.width - 2 * line, size.height - 2 * line),
+                            style = Stroke(line * 2f, cap = StrokeCap.Round),
+                        )
+                    }
                 }
                 if (isToday && !filled) drawCircle(p.ink, radius = r - line / 2f, style = Stroke(line * 1.4f))
                 if (isChosen && !isToday) drawCircle(p.inkSoft, radius = r - line / 2f, style = Stroke(line))
