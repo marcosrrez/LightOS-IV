@@ -18,7 +18,7 @@ object Plan {
     const val IDENTITY = "I am an athlete who fuels with soluble fiber and lean protein, and never misses twice."
     const val GOAL = "Total cholesterol under 199 mg/dL"
     const val GOAL_MG_DL = 199
-    const val FUEL = "Dairy-free, beef-free, pork-free, rich in soluble fiber · 130–160 g protein a day"
+    const val FUEL = "Dairy-free, beef-free, pork-free, rich in soluble fiber · 130–160 g protein a day"
 
     data class Meal(val id: String, val name: String, val short: String, val about: String, val portion: String)
 

@@ -689,6 +689,28 @@ class ScreensTest {
 
     @Test fun protocol() = open(hour = 14) { protocolShots("protocol") }
 
+    @Test fun protocolChoices() = open(hour = 14) {
+        sampleProtocol()
+        vm.open(Screen.Protocol)
+        compose.onNodeWithText("Two-minute version").performScrollTo().performClick()
+        compose.onNodeWithText("Movement").performScrollTo()
+        shot("protocol-two-minute")
+        compose.onAllNodesWithText("Swap").onFirst().performScrollTo().performClick()
+        compose.onAllNodesWithText("Done").onFirst().performScrollTo()
+        shot("protocol-swap")
+        compose.onNodeWithText("Earlier").performClick()
+        compose.onNodeWithText("Day 9 of 180").assertIsDisplayed()
+        shot("protocol-yesterday")
+    }
+
+    @Test fun protocolFirstDay() = open(hour = 9) {
+        com.lightos.iv.protocol.ProtocolStore.get(app).update { com.lightos.iv.protocol.ProtocolState() }
+        vm.open(Screen.Protocol)
+        shot("protocol-first-day")
+        compose.onNodeWithText("Weight and cholesterol").performScrollTo()
+        shot("protocol-first-day-numbers")
+    }
+
     @Test fun protocolPaper() = open(hour = 8, surface = Surface.Paper) { protocolShots("protocol-paper") }
 
     @Test fun protocolLargestText() = open(hour = 20, fontScale = 2f) {

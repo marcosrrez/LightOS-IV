@@ -203,7 +203,7 @@ fun ProtocolScreen(vm: LightOsViewModel) {
             if (chosen == today) EatingWindow(context, minute)
 
             // ---- Checks ---------------------------------------------------------------------
-            SectionLabel(if (chosen == today) "Today" else dayName(chosen))
+            SectionLabel(if (chosen == today) "Checks" else "Checks for ${dayName(chosen)}")
             val yesterday = state.logs[chosen.minusDays(1).toString()]
             if (yesterday != null && yesterday.done < 4 && log.done < 4 && chosen <= today) {
                 LText(
@@ -349,16 +349,27 @@ private fun DayPicker(chosen: LocalDate, today: LocalDate, onChoose: (LocalDate)
         today.plusDays(1) -> "Tomorrow, ${shortDate(chosen)}"
         else -> longDate(chosen)
     }
-    Row(
+    val actions = @Composable {
+        if (chosen != today) TextAction("Today", color = Light.palette.inkSoft) { onChoose(today) }
+        TextAction("Earlier") { onChoose(chosen.minusDays(1)) }
+        TextAction("Later") { onChoose(chosen.plusDays(1)) }
+    }
+    // With large text the day takes the whole line and the actions go under it.
+    if (LocalDensity.current.fontScale >= 1.5f) {
+        Column(Modifier.fillMaxWidth().padding(top = Space.s16)) {
+            Crossfade(label, animationSpec = Motion.fadeFast(), modifier = Modifier.padding(horizontal = Space.gutterTool), label = "day") {
+                LText(it, t.item)
+            }
+            Row(Modifier.padding(start = Space.gutterTool - Space.s12)) { actions() }
+        }
+    } else Row(
         Modifier.fillMaxWidth().padding(top = Space.s16).padding(start = Space.gutterTool, end = Space.gutterTool - Space.s12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Crossfade(label, animationSpec = Motion.fadeFast(), modifier = Modifier.weight(1f), label = "day") {
             LText(it, t.item, maxLines = 2)
         }
-        if (chosen != today) TextAction("Today", color = Light.palette.inkSoft) { onChoose(today) }
-        TextAction("Earlier") { onChoose(chosen.minusDays(1)) }
-        TextAction("Later") { onChoose(chosen.plusDays(1)) }
+        actions()
     }
 }
 
@@ -445,10 +456,11 @@ private fun CheckRow(title: String, detail: String?, on: Boolean, small: Boolean
             }
             .padding(horizontal = Space.gutterTool, vertical = Space.s8),
         verticalAlignment = Alignment.CenterVertically,
-    ) {
+    ) { Row(Modifier.fillMaxWidth()) {
+        // The ring belongs to the name, so it's centered on the name's first line.
         val style = if (small) t.body else t.item
         Box(contentAlignment = Alignment.Center) {
-            LText("​", style, modifier = Modifier.clearAndSetSemantics { })
+            LText("\u200B", style, modifier = Modifier.clearAndSetSemantics { })
             Ring(amount, if (small) 20.dp else 24.dp)
         }
         Spacer(Modifier.size(Space.s16))
@@ -456,7 +468,7 @@ private fun CheckRow(title: String, detail: String?, on: Boolean, small: Boolean
             LText(title, style, color = if (on) p.inkSoft else p.ink)
             if (detail != null) LText(detail, t.caption, color = p.inkSoft)
         }
-    }
+    } }
 }
 
 @Composable
@@ -554,7 +566,7 @@ private fun Week(state: ProtocolState, chosen: LocalDate, today: LocalDate, onCh
         today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) -> "This week"
         else -> "Week of ${shortDate(monday)}"
     }
-    ListHeading(label, null) {}
+    SectionLabel(label)
     (0L..6L).forEach { i ->
         val d = monday.plusDays(i)
         key(d.toString()) {
@@ -579,7 +591,7 @@ private fun Week(state: ProtocolState, chosen: LocalDate, today: LocalDate, onCh
                 Column(Modifier.weight(1f)) {
                     LText(title, Light.type.item)
                     LText(
-                        "${Plan.workouts.getValue(d.dayOfWeek).short} · $first, $second",
+                        "${Plan.workouts.getValue(d.dayOfWeek).short} · $first, ${second.replaceFirstChar { it.lowercase() }}",
                         Light.type.caption, color = p.inkSoft,
                     )
                 }
@@ -641,11 +653,9 @@ private fun Month(state: ProtocolState, start: LocalDate, chosen: LocalDate, tod
     Column(Modifier.padding(horizontal = Space.gutterTool - Space.s4).padding(top = Space.s4)) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
             (0L..6L).forEach { i ->
-                LText(
-                    firstDow.plus(i).getDisplayName(TextStyle.NARROW, Locale.getDefault()),
-                    t.caption, color = p.inkFaint,
-                    modifier = Modifier.weight(1f).padding(vertical = Space.s4),
-                )
+                Box(Modifier.weight(1f).padding(vertical = Space.s4), contentAlignment = Alignment.Center) {
+                    LText(firstDow.plus(i).getDisplayName(TextStyle.NARROW, Locale.getDefault()), t.caption, color = p.inkFaint)
+                }
             }
         }
         val lead = (shown.atDay(1).dayOfWeek.value - firstDow.value + 7) % 7
@@ -654,7 +664,7 @@ private fun Month(state: ProtocolState, start: LocalDate, chosen: LocalDate, tod
             Row(Modifier.fillMaxWidth()) {
                 (0..6).forEach { col ->
                     val n = row * 7 + col - lead + 1
-                    Box(Modifier.weight(1f).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).heightIn(min = Space.action), contentAlignment = Alignment.Center) {
                         if (n in 1..shown.lengthOfMonth()) {
                             val d = shown.atDay(n)
                             DayCell(d, state.logs[d.toString()]?.done ?: 0, known = d in start..today, isToday = d == today, isChosen = d == chosen) {
@@ -675,8 +685,7 @@ private fun DayCell(d: LocalDate, done: Int, known: Boolean, isToday: Boolean, i
     val filled = known && done == 4
     Box(
         Modifier
-            .padding(Space.s4)
-            .fillMaxSize()
+            .size(36.dp + 8.dp * (LocalDensity.current.fontScale.coerceIn(1f, 2f) - 1f))
             .semantics { contentDescription = "${longDate(d)}" + if (known) ", $done of 4" else "" }
             .pressable(onClick = onClick)
             .drawBehind {
@@ -684,7 +693,7 @@ private fun DayCell(d: LocalDate, done: Int, known: Boolean, isToday: Boolean, i
                 val r = size.minDimension / 2f
                 if (known) {
                     // What's done fills the circle from its center: a quarter for each.
-                    if (done in 1..3) drawCircle(p.inkFaint.copy(alpha = 0.25f + 0.2f * done), radius = r * (0.4f + 0.15f * done))
+                    if (done in 1..3) drawCircle(p.inkFaint.copy(alpha = 0.2f + 0.15f * done), radius = r * (0.35f + 0.2f * done))
                     if (filled) drawCircle(p.ink, radius = r)
                     else drawCircle(p.rule, radius = r - line / 2f, style = Stroke(line))
                 }
@@ -801,7 +810,7 @@ private fun StartedRow(store: ProtocolStore, start: LocalDate) {
     val context = LocalContext.current
     LRow(
         "Started",
-        detail = "${longDate(start)}, ${start.year} · Day 1, and week 1 of the meals",
+        detail = "${longDate(start)}, ${start.year}",
         trailing = "Change",
         onTrailing = {
             android.app.DatePickerDialog(
