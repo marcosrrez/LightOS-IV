@@ -361,6 +361,7 @@ fun Field(
     focusRequester: FocusRequester? = null,
     secret: Boolean = false,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
+    keyboardType: KeyboardType = KeyboardType.Text,
     minLines: Int = 1,
     /** Stays visible once there's text, where a placeholder can't. */
     label: String? = null,
@@ -383,7 +384,7 @@ fun Field(
         visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
             capitalization = capitalization,
-            keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
+            keyboardType = if (secret) KeyboardType.Password else keyboardType,
             imeAction = imeAction,
         ),
         // Setting any action replaces the keyboard's own, so Done would no longer close it.

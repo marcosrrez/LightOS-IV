@@ -652,6 +652,51 @@ class ScreensTest {
         shot("today-200")
     }
 
+    /** Made-up checks and numbers, a week into the protocol. */
+    private fun sampleProtocol() {
+        val store = com.lightos.iv.protocol.ProtocolStore.get(app)
+        val today = LocalDate.now()
+        store.update {
+            com.lightos.iv.protocol.ProtocolState(
+                startDate = today.minusDays(9).toString(),
+                logs = mapOf(
+                    today.minusDays(3).toString() to com.lightos.iv.protocol.DayLog(true, true, true, true),
+                    today.minusDays(2).toString() to com.lightos.iv.protocol.DayLog(true, false, true, true),
+                    today.minusDays(1).toString() to com.lightos.iv.protocol.DayLog(true, true, false, false),
+                    today.toString() to com.lightos.iv.protocol.DayLog(fasting = true, meal1 = true),
+                ),
+                groceryChecks = mapOf("Unsweetened soy milk" to true),
+                biomarkers = listOf(
+                    com.lightos.iv.protocol.Biomarker("a", today.minusDays(9).toString(), 190.0, 215),
+                    com.lightos.iv.protocol.Biomarker("b", today.minusDays(2).toString(), 187.5, null),
+                ),
+            )
+        }
+    }
+
+    private fun protocolShots(name: String) {
+        sampleProtocol()
+        vm.open(Screen.Today)
+        compose.onNodeWithText("6-month protocol").performScrollTo()
+        shot("$name-today-row")
+        compose.onNodeWithText("6-month protocol").performClick()
+        shot("$name-1")
+        listOf("Movement", "Meals", "Kitchen reset", "Groceries", "Weight and cholesterol", "Six months", "Import").forEachIndexed { i, text ->
+            compose.onAllNodesWithText(text).onFirst().performScrollTo()
+            shot("$name-${i + 2}")
+        }
+    }
+
+    @Test fun protocol() = open(hour = 14) { protocolShots("protocol") }
+
+    @Test fun protocolPaper() = open(hour = 8, surface = Surface.Paper) { protocolShots("protocol-paper") }
+
+    @Test fun protocolLargestText() = open(hour = 20, fontScale = 2f) {
+        sampleProtocol()
+        vm.open(Screen.Protocol)
+        shot("protocol-200")
+    }
+
     @Test fun focus() = open {
         vm.open(Screen.Focus)
         shot("focus")

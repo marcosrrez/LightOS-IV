@@ -146,6 +146,7 @@ fun LightOsRoot(vm: LightOsViewModel) {
                     Screen.Focus -> FocusScreen(vm)
                     Screen.Today -> TodayScreen(vm, tool)
                     Screen.Settings -> SettingsScreen(vm)
+                    Screen.Protocol -> com.lightos.iv.protocol.ProtocolScreen(vm)
                     Screen.Home -> Unit
                 }
             }

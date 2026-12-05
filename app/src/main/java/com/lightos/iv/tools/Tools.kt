@@ -439,15 +439,12 @@ fun TodayScreen(vm: LightOsViewModel, layer: LayerState) {
 
                     SectionLabel("Protocol")
                     val context = LocalContext.current
+                    val protocol by remember { com.lightos.iv.protocol.ProtocolStore.get(context) }.state.collectAsState()
                     LRow(
-                        "6-Month Protocol",
-                        detail = "Today’s checks, meals and movement",
+                        "6-month protocol",
+                        detail = com.lightos.iv.protocol.protocolLine(context, protocol, now),
                         clickLabel = "open",
-                        onClick = {
-                            context.startActivity(
-                                android.content.Intent(context, com.lightos.iv.protocol.ProtocolActivity::class.java),
-                            )
-                        },
+                        onClick = { vm.push(com.lightos.iv.Screen.Protocol) },
                     )
 
                     // Only the newest. Once it's swiped away, none, until a newer one is written.

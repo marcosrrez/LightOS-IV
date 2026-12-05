@@ -98,7 +98,7 @@ import java.time.LocalDateTime
 import java.util.Date
 import java.util.Locale
 
-enum class Screen { Home, Notes, Focus, Today, Settings }
+enum class Screen { Home, Notes, Focus, Today, Settings, Protocol }
 
 /** Bottom sheets. Only one is open at a time. */
 sealed interface Sheet {
@@ -452,6 +452,15 @@ class LightOsViewModel(app: Application) : AndroidViewModel(app) {
         ToolId.Today -> open(Screen.Today)
         ToolId.Settings -> open(Screen.Settings)
         ToolId.Assistant -> openCommand()
+    }
+
+    /** Opens [screen] over the one showing, so back returns to it. */
+    fun push(screen: Screen) {
+        _sheet.value = null
+        _commandOpen.value = false
+        if (_screen.value == screen) return
+        stack.value = stack.value + screen
+        _screen.value = screen
     }
 
     /** Pops one screen. The launcher never exits on back. */
