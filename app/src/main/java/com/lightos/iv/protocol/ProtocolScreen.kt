@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -237,10 +238,15 @@ fun ProtocolScreen(vm: LightOsViewModel) {
             Column(Modifier.padding(horizontal = Space.gutterTool)) {
                 if (state.twoMinuteMode) Smaller(Plan.SMALL_MOVE)
                 LText(workout.title, t.item)
-                LText("${workout.kind} · ${workout.minutes} · ${workout.about}", t.caption, color = p.inkSoft)
+                LText("${workout.kind} · ${workout.minutes}", t.caption, color = p.inkSoft)
+                LText(workout.about, t.body, color = p.inkSoft, modifier = Modifier.padding(top = Space.s8))
                 Spacer(Modifier.height(Space.s8))
-                workout.steps.forEach { step ->
-                    LText(step, t.body, modifier = Modifier.padding(vertical = Space.s4))
+                val numbered = workout.steps.size > 1
+                workout.steps.forEachIndexed { i, step ->
+                    Row(Modifier.padding(vertical = Space.s4)) {
+                        if (numbered) LText("${i + 1}", t.body, color = p.inkFaint, modifier = Modifier.width(Space.s24))
+                        LText(step, t.body)
+                    }
                 }
             }
 

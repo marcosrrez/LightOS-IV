@@ -681,7 +681,7 @@ class ScreensTest {
         shot("$name-today-row")
         compose.onNodeWithText("6-month protocol").performClick()
         shot("$name-1")
-        listOf("Movement", "Meals", "Kitchen reset", "Groceries", "Weight and cholesterol", "Six months", "Import").forEachIndexed { i, text ->
+        listOf("This week", "Kitchen reset", "Groceries", "Weight and cholesterol", "Six months", "Import").forEachIndexed { i, text ->
             compose.onAllNodesWithText(text).onFirst().performScrollTo()
             shot("$name-${i + 2}")
         }
